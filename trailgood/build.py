@@ -68,8 +68,9 @@ def digest(geometry, access: dict, sections: list[dict] = ()) -> str:
 def along(route, line):
     """The part of `route` that `line` runs along, or None unless that accounts for all of `line`.
 
-    An exact match is tried first, then the nearest trail within NEAR. Both also find the start of any trail
-    that branches off, which is left out when the rest is as close to every point of `line`.
+    An exact match is tried first. It also finds the start of any trail that branches off, which is left out
+    when the rest is as close to every point of `line`. Without an exact match nobody can say which trail is
+    meant, so it is every trail within NEAR.
     """
     points = shapely.line_interpolate_point(line, np.append(np.arange(0, line.length, 1.0), line.length))
     for reach in (1.0, NEAR):
@@ -78,19 +79,19 @@ def along(route, line):
         for part in shapely.get_parts(route):
             for piece in shapely.get_parts(shapely.intersection(part, band)):
                 if piece.length > 0:
-                    # A whole piece this close to the line is closed, even beside another one.
-                    sure = reach == 1.0 and piece.length >= 0.95 * part.length
-                    found.append((sure, piece))
-        found.sort(key=lambda f: f[1].length)
+                    found.append((piece.length >= 0.95 * part.length, piece))
         if not found:
             continue
+        found.sort(key=lambda f: f[1].length)
         away = np.array([shapely.distance(p, points) for _, p in found])
         nearest, keep = away.min(axis=0), np.ones(len(found), dtype=bool)
-        if nearest.max() > reach + 0.5:
+        if nearest.max() > reach:
             continue
-        for k, (sure, _) in enumerate(found):
+        for k, (is_whole, _) in enumerate(found):
+            if reach == NEAR or is_whole:
+                continue
             keep[k] = False
-            if sure or not keep.any() or (away[keep].min(axis=0) > nearest + 0.5).any():
+            if not keep.any() or (away[keep].min(axis=0) > nearest + 0.5).any():
                 keep[k] = True
         return shapely.multilinestrings([p for k, (_, p) in zip(keep, found, strict=True) if k])
     return None

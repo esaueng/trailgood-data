@@ -82,7 +82,6 @@ CROSSROADS = lines(
         ([(100, 0), (300, 0)], 200),  # one whole piece, without the trails it meets
         ([(150, 0), (190, 0)], 40),  # part of a piece
         ([(300, 0), (304, 0)], 4),  # very short
-        ([(100, -8), (300, -8)], 200),  # drawn 8 m to the side
     ],
 )
 def test_a_closure_is_placed_on_the_route(line, length):
@@ -95,9 +94,22 @@ def test_all_of_a_closure_is_placed():
     assert along(CROSSROADS, veers).covers(shapely.LineString([(100, 0), (199, 0)]))
     # The last 20 m are on another piece of trail than the rest.
     past = shapely.LineString([(80, -8), (300, -8)])
-    assert along(CROSSROADS, past).length == pytest.approx(220, abs=0.5)
+    assert along(CROSSROADS, past).buffer(0.01).covers(shapely.LineString([(80, 0), (300, 0)]))
     # The last 10 m are nowhere near it.
     assert along(CROSSROADS, shapely.LineString([(110, 0), (100, 0), (100, -60)])) is None
+
+
+def test_a_closure_between_two_trails_closes_both():
+    pair = lines([(0, 10), (100, 10)], [(-50, -10.4), (150, -10.4)])
+    found = along(pair, shapely.LineString([(0, 0), (100, 0)]))
+    assert found.length == pytest.approx(200, abs=0.5)
+
+
+def test_a_closure_is_not_placed_when_a_trail_is_just_too_far():
+    assert along(lines([(0, 24.9), (100, 24.9)]), shapely.LineString([(0, 0), (100, 0)])) is not None
+    # Pieces of trail with gaps, whose middles are 25.3 m from any of them.
+    pieces = lines(*[[(x, 24.5), (x + 1, 24.5)] for x in range(0, 105, 13)])
+    assert along(pieces, shapely.LineString([(0, 0), (100, 0)])) is None
 
 
 def test_a_closure_that_is_not_on_the_route_is_not_placed():
