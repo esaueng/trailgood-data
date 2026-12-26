@@ -109,7 +109,7 @@ def test_a_closure_is_not_placed_when_a_trail_is_just_too_far():
     assert along(lines([(0, 24.9), (100, 24.9)]), shapely.LineString([(0, 0), (100, 0)])) is not None
     # Pieces of trail with gaps, whose middles are 25.3 m from any of them.
     pieces = lines(*[[(x, 24.5), (x + 1, 24.5)] for x in range(0, 105, 13)])
-    assert along(pieces, shapely.LineString([(0, 0), (100, 0)])) is None
+    assert along(pieces, shapely.LineString([(0, 0), (105, 0)])) is None
 
 
 def test_a_closure_that_is_not_on_the_route_is_not_placed():
