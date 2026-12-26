@@ -1,0 +1,92 @@
+"""What changed since the published data: python -m trailgood.changes OLD_DIR NEW_DIR REPORT.md
+
+Prints `changed=` and `hold=` for the workflow. Only the standard library, and source text is quoted, never read
+as instructions or formatting.
+"""
+
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+# Below this share of the closures listed before, a broken download is likelier than that many reopened trails.
+FEWEST = 0.5
+ACCESS = ("status", "closed_miles", "reasons", "notes", "season", "sections_placed")
+ROUTE = ("name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "confidence", "issues", "sources")
+
+
+def quoted(value) -> str:
+    """Source text as code, so that it cannot mention anyone, link or format."""
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return "`" + " ".join(text.replace("`", "'").split()) + "`"
+
+
+def _sections(closures: dict) -> dict[str, Counter]:
+    found: dict[str, Counter] = {}
+    for f in closures["features"]:
+        p = f["properties"]
+        key = (p["kind"], p["status"], p["miles"], json.dumps(f["geometry"], sort_keys=True))
+        found.setdefault(p["hike"], Counter())[key] += 1
+    return found
+
+
+def compare(old: dict, new: dict, old_closures: dict, new_closures: dict) -> tuple[str, str | None]:
+    """A Markdown list of what changed, empty for nothing, and why not to publish it, if so."""
+    before, after = ({h["id"]: h for h in data["hikes"]} for data in (old, new))
+    were, are = _sections(old_closures), _sections(new_closures)
+    access, routes = [], []
+    for i in sorted(before.keys() | after.keys()):
+        a, b = before.get(i), after.get(i)
+        if a is None or b is None:
+            routes.append(f"- {quoted((a or b)['name'])}: {'added' if a is None else 'removed'}")
+            continue
+        found = [
+            f"  - {k}: {quoted(a['access'].get(k))} → {quoted(b['access'].get(k))}"
+            for k in ACCESS
+            if a["access"].get(k) != b["access"].get(k)
+        ]
+        gone, came = were.get(i, Counter()) - are.get(i, Counter()), are.get(i, Counter()) - were.get(i, Counter())
+        for word, sections in (("no longer listed", gone), ("newly listed", came)):
+            found += [f"  - {word}: {kind}, {miles} mi, {quoted(said)}" for kind, said, miles, _ in sorted(sections.elements())]
+        if closure := bool(found):
+            access += [f"- {quoted(b['name'])}", *found]
+        found = [f"  - {k}: {quoted(a.get(k))} → {quoted(b.get(k))}" for k in ROUTE if a.get(k) != b.get(k)]
+        if not found and not closure and a["digest"] != b["digest"]:
+            found = ["  - the line is drawn differently"]
+        if found:
+            routes += [f"- {quoted(b['name'])}", *found]
+    seen = old.get("unassigned", [])
+    routes += [f"- new official trail that no hike uses: {quoted(n)}" for n in new.get("unassigned", []) if n not in seen]
+    text = []
+    if access:
+        text += ["## Closures", "", *access, ""]
+    if routes:
+        text += ["## Routes and labels", "", *routes, ""]
+    was, now = (data.get("listed", {}).get("dnr_closures") for data in (old, new))
+    hold = None
+    if was and now is not None and now < FEWEST * was:
+        hold = f"The DNR listed {was} closures in the state before and lists {now} now."
+    return "\n".join(text), hold
+
+
+def main(old: Path, new: Path, report: Path) -> None:
+    def read(folder: Path, name: str) -> dict | None:
+        return json.loads((folder / name).read_text()) if (folder / name).exists() else None
+
+    names = ("hikes.json", "closures.geojson")
+    (a, a_closures), (b, b_closures) = ([read(folder, n) for n in names] for folder in (old, new))
+    if a is None and a_closures is None:
+        text, hold = "", None  # nothing is published yet
+    else:
+        nothing = {"features": []}
+        text, hold = compare(a or {"hikes": []}, b, a_closures or nothing, b_closures)
+        if a is None or a_closures is None:
+            # A run that failed while it replaced the files. This one repairs them.
+            text = "The published files were incomplete, so what changed is not known.\n"
+    top = f"**Not published.** {hold} Check the DNR's list, then run the workflow by hand with `publish_anyway`.\n\n" if hold else ""
+    report.write_text(top + text)
+    print(f"changed={str(bool(text)).lower()}\nhold={str(bool(hold)).lower()}")
+
+
+if __name__ == "__main__":
+    main(*map(Path, sys.argv[1:4]))

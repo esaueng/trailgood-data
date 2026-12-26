@@ -31,7 +31,7 @@ def public(hike: dict) -> dict:
     return {k: v for k, v in hike.items() if not k.startswith("_") and k not in ("geometry", "blind_label")}
 
 
-def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dict, out: Path) -> None:
+def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dict, listed: dict, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     head = {
         "region": region["id"],
@@ -39,6 +39,8 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
         "license": "ODbL-1.0",
         "attribution": "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service",
         "retrieved": retrieved,
+        "listed": listed,
+        "unassigned": unassigned,
     }
     (out / "hikes.json").write_text(json.dumps({**head, "hikes": [public(h) for h in hikes]}, indent=1, ensure_ascii=False))
     features = [

@@ -1,0 +1,98 @@
+import json
+
+import pytest
+
+from trailgood import changes
+
+
+def hike(status="no_closure_listed", miles=5.0, digest="a", notes=(), name="Pine Loop"):
+    access = {"status": status, "closed_miles": 0.0, "reasons": [], "notes": list(notes), "as_of": "2026-12-26T00:00:00"}
+    return {"id": "pine", "name": name, "trail_miles": miles, "digest": digest, "access": access}
+
+
+def data(*hikes, listed=100):
+    return {"hikes": list(hikes), "listed": {"dnr_closures": listed}}
+
+
+def closures(*sections):
+    return {
+        "features": [
+            {"properties": {"hike": "pine", "kind": k, "status": s, "miles": 0.3}, "geometry": {"coordinates": c}}
+            for k, s, c in sections
+        ]
+    }
+
+
+NONE = closures()
+
+
+def test_reading_the_same_closures_again_is_not_a_change():
+    later = hike()
+    later["access"]["as_of"] = "2026-12-27T00:00:00"
+    assert changes.compare(data(hike()), data(later), NONE, NONE) == ("", None)
+
+
+def test_a_new_moved_or_lifted_closure_is_reported():
+    here, there = ("closed", "Closed", [1, 2]), ("closed", "Closed", [3, 4])
+    same = data(hike("partly_closed"))
+    text, _ = changes.compare(data(hike()), same, NONE, closures(here))
+    assert "`no_closure_listed` → `partly_closed`" in text and "newly listed: closed, 0.3 mi" in text
+    text, _ = changes.compare(same, data(hike("partly_closed", digest="b")), closures(here), closures(there))
+    assert "newly listed" in text and "no longer listed" in text and "Routes" not in text
+    text, _ = changes.compare(same, data(hike()), closures(here), NONE)
+    assert "no longer listed" in text
+
+
+def test_a_changed_route_is_reported():
+    assert "trail_miles: `5.0` → `6.0`" in changes.compare(data(hike()), data(hike(miles=6.0)), NONE, NONE)[0]
+    assert "drawn differently" in changes.compare(data(hike()), data(hike(digest="b")), NONE, NONE)[0]
+    assert "removed" in changes.compare(data(hike()), data(), NONE, NONE)[0]
+
+
+@pytest.mark.parametrize(("now", "held"), [(100, False), (50, False), (49, True), (0, True)])
+def test_a_sudden_drop_in_closures_is_not_published(now, held):
+    text, hold = changes.compare(data(hike()), data(hike(), listed=now), NONE, NONE)
+    assert bool(hold) == held
+
+
+def test_source_text_cannot_mention_or_format():
+    text, _ = changes.compare(data(hike()), data(hike(notes=["see `x` @someone\n# Title"])), NONE, NONE)
+    line = next(part for part in text.splitlines() if "@someone" in part)
+    assert line.endswith("""→ `["see 'x' @someone\\n# Title"]`""")
+    assert line.count("`") == 4
+
+
+def test_a_new_official_trail_is_reported_once():
+    new = {**data(hike()), "unassigned": ["DNR: Elk Run"]}
+    assert "`DNR: Elk Run`" in changes.compare(data(hike()), new, NONE, NONE)[0]
+    assert changes.compare(new, new, NONE, NONE) == ("", None)
+
+
+@pytest.mark.parametrize("left", ["hikes.json", "closures.geojson"])
+def test_half_replaced_files_do_not_stop_the_next_run(tmp_path, capsys, left):
+    old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
+    old.mkdir(), new.mkdir()
+    for name, content in (("hikes.json", data(hike())), ("closures.geojson", NONE)):
+        (new / name).write_text(json.dumps(content))
+        if name == left:
+            (old / name).write_text(json.dumps(content))
+    changes.main(old, new, report)
+    assert capsys.readouterr().out == "changed=true\nhold=false\n"
+    assert "incomplete" in report.read_text()
+
+
+def test_the_report_and_what_the_workflow_reads(tmp_path, capsys):
+    old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
+    old.mkdir(), new.mkdir()
+
+    def write(folder, content):
+        (folder / "hikes.json").write_text(json.dumps(content))
+        (folder / "closures.geojson").write_text(json.dumps(NONE))
+
+    write(new, data(hike(), listed=10))
+    changes.main(old, new, report)  # nothing published yet
+    assert capsys.readouterr().out == "changed=false\nhold=false\n"
+    write(old, data(hike()))
+    changes.main(old, new, report)
+    assert capsys.readouterr().out == "changed=false\nhold=true\n"
+    assert report.read_text().startswith("**Not published.**")

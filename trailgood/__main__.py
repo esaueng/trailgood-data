@@ -42,11 +42,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="trailgood", description=__doc__)
     parser.add_argument("step", choices=["fetch", "build", "claims", "all"])
     parser.add_argument("--region", default="northeast-michigan")
+    parser.add_argument("--quick", action="store_true", help="fetch only the agencies' trails and closures")
+    parser.add_argument("--allow-unassigned", action="store_true", help="build even if an official trail is not accounted for")
     args = parser.parse_args()
     cache, out = ROOT / ".cache", ROOT / "out"
     failed = False
     if args.step in ("fetch", "all"):
-        fetch(json.loads((ROOT / "regions" / f"{args.region}.json").read_text()), cache)
+        region = json.loads((ROOT / "regions" / f"{args.region}.json").read_text())
+        if args.quick:
+            sources.fetch_all(region, cache, quick=True)
+        else:
+            fetch(region, cache)
     if args.step in ("claims", "all"):
         problems = claims.check(json.loads((ROOT / "claims" / f"{args.region}.json").read_text())["claims"])
         print("\n".join(problems) or "Every quoted claim is still on its page.")
@@ -54,14 +60,14 @@ def main() -> int:
     if args.step in ("build", "all"):
         build = Build(ROOT, args.region)
         hikes, unassigned = build.run(), build.unassigned()
-        output.write(hikes, unassigned, build.region, build.retrieved, out)
+        output.write(hikes, unassigned, build.region, build.retrieved, build.listed, out)
         packed = output.pack(args.region, cache, out)
         output.verify_pack(packed)
         print(f"{len(hikes)} hikes: {dict(Counter(h['confidence'] for h in hikes))}")
         print(f"{packed.relative_to(ROOT)}: {packed.stat().st_size / 1e6:.1f} MB. Read out/report.md next.")
         for name in unassigned:
             print(f"No hike uses {name}. Add it to hikes/ or to `skipped`.")
-        failed |= bool(unassigned)
+        failed |= bool(unassigned) and not args.allow_unassigned
     return int(failed)
 
 

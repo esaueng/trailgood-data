@@ -67,7 +67,8 @@ def save(path: Path, url: str, features: list[dict]) -> None:
     part.replace(path)
 
 
-def fetch_all(region: dict, cache: Path) -> None:
+def fetch_all(region: dict, cache: Path, quick: bool = False) -> None:
+    """Everything, or with `quick` only what the agencies say, which is what closures come from."""
     cache.mkdir(parents=True, exist_ok=True)
     box = {
         "geometry": ",".join(map(str, region["bbox"])),
@@ -99,5 +100,5 @@ def fetch_all(region: dict, cache: Path) -> None:
         part.replace(target)
 
     with ThreadPoolExecutor(5) as pool:
-        for done in [pool.submit(osm), *(pool.submit(run, j) for j in jobs)]:
+        for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs)]:
             done.result()
