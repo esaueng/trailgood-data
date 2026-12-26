@@ -46,6 +46,18 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
         for h in hikes
     ]
     (out / "hikes.geojson").write_text(json.dumps({"type": "FeatureCollection", **head, "features": features}, ensure_ascii=False))
+    sections = [
+        {
+            "type": "Feature",
+            "properties": {"hike": h["id"], **{k: v for k, v in s.items() if k != "geometry"}},
+            "geometry": json.loads(shapely.to_geojson(s["geometry"])),
+        }
+        for h in hikes
+        for s in h["_sections"]
+    ]
+    (out / "closures.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", **head, "features": sections}, ensure_ascii=False)
+    )
     (out / "report.md").write_text(report(hikes, unassigned, region))
 
 
@@ -58,6 +70,14 @@ def report(hikes: list[dict], unassigned: list[str], region: dict) -> str:
     for h in limited:
         a = h["access"]
         text.append(f"- **{h['name']}**: {a['status'].replace('_', ' ')}, {a['closed_miles']} of {h['trail_miles']} mi")
+        for kind, title in (("closed", "Closed"), ("reroute", "Reroute")):
+            found = [s for s in h["_sections"] if s["kind"] == kind]
+            if found:
+                lost = sum(not s["on_route"] for s in found)
+                text.append(
+                    f"  - {title}: {len(found)} section{'s' * (len(found) > 1)}, {sum(s['miles'] for s in found):.2f} mi"
+                    + (f". {lost} of them do not match the route" if lost else "")
+                )
         text += [f"  - {n}" for n in a["notes"]]
     if not limited:
         text.append("None listed.")
@@ -82,6 +102,7 @@ def pack(region_id: str, cache: Path, out: Path) -> Path:
     files = {
         "hikes.json": out / "hikes.json",
         "hikes.geojson": out / "hikes.geojson",
+        "closures.geojson": out / "closures.geojson",
         "basemap.pmtiles": cache / "basemap.pmtiles",
         "terrain.pmtiles": cache / "terrain.pmtiles",
     }

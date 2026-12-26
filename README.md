@@ -46,7 +46,17 @@ The first download is about 400 MB, nearly all of it the Michigan OpenStreetMap 
 - `climb_ft`: estimated from elevation data, in the direction the line is drawn.
 - `access.status`: `no_closure_listed` means the DNR lists no closure. It does not promise the trail is open.
   `unknown` means no source reports closures for this trail. A status we don't recognise counts as closed.
+- `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
+  not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
 - `dogs`: `unknown` until there is a source to cite.
+
+### Closed and rerouted sections
+
+`closures.geojson`, also in the pack, has one line for each section the DNR lists.
+
+- `hike`: the hike's `id`. `kind`: `closed` or `reroute`. Anything else must be read as `closed`.
+- `status` and `note`: the DNR's own words.
+- `on_route`: `true` when the line is part of the hike's own route. When `false` it is the DNR's line as it is.
 
 ## Layout
 

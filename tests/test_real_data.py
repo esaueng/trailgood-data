@@ -35,6 +35,15 @@ def test_listed_closures_reach_the_hike(built):
             assert hikes[definition["id"]]["access"]["status"] in ("closed", "partly_closed"), definition["id"]
 
 
+def test_every_listed_closure_is_placed_on_the_route(built):
+    for h in built[1].values():
+        access, sections = h["access"], h["_sections"]
+        assert (access["status"] in ("closed", "partly_closed", "rerouted")) == bool(sections), h["id"]
+        assert access["sections_placed"] in (None, True), h["id"]
+        shut = sum(s["miles"] for s in sections if s["kind"] == "closed")
+        assert shut == pytest.approx(access["closed_miles"], rel=0.05, abs=0.05), h["id"]
+
+
 def test_ocqueoc_circuit_matches_the_published_loop(built):
     assert built[1]["ocqueoc-falls-pathway"]["circuit_miles"] == pytest.approx(6.3, rel=0.15)
 

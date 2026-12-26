@@ -3,7 +3,7 @@ import json
 import pytest
 
 from trailgood import claims, sources
-from trailgood.build import claim_issue, closure_kind, digest, label
+from trailgood.build import along, claim_issue, closure_kind, digest, label
 from trailgood.elevation import climb
 from trailgood.output import pack, verify_pack
 
@@ -56,6 +56,40 @@ def test_a_review_stops_counting_when_route_or_access_changes():
     assert digest(line, access) != digest(line, {**access, "status": "closed"})
 
 
+def test_a_review_stops_counting_when_a_closed_section_moves():
+    access = {"status": "partly_closed", "closed_miles": 0.3, "notes": []}
+    line = shapely.multilinestrings([[(-83.4, 45.0), (-83.5, 45.1)]])
+    a, b = ([{"kind": k, "geometry": shapely.multilinestrings([g])}] for k, g in (
+        ("closed", [(-83.4, 45.0), (-83.41, 45.01)]), ("closed", [(-83.49, 45.09), (-83.5, 45.1)])))
+    assert digest(line, access, a) == digest(line, access, list(a))
+    assert len({digest(line, access, s) for s in (a, b, [{**a[0], "kind": "reroute"}], [])}) == 4
+
+
+def lines(*coords):
+    return shapely.multilinestrings(list(coords))
+
+
+CROSSROADS = lines([(0, 0), (100, 0)], [(100, 0), (300, 0)], [(100, 0), (100, 200)], [(300, 0), (304, 0)])
+
+
+@pytest.mark.parametrize(
+    ("line", "length"),
+    [
+        ([(100, 0), (300, 0)], 200),  # one whole piece, without the trails it meets
+        ([(150, 0), (190, 0)], 40),  # part of a piece
+        ([(300, 0), (304, 0)], 4),  # very short
+        ([(100, 8), (300, 8)], 200),  # drawn 8 m to the side
+    ],
+)
+def test_a_closure_is_placed_on_the_route(line, length):
+    assert along(CROSSROADS, shapely.LineString(line)).length == pytest.approx(length, abs=5)
+
+
+def test_a_closure_that_is_not_on_the_route_is_not_placed():
+    assert along(CROSSROADS, shapely.LineString([(100, 60), (300, 60)])) is None
+    assert along(CROSSROADS, shapely.LineString([(250, 0), (900, 0)])) is None  # mostly somewhere else
+
+
 def test_climb_ignores_wobble_and_counts_hills():
     assert climb([100 + (i % 2) * 0.5 for i in range(200)]) == 0
     hill = [100 + min(i, 100 - i) for i in range(101)]
@@ -86,7 +120,7 @@ def test_claims_need_their_exact_quote():
 def test_damaged_pack_is_caught(tmp_path):
     for d in ("cache", "out"):
         (tmp_path / d).mkdir()
-    for name in ("out/hikes.json", "out/hikes.geojson", "cache/basemap.pmtiles", "cache/terrain.pmtiles"):
+    for name in ("out/hikes.json", "out/hikes.geojson", "out/closures.geojson", "cache/basemap.pmtiles", "cache/terrain.pmtiles"):
         (tmp_path / name).write_bytes(b"x" * 100)
     made = pack("r", tmp_path / "cache", tmp_path / "out")
     verify_pack(made)

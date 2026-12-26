@@ -54,11 +54,33 @@ def claim_issue(claim: dict, total: float, loop: float | None = None) -> str | N
     return f"Published length is {said:g} mi but {whole} {total:.1f} mi ({claim['url']})"
 
 
-def digest(geometry, access: dict) -> str:
+def digest(geometry, access: dict, sections: list[dict] = ()) -> str:
     """Changes whenever the route or its access does, so an old review stops counting."""
-    lines = sorted(shapely.to_wkt(shapely.normalize(p), rounding_precision=5) for p in shapely.get_parts(geometry))
+
+    def drawn(lines):
+        return sorted(shapely.to_wkt(shapely.normalize(p), rounding_precision=5) for p in shapely.get_parts(lines))
+
     state = json.dumps([access["status"], access["closed_miles"], access["notes"]])
-    return hashlib.sha256("\n".join([*lines, state]).encode()).hexdigest()[:16]
+    shut = sorted(" ".join([s["kind"], *drawn(s["geometry"])]) for s in sections)
+    return hashlib.sha256("\n".join([*drawn(geometry), state, *shut]).encode()).hexdigest()[:16]
+
+
+def along(route, line):
+    """The part of `route` that `line` runs along, or None when they do not match.
+
+    An exact match is tried first. A looser one also takes in the start of any trail that branches off, so
+    pieces too short to be more than that are left out, unless they are a whole piece of trail.
+    """
+    for reach in (1.0, NEAR):
+        band = line.buffer(reach, cap_style="flat")
+        found = []
+        for part in shapely.get_parts(route):
+            for piece in shapely.get_parts(shapely.intersection(part, band)):
+                if piece.length > min(3 * reach, 0.95 * part.length):
+                    found.append(piece)
+        if found and covered(line, found, reach, step=5.0) >= AGREE:
+            return shapely.multilinestrings(found)
+    return None
 
 
 def _load(path: Path) -> list[dict]:
@@ -131,7 +153,7 @@ class Build:
                     if issue:
                         h["_issues"].append(issue)
         for h in built:
-            mark = digest(h["geometry"], h["access"])
+            mark = digest(h["geometry"], h["access"], h["_sections"])
             sources, shown = len(h["sources"]), h["other_source_shows"]
             h["blind_label"] = label(h["_before_claims"], sources, shown, False)
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
@@ -179,7 +201,7 @@ class Build:
         else:
             sources.append("OpenStreetMap")
 
-        access = self._access(whole, total, dnr, usfs)
+        access, sections = self._access(whole, total, dnr, usfs)
         result = {
             "id": h["id"],
             "name": h["name"],
@@ -201,6 +223,7 @@ class Build:
             "published": [],
             "geometry": shapely.set_precision(to_degrees(whole), 0.000001),
             "_g": whole,
+            "_sections": sections,
             "_issues": issues,
             "_before_claims": list(issues),
         }
@@ -212,7 +235,8 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list) -> dict:
+    def _access(self, whole, total: float, dnr: list, usfs: list) -> tuple[dict, list[dict]]:
+        """What the sources say about closures, and where on the route each closure and reroute is."""
         band = whole.buffer(NEAR)
         shapely.prepare(band)
         shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
@@ -223,11 +247,29 @@ class Build:
             and shapely.intersection(f["g"], band).length > 0.5 * f["g"].length
         ]
         names = {f["p"]["HikingName"] for f in dnr}
-        detours = [f for f in self.reroutes if f["p"].get("HikingName") in names]
+        detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
+        detours += [f for f in self.reroutes if f["p"].get("HikingName") in names]
         notes = sorted({" ".join(f["p"]["PublicComments"].split()) for f in shut + detours if f["p"].get("PublicComments")})
         closed = 0.0
         if shut:
             closed = min(total, covered(whole, [f["g"] for f in shut], 5.0) * total)
+        sections, placed = [], True
+        # The DNR lists the same segment in its trail layer and its closure layer.
+        listed = {(kind, f["p"]["OBJECTID"]): f for kind, fs in (("closed", shut), ("reroute", detours)) for f in fs}
+        for (kind, _), f in sorted(listed.items(), key=lambda x: x[0]):
+            on_route = along(whole, f["g"])
+            placed &= on_route is not None
+            line = f["g"] if on_route is None else on_route
+            sections.append(
+                {
+                    "kind": kind,
+                    "status": f["p"]["OpenClosedStatusNonmotor"],
+                    "note": " ".join((f["p"].get("PublicComments") or "").split()) or None,
+                    "miles": round(miles(line), 2),
+                    "on_route": on_route is not None,
+                    "geometry": shapely.set_precision(to_degrees(line), 0.000001),
+                }
+            )
         seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}
         if closed >= 0.95 * total:
             status = "closed"
@@ -237,14 +279,16 @@ class Build:
             status = "rerouted"
         else:
             status = "no_closure_listed" if dnr else "unknown"
-        return {
+        access = {
             "status": status,
             "closed_miles": round(closed, 2),
+            "sections_placed": placed if sections else None,
             "reasons": sorted({f["p"]["OpenClosedStatusNonmotor"] for f in shut}),
             "notes": notes,
             "season": sorted(seasons) or None,
             "as_of": self.retrieved["dnr_closures"] if dnr else None,
         }
+        return access, sections
 
     def _surface(self, dnr: list) -> str | None:
         share = Counter()
