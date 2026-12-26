@@ -3,7 +3,7 @@ import json
 import pytest
 
 from trailgood import claims, sources
-from trailgood.build import along, claim_issue, closure_kind, digest, label
+from trailgood.build import along, claim_issue, closure_kind, digest, label, undrawn
 from trailgood.elevation import climb
 from trailgood.output import pack, verify_pack
 
@@ -23,6 +23,18 @@ import shapely
 )
 def test_unknown_status_wording_counts_as_closed(status, kind):
     assert closure_kind(status) == kind
+
+
+def test_a_closure_without_a_line_is_noticed():
+    def feature(status, name="A", geometry=None):
+        return {"properties": {"Hiking": "Hiking", "HikingName": name, "OpenClosedStatusNonmotor": status}, "geometry": geometry}
+
+    empty = {"type": "LineString", "coordinates": []}
+    line = {"type": "LineString", "coordinates": [[0, 0], [1, 1]]}
+    found = undrawn([feature("Temporarily Closed"), feature("Closed", "B", empty), feature("Closed", "C", line), feature("-1", "D")])
+    assert [p["HikingName"] for p in found] == ["A", "B"]
+    with pytest.raises(RuntimeError):
+        undrawn([feature("Temporarily Closed", None)])
 
 
 def test_labels():

@@ -3,6 +3,8 @@
 from pathlib import Path
 
 import pytest
+import shapely
+import shapely.affinity
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,13 +37,49 @@ def test_listed_closures_reach_the_hike(built):
             assert hikes[definition["id"]]["access"]["status"] in ("closed", "partly_closed"), definition["id"]
 
 
-def test_every_listed_closure_is_placed_on_the_route(built):
+def test_closed_sections_agree_with_the_access_status(built):
     for h in built[1].values():
         access, sections = h["access"], h["_sections"]
-        assert (access["status"] in ("closed", "partly_closed", "rerouted")) == bool(sections), h["id"]
-        assert access["sections_placed"] in (None, True), h["id"]
+        # A closure that cannot be placed is allowed, as the DNR can list one any day, but it must say so.
+        placed = access["sections_placed"]
+        assert (access["status"] in ("closed", "partly_closed", "rerouted")) == (placed is not None), h["id"]
+        assert not placed or (sections and all(s["on_route"] for s in sections)), h["id"]
         shut = sum(s["miles"] for s in sections if s["kind"] == "closed")
-        assert shut == pytest.approx(access["closed_miles"], rel=0.05, abs=0.05), h["id"]
+        assert shut >= access["closed_miles"] * 0.95 - 0.05, h["id"]
+
+
+@pytest.fixture
+def with_closure(built):
+    """Access of High Country Pathway with one more closure from the DNR."""
+    build, _ = built
+    definition = next(h for h in build.hikes if h["id"] == "high-country-pathway")
+    kept = build.closures, build.undrawn
+
+    def access(line=None):
+        p = {"OBJECTID": -1, "Hiking": "Hiking", "HikingName": "High Country Pathway"}
+        p |= {"OpenClosedStatusNonmotor": "Permanently Closed", "PublicComments": "Gone"}
+        if line is None:
+            build.undrawn = [*kept[1], p]
+        else:
+            build.closures = [*kept[0], {"p": p, "g": line}]
+        h = build._hike(definition)
+        return h["access"], h["_sections"]
+
+    yield access
+    build.closures, build.undrawn = kept
+
+
+def test_a_closure_without_a_line_still_counts(with_closure):
+    access, _ = with_closure()
+    assert access["status"] in ("partly_closed", "closed") and access["sections_placed"] is False
+    assert "Gone" in access["notes"] and "Permanently Closed" in access["reasons"]
+
+
+def test_a_closure_off_the_route_still_counts(with_closure, built):
+    away = shapely.affinity.translate(built[1]["high-country-pathway"]["_g"].geoms[0], 0, 3000)
+    access, sections = with_closure(away)
+    assert access["status"] in ("partly_closed", "closed") and access["sections_placed"] is False
+    assert [s["on_route"] for s in sections if s["status"] == "Permanently Closed"] == [False]
 
 
 def test_ocqueoc_circuit_matches_the_published_loop(built):

@@ -43,6 +43,7 @@ def main() -> int:
     parser.add_argument("step", choices=["fetch", "build", "claims", "all"])
     parser.add_argument("--region", default="northeast-michigan")
     parser.add_argument("--quick", action="store_true", help="fetch only the agencies' trails and closures")
+    parser.add_argument("--allow-unassigned", action="store_true", help="build even if an official trail is not accounted for")
     args = parser.parse_args()
     cache, out = ROOT / ".cache", ROOT / "out"
     failed = False
@@ -66,7 +67,7 @@ def main() -> int:
         print(f"{packed.relative_to(ROOT)}: {packed.stat().st_size / 1e6:.1f} MB. Read out/report.md next.")
         for name in unassigned:
             print(f"No hike uses {name}. Add it to hikes/ or to `skipped`.")
-        failed |= bool(unassigned)
+        failed |= bool(unassigned) and not args.allow_unassigned
     return int(failed)
 
 

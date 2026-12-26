@@ -40,6 +40,7 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
         "attribution": "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service",
         "retrieved": retrieved,
         "listed": listed,
+        "unassigned": unassigned,
     }
     (out / "hikes.json").write_text(json.dumps({**head, "hikes": [public(h) for h in hikes]}, indent=1, ensure_ascii=False))
     features = [

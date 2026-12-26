@@ -55,6 +55,8 @@ def compare(old: dict, new: dict, old_closures: dict, new_closures: dict) -> tup
             found = ["  - the line is drawn differently"]
         if found:
             routes += [f"- {quoted(b['name'])}", *found]
+    seen = old.get("unassigned", [])
+    routes += [f"- new official trail that no hike uses: {quoted(n)}" for n in new.get("unassigned", []) if n not in seen]
     text = []
     if access:
         text += ["## Closures", "", *access, ""]
@@ -68,15 +70,19 @@ def compare(old: dict, new: dict, old_closures: dict, new_closures: dict) -> tup
 
 
 def main(old: Path, new: Path, report: Path) -> None:
-    def read(folder: Path) -> list[dict]:
-        return [json.loads((folder / name).read_text()) for name in ("hikes.json", "closures.geojson")]
+    def read(folder: Path, name: str) -> dict | None:
+        return json.loads((folder / name).read_text()) if (folder / name).exists() else None
 
-    if not (old / "hikes.json").exists():
-        report.write_text("")
-        print("changed=false\nhold=false")
-        return
-    (a, a_closures), (b, b_closures) = read(old), read(new)
-    text, hold = compare(a, b, a_closures, b_closures)
+    names = ("hikes.json", "closures.geojson")
+    (a, a_closures), (b, b_closures) = ([read(folder, n) for n in names] for folder in (old, new))
+    if a is None and a_closures is None:
+        text, hold = "", None  # nothing is published yet
+    else:
+        nothing = {"features": []}
+        text, hold = compare(a or {"hikes": []}, b, a_closures or nothing, b_closures)
+        if a is None or a_closures is None:
+            # A run that failed while it replaced the files. This one repairs them.
+            text = "The published files were incomplete, so what changed is not known.\n"
     top = f"**Not published.** {hold} Check the DNR's list, then run the workflow by hand with `publish_anyway`.\n\n" if hold else ""
     report.write_text(top + text)
     print(f"changed={str(bool(text)).lower()}\nhold={str(bool(hold)).lower()}")

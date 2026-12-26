@@ -62,6 +62,25 @@ def test_source_text_cannot_mention_or_format():
     assert line.count("`") == 4
 
 
+def test_a_new_official_trail_is_reported_once():
+    new = {**data(hike()), "unassigned": ["DNR: Elk Run"]}
+    assert "`DNR: Elk Run`" in changes.compare(data(hike()), new, NONE, NONE)[0]
+    assert changes.compare(new, new, NONE, NONE) == ("", None)
+
+
+@pytest.mark.parametrize("left", ["hikes.json", "closures.geojson"])
+def test_half_replaced_files_do_not_stop_the_next_run(tmp_path, capsys, left):
+    old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
+    old.mkdir(), new.mkdir()
+    for name, content in (("hikes.json", data(hike())), ("closures.geojson", NONE)):
+        (new / name).write_text(json.dumps(content))
+        if name == left:
+            (old / name).write_text(json.dumps(content))
+    changes.main(old, new, report)
+    assert capsys.readouterr().out == "changed=true\nhold=false\n"
+    assert "incomplete" in report.read_text()
+
+
 def test_the_report_and_what_the_workflow_reads(tmp_path, capsys):
     old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
     old.mkdir(), new.mkdir()

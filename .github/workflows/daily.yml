@@ -1,11 +1,13 @@
 name: Daily check
 
-# Reads the closures again every morning, tests and builds the pack, and publishes it as the release
+# Reads the closures again twice a day, tests and builds the pack, and publishes it as the release
 # `northeast-michigan`. An issue says what changed, and another says when this stops working.
 
 on:
   schedule:
-    - cron: "20 9 * * *" # 5:20 in Michigan in summer, 4:20 in winter
+    # Twice, as GitHub sometimes drops a scheduled run: early morning and early afternoon in Michigan.
+    - cron: "20 9 * * *"
+    - cron: "20 17 * * *"
   workflow_dispatch:
     inputs:
       publish_anyway:
@@ -78,8 +80,9 @@ jobs:
         if: steps.refresh.outcome != 'success'
         run: python -m trailgood fetch --quick
 
-      - run: python -m pytest -q
-      - run: python -m trailgood build
+      # A new official trail must not keep closures from going out. The issue about changes names it.
+      - run: python -m pytest -q --deselect tests/test_real_data.py::test_every_official_trail_is_used_or_skipped_on_purpose
+      - run: python -m trailgood build --allow-unassigned
       - id: changes
         name: Compare with the published data
         env:
@@ -87,8 +90,13 @@ jobs:
         run: |
           mkdir -p published
           # Only a release that does not exist yet may be skipped. Any other error stops here.
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$REGION" --silent 2> error.txt; then
-            gh release download "$REGION" --repo "$GITHUB_REPOSITORY" --dir published -p hikes.json -p closures.geojson
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$REGION" --jq '.assets[] | select(.state == "uploaded") | .name' > names.txt 2> error.txt; then
+            # One can be missing when an earlier run failed while replacing it.
+            for name in hikes.json closures.geojson; do
+              if grep -qxF "$name" names.txt; then
+                gh release download "$REGION" --repo "$GITHUB_REPOSITORY" --dir published -p "$name"
+              fi
+            done
           elif ! grep -q "HTTP 404" error.txt; then
             cat error.txt; exit 1
           fi

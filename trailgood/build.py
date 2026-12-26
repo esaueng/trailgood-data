@@ -62,6 +62,8 @@ def digest(geometry, access: dict, sections: list[dict] = ()) -> str:
 
     state = json.dumps([access["status"], access["closed_miles"], access["notes"]])
     shut = sorted(" ".join([s["kind"], s["status"], *drawn(s["geometry"])]) for s in sections)
+    if access.get("sections_placed") is False:
+        shut.append("not all placed")
     return hashlib.sha256("\n".join([*drawn(geometry), state, *shut]).encode()).hexdigest()[:16]
 
 
@@ -97,9 +99,27 @@ def along(route, line):
     return None
 
 
+def _is_drawn(feature: dict) -> bool:
+    return bool((feature.get("geometry") or {}).get("coordinates"))
+
+
+def undrawn(features: list[dict]) -> list[dict]:
+    """Hiking closures and reroutes listed without a line. They still say that some of the trail is closed."""
+    found = [
+        f["properties"]
+        for f in features
+        if f["properties"].get("Hiking") == "Hiking"
+        and not _is_drawn(f)
+        and closure_kind(f["properties"].get("OpenClosedStatusNonmotor"))
+    ]
+    if any(not p.get("HikingName") for p in found):
+        raise RuntimeError("The DNR lists a closure with neither a line nor a name")
+    return found
+
+
 def _load(path: Path) -> list[dict]:
     """Features with their lines in metres."""
-    features = [f for f in json.loads(path.read_text())["features"] if f.get("geometry")]
+    features = [f for f in json.loads(path.read_text())["features"] if _is_drawn(f)]
     lines = to_metres(np.array([shape(f["geometry"]) for f in features], dtype=object)) if features else []
     return [{"p": f["properties"], "g": g} for f, g in zip(features, lines, strict=True)]
 
@@ -138,6 +158,7 @@ class Build:
             name: json.loads((self.cache / f"{name}.json").read_text())
             for name in ("dnr_hiking", "dnr_closures", "dnr_reroutes", "usfs_trails")
         }
+        self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
         self.retrieved = {name: d["retrieved"] for name, d in downloads.items()}
         self.listed = {name: len(d["features"]) for name, d in downloads.items()}
 
@@ -255,21 +276,23 @@ class Build:
         """What the sources say about closures, and where on the route each closure and reroute is."""
         band = whole.buffer(NEAR)
         shapely.prepare(band)
+        names = {f["p"]["HikingName"] for f in dnr}
         shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         shut += [
             f
             for f in self.closures
             if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"
-            and shapely.intersection(f["g"], band).length > 0.5 * f["g"].length
+            and (f["p"].get("HikingName") in names or shapely.intersection(f["g"], band).length > 0.5 * f["g"].length)
         ]
-        names = {f["p"]["HikingName"] for f in dnr}
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
         detours += [f for f in self.reroutes if f["p"].get("HikingName") in names]
-        notes = sorted({" ".join(f["p"]["PublicComments"].split()) for f in shut + detours if f["p"].get("PublicComments")})
+        lost = [p for p in self.undrawn if p["HikingName"] in names]
+        said = [f["p"] for f in shut + detours] + lost
+        notes = sorted({" ".join(p["PublicComments"].split()) for p in said if p.get("PublicComments")})
         closed = 0.0
         if shut:
             closed = min(total, covered(whole, [f["g"] for f in shut], 5.0) * total)
-        sections, placed = [], True
+        sections, placed = [], not lost
         # The DNR lists the same segment in its trail layer and its closure layer.
         listed = {(kind, f["p"]["OBJECTID"]): f for kind, fs in (("closed", shut), ("reroute", detours)) for f in fs}
         for (kind, _), f in sorted(listed.items(), key=lambda x: x[0]):
@@ -289,17 +312,17 @@ class Build:
         seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}
         if closed >= 0.95 * total:
             status = "closed"
-        elif shut:
+        elif shut or any(closure_kind(p["OpenClosedStatusNonmotor"]) == "closed" for p in lost):
             status = "partly_closed"
-        elif detours:
+        elif detours or lost:
             status = "rerouted"
         else:
             status = "no_closure_listed" if dnr else "unknown"
         access = {
             "status": status,
             "closed_miles": round(closed, 2),
-            "sections_placed": placed if sections else None,
-            "reasons": sorted({f["p"]["OpenClosedStatusNonmotor"] for f in shut}),
+            "sections_placed": placed if sections or lost else None,
+            "reasons": sorted({p["OpenClosedStatusNonmotor"] for p in said if closure_kind(p["OpenClosedStatusNonmotor"]) == "closed"}),
             "notes": notes,
             "season": sorted(seasons) or None,
             "as_of": self.retrieved["dnr_closures"] if dnr else None,

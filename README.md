@@ -31,13 +31,16 @@ The first download is about 400 MB, nearly all of it the Michigan OpenStreetMap 
 
 ## Daily check
 
-Every morning GitHub reads the closures again, runs the tests on the real data, and replaces the files in the
+Twice a day GitHub reads the closures again, runs the tests on the real data, and replaces the files in the
 `northeast-michigan` release. The base map, elevation and OpenStreetMap are refreshed once a week.
 
 - An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
 - Nothing is published when a test fails, a source sends too little, or the DNR suddenly lists less than half as many
   closures. When that drop is real, run the workflow by hand with `publish_anyway`.
-- An issue labelled `check-failing` stays open while the check does not work, as closures may then be out of date.
+- A closure without a usable place still goes out: the hike is `partly_closed` and `sections_placed` is `false`.
+- An official trail that no hike uses is named in the issue. It fails `build` on your computer, but not here.
+- An issue labelled `check-failing` stays open while the check does not work, as closures may then be out of date. It cannot open when GitHub starts no
+  run at all, so an app should also say how old its data is.
 
 ## Confidence
 
