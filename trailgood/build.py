@@ -68,16 +68,21 @@ def digest(geometry, access: dict, sections: list[dict] = ()) -> str:
 def along(route, line):
     """The part of `route` that `line` runs along, or None when they do not match.
 
-    An exact match is tried first. A looser one also takes in the start of any trail that branches off, so
-    pieces too short to be more than that are left out, unless they are a whole piece of trail.
+    An exact match is tried first. Either also finds the start of any trail that branches off. That start is
+    beside a longer piece that was found, so it is left out.
     """
     for reach in (1.0, NEAR):
         band = line.buffer(reach, cap_style="flat")
         found = []
         for part in shapely.get_parts(route):
             for piece in shapely.get_parts(shapely.intersection(part, band)):
-                if piece.length > min(3 * reach, 0.95 * part.length):
-                    found.append(piece)
+                if piece.length > 0:
+                    found.append((piece.length >= 0.95 * part.length, piece))
+        for branch in sorted((p for whole, p in found if not whole), key=lambda p: p.length):
+            others = [p for _, p in found if p is not branch]
+            if others and shapely.union_all(others).buffer(2 * reach).covers(branch):
+                found = [(whole, p) for whole, p in found if p is not branch]
+        found = [p for _, p in found]
         if found and covered(line, found, reach, step=5.0) >= AGREE:
             return shapely.multilinestrings(found)
     return None

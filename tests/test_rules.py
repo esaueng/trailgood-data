@@ -69,7 +69,10 @@ def lines(*coords):
     return shapely.multilinestrings(list(coords))
 
 
-CROSSROADS = lines([(0, 0), (100, 0)], [(100, 0), (300, 0)], [(100, 0), (100, 200)], [(300, 0), (304, 0)])
+# The last trail leaves the second one at a very narrow angle.
+CROSSROADS = lines(
+    [(0, 0), (100, 0)], [(100, 0), (300, 0)], [(100, 0), (100, 200)], [(300, 0), (304, 0)], [(100, 0), (300, 20)]
+)
 
 
 @pytest.mark.parametrize(
@@ -78,11 +81,11 @@ CROSSROADS = lines([(0, 0), (100, 0)], [(100, 0), (300, 0)], [(100, 0), (100, 20
         ([(100, 0), (300, 0)], 200),  # one whole piece, without the trails it meets
         ([(150, 0), (190, 0)], 40),  # part of a piece
         ([(300, 0), (304, 0)], 4),  # very short
-        ([(100, 8), (300, 8)], 200),  # drawn 8 m to the side
+        ([(100, -8), (300, -8)], 200),  # drawn 8 m to the side
     ],
 )
 def test_a_closure_is_placed_on_the_route(line, length):
-    assert along(CROSSROADS, shapely.LineString(line)).length == pytest.approx(length, abs=5)
+    assert along(CROSSROADS, shapely.LineString(line)).length == pytest.approx(length, abs=0.5)
 
 
 def test_a_closure_that_is_not_on_the_route_is_not_placed():
