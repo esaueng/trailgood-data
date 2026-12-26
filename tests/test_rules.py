@@ -59,10 +59,11 @@ def test_a_review_stops_counting_when_route_or_access_changes():
 def test_a_review_stops_counting_when_a_closed_section_moves():
     access = {"status": "partly_closed", "closed_miles": 0.3, "notes": []}
     line = shapely.multilinestrings([[(-83.4, 45.0), (-83.5, 45.1)]])
-    a, b = ([{"kind": k, "geometry": shapely.multilinestrings([g])}] for k, g in (
-        ("closed", [(-83.4, 45.0), (-83.41, 45.01)]), ("closed", [(-83.49, 45.09), (-83.5, 45.1)])))
-    assert digest(line, access, a) == digest(line, access, list(a))
-    assert len({digest(line, access, s) for s in (a, b, [{**a[0], "kind": "reroute"}], [])}) == 4
+    here, there = (shapely.multilinestrings([g]) for g in ([(-83.4, 45.0), (-83.41, 45.01)], [(-83.49, 45.09), (-83.5, 45.1)]))
+    section = {"kind": "closed", "status": "Temporarily Closed", "geometry": here}
+    changes = [{"geometry": there}, {"kind": "reroute"}, {"status": "Permanently Closed"}]
+    marks = {digest(line, access, [{**section, **change}]) for change in [{}, *changes]}
+    assert len(marks | {digest(line, access, [])}) == 5
 
 
 def lines(*coords):
@@ -86,6 +87,17 @@ CROSSROADS = lines(
 )
 def test_a_closure_is_placed_on_the_route(line, length):
     assert along(CROSSROADS, shapely.LineString(line)).length == pytest.approx(length, abs=0.5)
+
+
+def test_all_of_a_closure_is_placed():
+    # On the route for 90 m, then 5 m beside it for 10 m.
+    veers = shapely.LineString([(100, 0), (190, 0), (190, -5), (200, -5)])
+    assert along(CROSSROADS, veers).covers(shapely.LineString([(100, 0), (199, 0)]))
+    # The last 20 m are on another piece of trail than the rest.
+    past = shapely.LineString([(80, -8), (300, -8)])
+    assert along(CROSSROADS, past).length == pytest.approx(220, abs=0.5)
+    # The last 10 m are nowhere near it.
+    assert along(CROSSROADS, shapely.LineString([(110, 0), (100, 0), (100, -60)])) is None
 
 
 def test_a_closure_that_is_not_on_the_route_is_not_placed():

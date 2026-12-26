@@ -61,30 +61,38 @@ def digest(geometry, access: dict, sections: list[dict] = ()) -> str:
         return sorted(shapely.to_wkt(shapely.normalize(p), rounding_precision=5) for p in shapely.get_parts(lines))
 
     state = json.dumps([access["status"], access["closed_miles"], access["notes"]])
-    shut = sorted(" ".join([s["kind"], *drawn(s["geometry"])]) for s in sections)
+    shut = sorted(" ".join([s["kind"], s["status"], *drawn(s["geometry"])]) for s in sections)
     return hashlib.sha256("\n".join([*drawn(geometry), state, *shut]).encode()).hexdigest()[:16]
 
 
 def along(route, line):
-    """The part of `route` that `line` runs along, or None when they do not match.
+    """The part of `route` that `line` runs along, or None unless that accounts for all of `line`.
 
-    An exact match is tried first. Either also finds the start of any trail that branches off. That start is
-    beside a longer piece that was found, so it is left out.
+    An exact match is tried first, then the nearest trail within NEAR. Both also find the start of any trail
+    that branches off, which is left out when the rest is as close to every point of `line`.
     """
+    points = shapely.line_interpolate_point(line, np.append(np.arange(0, line.length, 1.0), line.length))
     for reach in (1.0, NEAR):
         band = line.buffer(reach, cap_style="flat")
         found = []
         for part in shapely.get_parts(route):
             for piece in shapely.get_parts(shapely.intersection(part, band)):
                 if piece.length > 0:
-                    found.append((piece.length >= 0.95 * part.length, piece))
-        for branch in sorted((p for whole, p in found if not whole), key=lambda p: p.length):
-            others = [p for _, p in found if p is not branch]
-            if others and shapely.union_all(others).buffer(2 * reach).covers(branch):
-                found = [(whole, p) for whole, p in found if p is not branch]
-        found = [p for _, p in found]
-        if found and covered(line, found, reach, step=5.0) >= AGREE:
-            return shapely.multilinestrings(found)
+                    # A whole piece this close to the line is closed, even beside another one.
+                    sure = reach == 1.0 and piece.length >= 0.95 * part.length
+                    found.append((sure, piece))
+        found.sort(key=lambda f: f[1].length)
+        if not found:
+            continue
+        away = np.array([shapely.distance(p, points) for _, p in found])
+        nearest, keep = away.min(axis=0), np.ones(len(found), dtype=bool)
+        if nearest.max() > reach + 0.5:
+            continue
+        for k, (sure, _) in enumerate(found):
+            keep[k] = False
+            if sure or not keep.any() or (away[keep].min(axis=0) > nearest + 0.5).any():
+                keep[k] = True
+        return shapely.multilinestrings([p for k, (_, p) in zip(keep, found, strict=True) if k])
     return None
 
 
