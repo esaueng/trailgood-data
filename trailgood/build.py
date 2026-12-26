@@ -1,0 +1,262 @@
+"""Combine the sources into hikes, compare them, and label how far each hike can be trusted."""
+
+import hashlib
+import json
+from collections import Counter
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+import numpy as np
+import shapely
+from shapely.geometry import shape
+
+from .elevation import FEET, Terrain, climb
+from .geometry import covered, dissolve, miles, shape_of, to_degrees, to_metres
+
+NEAR = 25.0  # m: two sources show the same trail when their lines are this close
+AGREE = 0.90  # share of a trail another source must show
+OFFICIAL_SLACK = 0.05  # allowed gap between an agency's stated and drawn length
+CLAIM_SLACK = 0.15  # published lengths are rounded
+PARKING = 200.0  # m
+BLANK = {None, "", "-1", "Unspecified", "No"}
+
+
+def closure_kind(status: str | None) -> str | None:
+    """'closed', 'reroute' or None. Any wording we don't know counts as closed."""
+    if status in BLANK or status == "Open":
+        return None
+    return "reroute" if "reroute" in status.lower() else "closed"
+
+
+def label(issues: list[str], sources: int, other_shows: float | None, reviewed: bool) -> str:
+    if reviewed:
+        return "checked"
+    if issues:
+        return "needs_review"
+    if sources >= 2 and other_shows is not None and other_shows >= AGREE:
+        return "sources_agree"
+    return "unverified"
+
+
+def claim_issue(claim: dict, total: float, loop: float | None = None) -> str | None:
+    said = claim["miles"]
+    slack = max(said * CLAIM_SLACK, 0.25)
+    if claim["measures"] == "longest_loop":
+        if loop is None:
+            return f"Published longest loop is {said:g} mi but we find no loop ({claim['url']})"
+        if abs(loop - said) <= slack:
+            return None
+        return f"Published longest loop is {said:g} mi but we measure {loop:.1f} mi ({claim['url']})"
+    # A page may give the main circuit rather than every mile of trail.
+    if any(abs(ours - said) <= slack for ours in (total, loop) if ours is not None):
+        return None
+    whole = "together these trails are" if len(claim["hikes"]) > 1 else "we measure"
+    return f"Published length is {said:g} mi but {whole} {total:.1f} mi ({claim['url']})"
+
+
+def digest(geometry, access: dict) -> str:
+    """Changes whenever the route or its access does, so an old review stops counting."""
+    lines = sorted(shapely.to_wkt(shapely.normalize(p), rounding_precision=5) for p in shapely.get_parts(geometry))
+    state = json.dumps([access["status"], access["closed_miles"], access["notes"]])
+    return hashlib.sha256("\n".join([*lines, state]).encode()).hexdigest()[:16]
+
+
+def _load(path: Path) -> list[dict]:
+    """Features with their lines in metres."""
+    features = [f for f in json.loads(path.read_text())["features"] if f.get("geometry")]
+    lines = to_metres(np.array([shape(f["geometry"]) for f in features], dtype=object)) if features else []
+    return [{"p": f["properties"], "g": g} for f, g in zip(features, lines, strict=True)]
+
+
+class Build:
+    def __init__(self, root: Path, region_id: str):
+        self.cache = root / ".cache"
+
+        def read(kind):
+            return json.loads((root / kind / f"{region_id}.json").read_text())
+
+        self.region = read("regions")
+        definitions = read("hikes")
+        self.hikes, self.skipped = definitions["hikes"], definitions["skipped"]
+        self.claims = read("claims")["claims"]
+        self.reviews = {(r["hike"], r["digest"]) for r in read("reviews")["reviews"]}
+        self.dnr = _load(self.cache / "dnr_hiking.json")
+        self.closures = [f for f in _load(self.cache / "dnr_closures.json") if f["p"].get("Hiking") == "Hiking"]
+        self.reroutes = [f for f in _load(self.cache / "dnr_reroutes.json") if f["p"].get("Hiking") == "Hiking"]
+        self.usfs = [f for f in _load(self.cache / "usfs_trails.json") if f["p"]["trail_type"] == "TERRA"]
+        osm = json.loads((self.cache / "osm.json").read_text())
+        self.osm = osm["trails"]
+        self.osm_lines = to_metres(np.array([shapely.linestrings(t["line"]) for t in self.osm], dtype=object))
+        self.osm_tree = shapely.STRtree(self.osm_lines)
+        routes = {}
+        for r in osm["routes"]:
+            for way in r["ways"]:
+                routes.setdefault(way, set()).add(r["name"])
+        self.osm_names = [{t["tags"].get("name")} | routes.get(t["id"], set()) for t in self.osm]
+        self.parking = osm["parking"]
+        self.parking_tree = shapely.STRtree(to_metres(shapely.points([(p["lon"], p["lat"]) for p in self.parking])))
+        self.area = to_metres(shapely.union_all([shapely.from_wkt(w) for w in osm["counties"].values()]))
+        shapely.prepare(self.area)
+        self.terrain = Terrain(self.cache / "terrain.pmtiles")
+        self.retrieved = {
+            name: json.loads((self.cache / f"{name}.json").read_text())["retrieved"]
+            for name in ("dnr_hiking", "dnr_closures", "dnr_reroutes", "usfs_trails")
+        }
+
+    def unassigned(self) -> list[str]:
+        """Official hiking trails in the region that no hike uses and nobody chose to skip."""
+        used = {
+            "dnr": [n for h in self.hikes for n in h.get("dnr", [])] + list(self.skipped["dnr"]),
+            "usfs": [n for h in self.hikes for n in h.get("usfs", [])] + list(self.skipped["usfs"]),
+        }
+        found = {("DNR", f["p"]["HikingName"], "dnr") for f in self.dnr if self.area.intersects(f["g"])}
+        found |= {
+            ("Forest Service", f["p"]["trail_name"], "usfs")
+            for f in self.usfs
+            if f["p"]["terra_motorized"] != "Y" and self.area.intersects(f["g"])
+        }
+        return sorted(f"{who}: {name}" for who, name, key in found if not any(fnmatchcase(name, u) for u in used[key]))
+
+    def run(self) -> list[dict]:
+        built = [self._hike(h) for h in self.hikes]
+        shapes = {h["id"]: h["_g"] for h in built}
+        for claim in self.claims:
+            together = dissolve([p for i in claim["hikes"] for p in shapely.get_parts(shapes[i])])
+            form = shape_of(together)
+            loop = form.circuit_miles or (form.walk_miles if form.kind in ("loop", "near_loop") else None)
+            issue = claim_issue(claim, miles(together), loop)
+            for h in built:
+                if h["id"] in claim["hikes"]:
+                    h["published"].append({k: claim[k] for k in ("miles", "measures", "url")} | {"agrees": issue is None})
+                    if issue:
+                        h["_issues"].append(issue)
+        for h in built:
+            mark = digest(h["geometry"], h["access"])
+            sources, shown = len(h["sources"]), h["other_source_shows"]
+            h["blind_label"] = label(h["_before_claims"], sources, shown, False)
+            h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
+            h["issues"], h["digest"] = h["_issues"], mark
+        return built
+
+    def _hike(self, h: dict) -> dict:
+        dnr = [f for f in self.dnr if f["p"]["HikingName"] in h.get("dnr", [])]
+        usfs = [f for f in self.usfs if any(fnmatchcase(f["p"]["trail_name"], n) for n in h.get("usfs", []))]
+        official = dnr or usfs
+        named = [i for i, names in enumerate(self.osm_names) if names & set(h.get("osm", []))]
+        if official:
+            lines = [f["g"] for f in official]
+        else:
+            lines = [self.osm_lines[i] for i in named if self.area.intersects(self.osm_lines[i])]
+        if not lines:
+            raise RuntimeError(f"{h['id']}: no source has this trail any more")
+        whole = dissolve([p for g in lines for p in shapely.get_parts(g)])
+        if h.get("within_region"):
+            whole = dissolve(shapely.get_parts(shapely.intersection(whole, self.area)))
+        form, total, issues = shape_of(whole), miles(whole), []
+        if form.kind == "disconnected":
+            issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
+
+        stated = sum((f["p"].get("SegmentLengthMiles") or f["p"].get("gis_miles") or 0) for f in official)
+        if official and not h.get("within_region") and abs(stated - total) > max(0.1, stated * OFFICIAL_SLACK):
+            issues.append(f"The agency states {stated:.2f} mi but its own lines measure {total:.2f} mi")
+
+        sources, shown = [], None
+        if dnr:
+            sources.append("Michigan DNR")
+        if usfs:
+            sources.append("USDA Forest Service")
+        if official:
+            nearby = self.osm_lines[np.unique(self.osm_tree.query(whole.buffer(NEAR)))]
+            shown = covered(whole, nearby, NEAR)
+            if shown > 0.1:
+                sources.append("OpenStreetMap")
+            close = [self.osm_lines[i] for i in named if self.osm_lines[i].distance(whole) < 2000]
+            if close and not h.get("within_region"):
+                stray = 1 - covered(shapely.multilinestrings(close), shapely.get_parts(whole), NEAR)
+                away = stray * miles(shapely.multilinestrings(close))
+                if stray > 1 - AGREE and away > 0.2:
+                    issues.append(f"OpenStreetMap shows {away:.1f} mi of this trail where the agency does not")
+        else:
+            sources.append("OpenStreetMap")
+
+        access = self._access(whole, total, dnr, usfs)
+        result = {
+            "id": h["id"],
+            "name": h["name"],
+            "place": h["place"],
+            "shape": form.kind,
+            "trail_miles": round(total, 2),
+            "walk_miles": None if form.walk_miles is None else round(form.walk_miles, 2),
+            "ends_apart_m": form.ends_apart_m,
+            "circuit_miles": None if form.circuit_miles is None else round(form.circuit_miles, 2),
+            "climb_ft": None,
+            "low_ft": None,
+            "high_ft": None,
+            "surface": self._surface(dnr),
+            "access": access,
+            "parking": self._parking(whole),
+            "dogs": "unknown",
+            "sources": sources,
+            "other_source_shows": None if shown is None else round(shown, 3),
+            "published": [],
+            "geometry": shapely.set_precision(to_degrees(whole), 0.000001),
+            "_g": whole,
+            "_issues": issues,
+            "_before_claims": list(issues),
+        }
+        heights = [self.terrain.along(p) for p in shapely.get_parts(whole)]
+        if all(x is not None for x in heights):
+            flat = [v for x in heights for v in x]
+            result["low_ft"], result["high_ft"] = (round(f(flat) * FEET) for f in (min, max))
+            if form.walk is not None:
+                result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
+        return result
+
+    def _access(self, whole, total: float, dnr: list, usfs: list) -> dict:
+        band = whole.buffer(NEAR)
+        shapely.prepare(band)
+        shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
+        shut += [
+            f
+            for f in self.closures
+            if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"
+            and shapely.intersection(f["g"], band).length > 0.5 * f["g"].length
+        ]
+        names = {f["p"]["HikingName"] for f in dnr}
+        detours = [f for f in self.reroutes if f["p"].get("HikingName") in names]
+        notes = sorted({" ".join(f["p"]["PublicComments"].split()) for f in shut + detours if f["p"].get("PublicComments")})
+        closed = 0.0
+        if shut:
+            closed = min(total, covered(whole, [f["g"] for f in shut], 5.0) * total)
+        seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}
+        if closed >= 0.95 * total:
+            status = "closed"
+        elif shut:
+            status = "partly_closed"
+        elif detours:
+            status = "rerouted"
+        else:
+            status = "no_closure_listed" if dnr else "unknown"
+        return {
+            "status": status,
+            "closed_miles": round(closed, 2),
+            "reasons": sorted({f["p"]["OpenClosedStatusNonmotor"] for f in shut}),
+            "notes": notes,
+            "season": sorted(seasons) or None,
+            "as_of": self.retrieved["dnr_closures"] if dnr else None,
+        }
+
+    def _surface(self, dnr: list) -> str | None:
+        share = Counter()
+        for f in dnr:
+            if f["p"].get("SurfaceType") not in BLANK:
+                share[f["p"]["SurfaceType"]] += f["g"].length
+        return share.most_common(1)[0][0] if share else None
+
+    def _parking(self, whole) -> list[dict]:
+        found = self.parking_tree.query(whole, predicate="dwithin", distance=PARKING)
+        ranked = sorted(found, key=lambda i: self.parking_tree.geometries[i].distance(whole))
+        return [
+            {"lon": round(p["lon"], 6), "lat": round(p["lat"], 6), "name": p["name"], "osm": p["id"]}
+            for p in (self.parking[i] for i in ranked[:3])
+        ]

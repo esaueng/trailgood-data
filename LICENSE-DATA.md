@@ -1,0 +1,12 @@
+# Data license
+
+The hike data this project produces (`out/hikes.json`, `out/hikes.geojson`) and the files in `hikes/` and
+`reviews/` are made available under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). They are compared with, and
+partly made from, OpenStreetMap data, which carries that license.
+
+If you use the data, credit "© OpenStreetMap contributors, TrailGood Data, Michigan DNR, USDA Forest Service". If
+you publish a changed version of the database, share it under the ODbL too. An app or map made with the data can
+have any license.
+
+The code is under the [Apache License 2.0](LICENSE).

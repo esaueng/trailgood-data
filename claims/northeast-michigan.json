@@ -1,0 +1,15 @@
+{
+  "about": "Lengths other people publish. Used only to test our numbers, never copied into the data. `quote` must appear word for word on the page; `python -m trailgood claims` checks that.",
+  "claims": [
+    {"hikes": ["chippewa-hills-pathway"], "miles": 14, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "Over 14 miles of hilly, heavily wooded terrain await you on this trail"},
+    {"hikes": ["chippewa-hills-pathway"], "miles": 6.6, "measures": "total", "url": "https://www.visitalpena.com/?p=2371", "quote": "Chippewa Hills Pathway is a 6.6 mile groomed trail"},
+    {"hikes": ["norway-ridge-pathway"], "miles": 10, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "features 10 miles of forgiving, groomed terrain"},
+    {"hikes": ["besser-bell-pathway"], "miles": 1, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "this 1-mile foot trail winds through"},
+    {"hikes": ["alpena-bi-path"], "miles": 18.5, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "Approximately 18.5 miles long"},
+    {"hikes": ["algonquin-trail-negwegon", "chippewa-trail-negwegon", "potawatomi-trail-negwegon"], "miles": 10, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "a hidden treasure with 10 miles of hiking trails"},
+    {"hikes": ["thompsons-harbor-main-trail", "thompsons-harbor-loop-1", "thompsons-harbor-loop-2", "thompsons-harbor-loop-3"], "miles": 6, "measures": "total", "url": "https://www.visitalpena.com/?p=2373", "quote": "a network of 6 miles of rustic trails"},
+    {"hikes": ["north-eastern-state-trail"], "miles": 70, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "travels over 70+ miles along a former railroad grade to Cheboygan"},
+    {"hikes": ["hoeft-hardwoods-trail", "hoeft-beach-trail", "hoeft-mountain-bike-trail", "hoeft-nagel-creek-trail", "hoeft-pavilion-trail"], "miles": 4.5, "measures": "total", "url": "https://www.visitalpena.com/?p=2373", "quote": "the park also features 4.5 miles of hiking trails"},
+    {"hikes": ["ocqueoc-falls-pathway"], "miles": 6.3, "measures": "longest_loop", "url": "https://www.michigantrailmaps.com/member-detail/ocqueoc-falls-bicentennial-pathway", "quote": "2.8, 3.5, 4.9 and 6.3 miles"}
+  ]
+}

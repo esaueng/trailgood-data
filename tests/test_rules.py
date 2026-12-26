@@ -1,0 +1,100 @@
+import json
+
+import pytest
+
+from trailgood import claims, sources
+from trailgood.build import claim_issue, closure_kind, digest, label
+from trailgood.elevation import climb
+from trailgood.output import pack, verify_pack
+
+import shapely
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"),
+    [
+        ("Open", None),
+        (None, None),
+        ("-1", None),
+        ("Temporarily Closed Due To Timber Harvest", "closed"),
+        ("Temporarily Open Reroute", "reroute"),
+        ("Some wording added next year", "closed"),
+    ],
+)
+def test_unknown_status_wording_counts_as_closed(status, kind):
+    assert closure_kind(status) == kind
+
+
+def test_labels():
+    assert label([], 2, 0.95, False) == "sources_agree"
+    assert label([], 2, 0.89, False) == "unverified"
+    assert label([], 1, None, False) == "unverified"
+    assert label(["conflict"], 2, 1.0, False) == "needs_review"
+    assert label(["conflict"], 2, 1.0, True) == "checked"
+
+
+def claim(miles, measures="total", hikes=("a",)):
+    return {"miles": miles, "measures": measures, "hikes": list(hikes), "url": "https://example.org"}
+
+
+def test_published_lengths():
+    assert claim_issue(claim(10), 9.77) is None
+    assert claim_issue(claim(1), 1.23) is None  # "1-mile" is rounded
+    assert claim_issue(claim(14), 11.6, 6.9) is not None
+    assert claim_issue(claim(6.6), 11.6, 6.9) is None  # the page gives the circuit
+    assert claim_issue(claim(6.3, "longest_loop"), 6.35, 3.5) is not None
+    assert claim_issue(claim(6.3, "longest_loop"), 6.35, None) is not None
+
+
+def test_a_review_stops_counting_when_route_or_access_changes():
+    access = {"status": "no_closure_listed", "closed_miles": 0.0, "notes": []}
+    line = shapely.multilinestrings([[(-83.4, 45.0), (-83.5, 45.1)]])
+    same = shapely.multilinestrings([[(-83.5, 45.1), (-83.4, 45.0)]])
+    moved = shapely.multilinestrings([[(-83.4, 45.0), (-83.5, 45.11)]])
+    assert digest(line, access) == digest(same, access)
+    assert digest(line, access) != digest(moved, access)
+    assert digest(line, access) != digest(line, {**access, "status": "closed"})
+
+
+def test_climb_ignores_wobble_and_counts_hills():
+    assert climb([100 + (i % 2) * 0.5 for i in range(200)]) == 0
+    hill = [100 + min(i, 100 - i) for i in range(101)]
+    assert climb(hill + hill) == pytest.approx(100, abs=6)
+    assert climb([200 - i for i in range(100)]) == 0
+
+
+def test_short_answer_from_a_source_is_an_error():
+    def fake(url):
+        if "returnCountOnly" in url:
+            return json.dumps({"count": 3}).encode()
+        return json.dumps({"features": [{"properties": {"ID": 1}}, {"properties": {"ID": 2}}]}).encode()
+
+    with pytest.raises(sources.SourceError, match="expected 3"):
+        sources.arcgis_features("https://example.org/0", {}, "ID", fetch=fake)
+    with pytest.raises(sources.SourceError):
+        sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda _: b'{"error": {"code": 500}}')
+
+
+def test_claims_need_their_exact_quote():
+    page = b"<script>10 miles</script><p>has 10&nbsp;miles of <b>trail</b></p>"
+    good = {"miles": 10, "url": "u", "quote": "has 10 miles of trail"}
+    assert claims.check([good], fetch=lambda _: page) == []
+    assert claims.check([{**good, "quote": "has 10 miles of path"}], fetch=lambda _: page)
+    assert claims.check([{**good, "miles": 12}], fetch=lambda _: page)
+
+
+def test_damaged_pack_is_caught(tmp_path):
+    for d in ("cache", "out"):
+        (tmp_path / d).mkdir()
+    for name in ("out/hikes.json", "out/hikes.geojson", "cache/basemap.pmtiles", "cache/terrain.pmtiles"):
+        (tmp_path / name).write_bytes(b"x" * 100)
+    made = pack("r", tmp_path / "cache", tmp_path / "out")
+    verify_pack(made)
+    import zipfile
+
+    bad = tmp_path / "bad.zip"
+    with zipfile.ZipFile(made) as a, zipfile.ZipFile(bad, "w") as b:
+        for n in a.namelist():
+            b.writestr(n, b"y" * 100 if n == "basemap.pmtiles" else a.read(n))
+    with pytest.raises(ValueError, match="basemap"):
+        verify_pack(bad)

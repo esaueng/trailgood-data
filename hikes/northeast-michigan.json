@@ -1,0 +1,53 @@
+{
+  "hikes": [
+    {"id": "algonquin-trail-negwegon", "name": "Algonquin Trail", "place": "Negwegon State Park", "dnr": ["Negwegon Algonquin Trail", "Negwegon Algonquin Trail And Negwegon Chippewa Trail"], "osm": ["Algonquin Trail"]},
+    {"id": "alpena-bi-path", "name": "Alpena Bi-Path", "place": "City of Alpena", "osm": ["Alpena Bi-Path"]},
+    {"id": "besser-bell-pathway", "name": "Besser Bell Pathway", "place": "Rockport State Recreation Area", "dnr": ["Besser Bell Pathway"], "osm": ["Besser Natural Area Loop"]},
+    {"id": "big-oaks-equestrian-trails", "name": "Big Oaks Equestrian Trails", "place": "State forest", "dnr": ["Big Oaks Equestrian Trails"]},
+    {"id": "black-mountain-pathway", "name": "Black Mountain Pathway", "place": "State forest", "dnr": ["Black Mountain Pathway"]},
+    {"id": "buttles-road-pathway", "name": "Buttles Road Pathway", "place": "State forest", "dnr": ["Buttles Road Pathway"], "osm": ["Buttles Road Pathway"]},
+    {"id": "canada-creek-nature-trail", "name": "Canada Creek Nature Trail", "place": "Clear Lake State Park", "dnr": ["Clear Lake Canada Creek Nature Trail"]},
+    {"id": "cedar-run-nature-trail", "name": "Cedar Run Nature Trail", "place": "Harrisville State Park", "dnr": ["Harrisville Cedar Run Nature Trail"], "osm": ["Cedar Run Nature Trail"]},
+    {"id": "chippewa-hills-pathway", "name": "Chippewa Hills Pathway", "place": "State forest", "dnr": ["Chippewa Hills Pathway"]},
+    {"id": "chippewa-trail-negwegon", "name": "Chippewa Trail", "place": "Negwegon State Park", "dnr": ["Negwegon Chippewa Trail", "Negwegon Algonquin Trail And Negwegon Chippewa Trail"], "osm": ["Chippewa Trail"]},
+    {"id": "clear-lake-jackson-lake-pathway", "name": "Clear Lake-Jackson Lake Pathway", "place": "Clear Lake State Park", "dnr": ["Clear Lake Jackson Lake Pathway", "High Country Pathway And Clear Lake Jackson Lake Pathway"]},
+    {"id": "high-country-pathway", "name": "High Country Pathway", "place": "State forest", "dnr": ["High Country Pathway", "High Country Pathway And Clear Lake Jackson Lake Pathway"], "osm": ["High Country Pathway"]},
+    {"id": "hillman-alpena-state-trail", "name": "Hillman-Alpena State Trail", "place": "State trail", "dnr": ["Hillman Alpena State Trail"], "osm": ["Alpena-Hillman Trail"]},
+    {"id": "hoeft-beach-trail", "name": "Beach Trail", "place": "P.H. Hoeft State Park", "dnr": ["Hoeft Beach Trail"]},
+    {"id": "hoeft-hardwoods-trail", "name": "Hardwoods Trail", "place": "P.H. Hoeft State Park", "dnr": ["Hoeft Hardwoods Trail"]},
+    {"id": "hoeft-mountain-bike-trail", "name": "Mountain Bike Trail", "place": "P.H. Hoeft State Park", "dnr": ["Hoeft Mountain Bike Trail"]},
+    {"id": "hoeft-nagel-creek-trail", "name": "Nagel Creek Trail", "place": "P.H. Hoeft State Park", "dnr": ["Hoeft Nagel Creek Trail"]},
+    {"id": "hoeft-pavilion-trail", "name": "Pavilion Trail", "place": "P.H. Hoeft State Park", "dnr": ["Hoeft Pavilion Trail"]},
+    {"id": "hoist-lakes", "name": "Hoist Lakes Trails", "place": "Huron National Forest", "usfs": ["HOIST LAKE TRAILS", "HOIST, *"], "osm": ["Hoist Lake Trails"]},
+    {"id": "horseshoe-lake-nature-trail", "name": "Horseshoe Lake Nature Trail", "place": "Huron National Forest", "usfs": ["HORSESHOE LAKE NATURE TRAIL"], "osm": ["Horseshoe Lake Nature Trail"]},
+    {"id": "huron-sunrise-trail", "name": "Huron Sunrise Trail", "place": "Rogers City", "dnr": ["Huron Sunrise Trail"], "osm": ["Huron Sunrise Trail"]},
+    {"id": "jewell-lake-nature-trail", "name": "Jewell Lake Nature Trail", "place": "Huron National Forest", "usfs": ["JEWELL LAKE NATURE TRAIL"], "osm": ["Jewell Lake Nature Trail"]},
+    {"id": "lake-avalon-loop", "name": "Lake Avalon Nature Preserve Loop", "place": "Lake Avalon Nature Preserve", "osm": ["Lake Avalon Nature Preserve Loop"]},
+    {"id": "north-eastern-state-trail", "name": "North Eastern State Trail", "place": "State trail", "dnr": ["North Eastern State Trail"], "osm": ["North Eastern State Trail"]},
+    {"id": "norway-ridge-pathway", "name": "Norway Ridge Pathway", "place": "State forest", "dnr": ["Norway Ridge Pathway"]},
+    {"id": "ocqueoc-falls-pathway", "name": "Ocqueoc Falls Bicentennial Pathway", "place": "State forest", "dnr": ["Ocqueoc Falls Bicentennial Pathway"]},
+    {"id": "onaway-hiking-trail", "name": "Onaway Hiking Trail", "place": "Onaway State Park", "dnr": ["Onaway Hiking Trail"]},
+    {"id": "ossineke-pathway", "name": "Ossineke Pathway", "place": "State forest", "dnr": ["Ossineke Pathway"]},
+    {"id": "potawatomi-trail-negwegon", "name": "Potawatomi Trail", "place": "Negwegon State Park", "dnr": ["Negwegon Potawatomi Trail"], "osm": ["Potawatomi Trail"]},
+    {"id": "reid-lake", "name": "Reid Lake Trails", "place": "Huron National Forest", "usfs": ["REID LAKE TRAILS", "REID,*"], "osm": ["Reid Lake Trails"]},
+    {"id": "rockport-trails", "name": "Rockport Trails", "place": "Rockport State Recreation Area", "dnr": ["Rockport Trails"]},
+    {"id": "seagull-point-park-trail", "name": "Seagull Point Park Trail", "place": "Rogers City", "osm": ["Seagull Point Park Trail"]},
+    {"id": "shore-to-shore-trail", "name": "Shore to Shore Trail (Northeast Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Shore To Shore Trail"], "osm": ["Shore to Shore Trail"]},
+    {"id": "sinkhole-pathway", "name": "Sinkhole Pathway", "place": "State forest", "dnr": ["Sinkhole Pathway"], "osm": ["Sinkhole Pathway"]},
+    {"id": "thompsons-harbor-loop-1", "name": "Loop 1", "place": "Thompson's Harbor State Park", "dnr": ["Thompsons Harbor Loop 1", "Thompsons Harbor Loop 1 And Thompsons Harbor Loop 2"]},
+    {"id": "thompsons-harbor-loop-2", "name": "Loop 2", "place": "Thompson's Harbor State Park", "dnr": ["Thompsons Harbor Loop 2", "Thompsons Harbor Loop 1 And Thompsons Harbor Loop 2", "Thompsons Harbor Loop 2 And Thompsons Harbor Loop 3"]},
+    {"id": "thompsons-harbor-loop-3", "name": "Loop 3", "place": "Thompson's Harbor State Park", "dnr": ["Thompsons Harbor Loop 3", "Thompsons Harbor Loop 2 And Thompsons Harbor Loop 3"]},
+    {"id": "thompsons-harbor-main-trail", "name": "Main Trail", "place": "Thompson's Harbor State Park", "dnr": ["Thompsons Harbor Main Trail"]}
+  ],
+  "skipped": {
+    "osm": {"Hess Nature Preserve Coastal Trail": "Only 0.08 mi is mapped, so the trail is clearly incomplete."},
+    "dnr": {"Big Bear Lake Pathway": "Almost all of it is in Otsego County; it belongs to the next region."},
+    "usfs": {
+      "MI SHORE TO SHORE HORSE&HIKE": "Same trail as the DNR's Shore To Shore Trail.",
+      "OSCODA TO OASIS": "Not managed for hikers in the Forest Service data.",
+      "ALCONA POND SPUR": "Connector under a quarter mile.",
+      "BUHL DAM HUNTER PATH": "Access path under a quarter mile.",
+      "PINE RIVER *": "Access paths under a quarter mile."
+    }
+  }
+}

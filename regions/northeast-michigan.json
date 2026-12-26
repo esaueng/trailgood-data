@@ -1,0 +1,7 @@
+{
+  "id": "northeast-michigan",
+  "name": "Northeast Michigan (Alpena area)",
+  "counties": ["Alpena", "Alcona", "Montmorency", "Presque Isle"],
+  "bbox": [-84.55, 44.45, -83.2, 45.7],
+  "osm_extract": "https://download.geofabrik.de/north-america/us/michigan-latest.osm.pbf"
+}

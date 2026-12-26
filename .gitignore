@@ -1,0 +1,8 @@
+.venv/
+.cache/
+.tools/
+out/
+__pycache__/
+.pytest_cache/
+.DS_Store
+trailgood_data.egg-info/

@@ -1,0 +1,202 @@
+"""Shape and length of a trail made of many separate lines."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+from pyproj import Geod, Transformer
+
+METRES_PER_MILE = 1609.344
+SNAP = 10.0  # m: line ends this close are the same junction
+STUB = 30.0  # m: dead ends shorter than this are digitising noise
+CLOSE_ENDS = 150.0  # m: a walk that ends this near its start is a loop in practice
+_GEOD = Geod(ellps="WGS84")
+_TO_M = Transformer.from_crs(4326, 3078, always_xy=True)  # NAD83 / Michigan Oblique Mercator
+_TO_DEG = Transformer.from_crs(3078, 4326, always_xy=True)
+
+
+def to_metres(geometry):
+    return shapely.transform(geometry, lambda c: np.column_stack(_TO_M.transform(c[:, 0], c[:, 1])))
+
+
+def to_degrees(geometry):
+    return shapely.transform(geometry, lambda c: np.column_stack(_TO_DEG.transform(c[:, 0], c[:, 1])))
+
+
+def miles(geometry) -> float:
+    """Length on the ground of projected (metre) lines, measured on the ellipsoid."""
+    degrees = to_degrees(geometry)
+    return sum(_GEOD.geometry_length(part) for part in shapely.get_parts(degrees)) / METRES_PER_MILE
+
+
+def dissolve(lines) -> shapely.MultiLineString:
+    """One geometry with exact repeats removed and lines split where they meet."""
+    merged = shapely.union_all(shapely.set_precision(np.asarray(lines, dtype=object), 0.1))
+    return shapely.multilinestrings([p for p in shapely.get_parts(merged) if p.geom_type == "LineString"])
+
+
+@dataclass
+class Shape:
+    kind: str  # loop, near_loop, lollipop, one_way, network or disconnected
+    pieces: int
+    gap_m: float  # largest distance between a piece and its nearest neighbour
+    walk: shapely.LineString | None  # the full walk, for loop, lollipop and one_way (one direction)
+    walk_miles: float | None
+    ends_apart_m: float | None = None  # near_loop only
+    circuit_miles: float | None = None  # network only: see circuit()
+
+
+def join(geometry) -> shapely.MultiLineString:
+    """Bridge gaps up to SNAP between a line's end and any other line, along its side or at its end."""
+    lines = [p for p in shapely.get_parts(geometry) if p.length > 0]
+    tree = shapely.STRtree(lines)
+    bridges = []
+    for i, line in enumerate(lines):
+        for at in (0, -1):
+            end = shapely.Point(line.coords[at])
+            for j in tree.query(end, predicate="dwithin", distance=SNAP):
+                if j != i and (gap := shapely.shortest_line(end, lines[j])).length > 0:
+                    bridges.append(gap)
+    merged = shapely.union_all([*lines, *bridges], grid_size=0.01)
+    return shapely.multilinestrings([p for p in shapely.get_parts(merged) if p.geom_type == "LineString"])
+
+
+def circuit(edges) -> float | None:
+    """Miles for one walk around the outside of all the loops, taking links between loops twice.
+
+    Dead ends are left out. The outline of a hair-thin buffer passes an outside edge once and a link on
+    both sides, which is exactly that walk.
+    """
+    edges = list(edges)
+    while True:
+        degree = _degree(edges)
+        inner = [e for e in edges if degree[e[0]] > 1 and degree[e[1]] > 1]
+        if len(inner) == len(edges):
+            break
+        edges = inner
+    if not edges:
+        return None
+    # Lines that share a junction may still end metres apart. Close those gaps, or the walk would slip
+    # through them and count both sides of every line.
+    ends = defaultdict(list)
+    for a, b, line in edges:
+        ends[a].append(line.coords[0])
+        ends[b].append(line.coords[-1])
+    middle = {n: tuple(np.mean(at, axis=0)) for n, at in ends.items()}
+    closed = [shapely.LineString([middle[a], *line.coords, middle[b]]) for a, b, line in edges]
+    thin = shapely.union_all(closed).buffer(0.05, cap_style="flat", join_style="mitre")
+    around = max(miles(shapely.multilinestrings([p.exterior.coords])) for p in shapely.get_parts(thin))
+    return around if around >= 0.1 else None
+
+
+def shape_of(geometry) -> Shape:
+    joined = join(geometry)
+    lines = list(shapely.get_parts(joined))
+    ends = [shapely.Point(p.coords[i]) for p in lines for i in (0, -1)]
+    parent = list(range(len(ends)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    tree = shapely.STRtree(ends)
+    for a, b in tree.query(ends, predicate="dwithin", distance=SNAP).T:
+        parent[root(a)] = root(b)
+    edges = [(root(2 * i), root(2 * i + 1), line) for i, line in enumerate(lines)]
+    edges = [e for e in edges if not (e[0] == e[1] and e[2].length < 2 * SNAP)]
+    edges = _without_stubs(edges)
+
+    groups = _pieces(edges)
+    if len(groups) > 1:
+        shapes = [shapely.union_all([e[2] for e in g]) for g in groups]
+        gap = max(min(s.distance(o) for o in shapes if o is not s) for s in shapes)
+        return Shape("disconnected", len(groups), round(gap, 1), None, None)
+    degree = _degree(edges)
+    cycles = len(edges) - len(degree) + 1
+    leaves = [n for n, d in degree.items() if d == 1]
+    busiest = max(degree.values())
+    if cycles == 0 and len(leaves) == 2:
+        kind = "one_way"
+    elif cycles == 1 and not leaves:
+        kind = "loop"
+    elif cycles == 1 and len(leaves) == 1 and busiest == 3:
+        kind = "lollipop"
+    else:
+        return Shape("network", 1, 0.0, None, None, circuit_miles=circuit(edges))
+    walk = _walk(edges, leaves[0] if leaves else edges[0][0], back=kind == "lollipop")
+    if kind == "one_way":
+        apart = shapely.Point(walk.coords[0]).distance(shapely.Point(walk.coords[-1]))
+        if apart <= min(CLOSE_ENDS, 0.1 * walk.length):
+            return Shape("near_loop", 1, 0.0, walk, miles(walk), ends_apart_m=round(apart))
+    return Shape(kind, 1, 0.0, walk, miles(walk))
+
+
+def _degree(edges) -> dict[int, int]:
+    degree: dict[int, int] = defaultdict(int)
+    for a, b, _ in edges:
+        degree[a] += 1
+        degree[b] += 1
+    return degree
+
+
+def _without_stubs(edges):
+    while True:
+        degree = _degree(edges)
+        stubs = [e for e in edges if e[2].length < STUB and (degree[e[0]] == 1) != (degree[e[1]] == 1)]
+        if not stubs or len(stubs) == len(edges):
+            return edges
+        shortest = min(stubs, key=lambda e: e[2].length)
+        edges = [e for e in edges if e is not shortest]
+
+
+def _pieces(edges) -> list[list]:
+    at = defaultdict(list)
+    for e in edges:
+        at[e[0]].append(e)
+        at[e[1]].append(e)
+    seen, groups = set(), []
+    for start in at:
+        if start in seen:
+            continue
+        stack, nodes = [start], {start}
+        while stack:
+            for a, b, _ in at[stack.pop()]:
+                for n in (a, b):
+                    if n not in nodes:
+                        nodes.add(n)
+                        stack.append(n)
+        seen |= nodes
+        groups.append([e for e in edges if e[0] in nodes])
+    return groups
+
+
+def _walk(edges, start: int, back: bool) -> shapely.LineString:
+    """Follow every edge once from start; for a lollipop, return along the stem."""
+    left, node, coords, visited = list(edges), start, [], {}
+    while left:
+        visited.setdefault(node, len(coords))
+        edge = next((e for e in left if node in e[:2]), None)
+        if edge is None:
+            raise ValueError("walk broken")
+        left.remove(edge)
+        forward = edge[0] == node
+        coords += list(edge[2].coords) if forward else list(edge[2].coords)[::-1]
+        node = edge[1] if forward else edge[0]
+    if back:
+        coords += coords[: visited[node]][::-1]
+    return shapely.LineString(coords)
+
+
+def covered(lines, others, distance: float = 25.0, step: float = 25.0) -> float:
+    """Share of `lines` that lies within `distance` metres of `others`."""
+    points = []
+    for line in shapely.get_parts(lines):
+        at = np.arange(min(step / 2, line.length / 2), line.length, step)
+        points.extend(shapely.line_interpolate_point(line, at))
+    if not len(others) or not points:
+        return 0.0
+    hits, _ = shapely.STRtree(others).query(points, predicate="dwithin", distance=distance)
+    return len(set(hits.tolist())) / len(points)

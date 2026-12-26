@@ -1,0 +1,89 @@
+import math
+
+import pytest
+import shapely
+
+from trailgood import geometry as g
+
+ORIGIN = g.to_metres(shapely.Point(-83.43, 45.06))
+MILE = g.METRES_PER_MILE
+
+
+def lines(*paths):
+    return shapely.multilinestrings([shapely.LineString([(ORIGIN.x + x, ORIGIN.y + y) for x, y in p]) for p in paths])
+
+
+SQUARE = [(0, 0), (400, 0), (400, 400), (0, 400), (0, 0)]
+
+
+def test_miles_matches_a_known_distance():
+    # One minute of latitude at 45 degrees is 1852.2 m on WGS84.
+    line = g.to_metres(shapely.multilinestrings([[(-83.5, 45.0), (-83.5, 45 + 1 / 60)]]))
+    assert g.miles(line) * MILE == pytest.approx(1852.2, abs=0.5)
+
+
+def test_dissolve_counts_a_repeated_line_once():
+    path = [(0, 0), (1000, 0)]
+    assert g.miles(g.dissolve(list(lines(path, path, path).geoms))) == pytest.approx(1000 / MILE, rel=2e-3)
+
+
+def test_loop():
+    s = g.shape_of(lines(SQUARE))
+    assert s.kind == "loop" and s.walk_miles == pytest.approx(1600 / MILE, rel=2e-3)
+
+
+def test_one_way():
+    assert g.shape_of(lines([(0, 0), (500, 0)], [(500, 0), (1000, 0)])).kind == "one_way"
+
+
+def test_lollipop_walks_the_stem_twice():
+    s = g.shape_of(lines(SQUARE, [(-300, 0), (0, 0)]))
+    assert s.kind == "lollipop" and s.walk_miles == pytest.approx(2200 / MILE, rel=2e-3)
+
+
+def test_walk_that_ends_near_its_start_is_not_one_way():
+    s = g.shape_of(lines([(0, 0), (1000, 0), (1000, 800), (0, 800), (0, 27)]))
+    assert (s.kind, s.ends_apart_m) == ("near_loop", 27)
+
+
+def test_end_against_the_side_of_another_line_is_joined():
+    s = g.shape_of(lines([(0, 0), (1000, 0)], [(500, 7), (500, 600)]))
+    assert (s.kind, s.pieces) == ("network", 1)
+
+
+def test_wider_gap_stays_a_gap():
+    s = g.shape_of(lines([(0, 0), (1000, 0)], [(500, 40), (500, 600)]))
+    assert (s.kind, s.pieces, s.gap_m) == ("disconnected", 2, 40)
+
+
+def test_circuit_takes_the_link_between_loops_twice_and_skips_dead_ends():
+    second = [(x + 700, y) for x, y in SQUARE]
+    s = g.shape_of(lines(SQUARE, [(400, 0), (700, 0)], second, [(1100, 400), (1100, 900)]))
+    assert s.kind == "network"
+    assert s.circuit_miles == pytest.approx((1600 + 1600 + 2 * 300) / MILE, rel=3e-3)
+
+
+def test_circuit_is_not_doubled_by_small_gaps_at_junctions():
+    s = g.shape_of(
+        lines(
+            [(0, 0), (400, 0), (400, 400)],
+            [(396, 404), (0, 400), (0, 5)],
+            [(4, -4), (-300, 0)],
+            [(-303, 4), (-700, 0), (-700, 400), (-300, 400), (-300, 6)],
+        )
+    )
+    assert s.kind == "network"
+    assert s.circuit_miles == pytest.approx((1600 + 1600 + 2 * 300) / MILE, rel=0.02)
+
+
+def test_circuit_goes_round_the_outside_of_touching_loops():
+    s = g.shape_of(lines([(0, 0), (400, 0), (400, 400), (0, 400), (0, 0)], [(400, 0), (800, 0), (800, 400), (400, 400)]))
+    assert s.circuit_miles == pytest.approx(2400 / MILE, rel=3e-3)
+
+
+def test_covered():
+    path = lines([(0, 0), (1000, 0)])
+    half = lines([(0, 10), (500, 10)])
+    assert g.covered(path, half.geoms) == pytest.approx(0.5, abs=0.05)
+    assert g.covered(path, []) == 0
+    assert not math.isnan(g.covered(lines([(0, 0), (3, 0)]), half.geoms))
