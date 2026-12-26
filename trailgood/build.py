@@ -238,7 +238,7 @@ class Build:
         else:
             sources.append("OpenStreetMap")
 
-        access, sections = self._access(whole, total, dnr, usfs)
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])))
         result = {
             "id": h["id"],
             "name": h["name"],
@@ -272,11 +272,10 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list) -> tuple[dict, list[dict]]:
+    def _access(self, whole, total: float, dnr: list, usfs: list, names: set) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is."""
         band = whole.buffer(NEAR)
         shapely.prepare(band)
-        names = {f["p"]["HikingName"] for f in dnr}
         shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         shut += [
             f
@@ -325,7 +324,7 @@ class Build:
             "reasons": sorted({p["OpenClosedStatusNonmotor"] for p in said if closure_kind(p["OpenClosedStatusNonmotor"]) == "closed"}),
             "notes": notes,
             "season": sorted(seasons) or None,
-            "as_of": self.retrieved["dnr_closures"] if dnr else None,
+            "as_of": self.retrieved["dnr_closures"] if dnr or sections or lost else None,
         }
         return access, sections
 

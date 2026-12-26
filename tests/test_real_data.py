@@ -57,7 +57,7 @@ def with_closure(built):
 
     def access(line=None):
         p = {"OBJECTID": -1, "Hiking": "Hiking", "HikingName": "High Country Pathway"}
-        p |= {"OpenClosedStatusNonmotor": "Permanently Closed", "PublicComments": "Gone"}
+        p |= {"OpenClosedStatusNonmotor": "Closed in this test only", "PublicComments": "Gone"}
         if line is None:
             build.undrawn = [*kept[1], p]
         else:
@@ -72,14 +72,30 @@ def with_closure(built):
 def test_a_closure_without_a_line_still_counts(with_closure):
     access, _ = with_closure()
     assert access["status"] in ("partly_closed", "closed") and access["sections_placed"] is False
-    assert "Gone" in access["notes"] and "Permanently Closed" in access["reasons"]
+    assert "Gone" in access["notes"] and "Closed in this test only" in access["reasons"]
+
+
+def test_a_closure_counts_when_the_agency_no_longer_draws_the_trail(built):
+    build, _ = built
+    # Without the agency's line the route comes from OpenStreetMap.
+    definition = next(h for h in build.hikes if len(h.get("dnr", [])) == 1 and h.get("osm") and not h.get("usfs"))
+    kept = build.dnr, build.undrawn
+    name = definition["dnr"][0]
+    build.dnr = [f for f in build.dnr if f["p"]["HikingName"] != name]
+    build.undrawn = [{"HikingName": name, "OpenClosedStatusNonmotor": "Closed in this test only", "PublicComments": None}]
+    try:
+        access = build._hike(definition)["access"]
+    finally:
+        build.dnr, build.undrawn = kept
+    assert (access["status"], access["sections_placed"]) == ("partly_closed", False)
+    assert access["as_of"]
 
 
 def test_a_closure_off_the_route_still_counts(with_closure, built):
     away = shapely.affinity.translate(built[1]["high-country-pathway"]["_g"].geoms[0], 0, 3000)
     access, sections = with_closure(away)
     assert access["status"] in ("partly_closed", "closed") and access["sections_placed"] is False
-    assert [s["on_route"] for s in sections if s["status"] == "Permanently Closed"] == [False]
+    assert [s["on_route"] for s in sections if s["status"] == "Closed in this test only"] == [False]
 
 
 def test_ocqueoc_circuit_matches_the_published_loop(built):
