@@ -292,9 +292,14 @@ class Build:
         if shut:
             closed = min(total, covered(whole, [f["g"] for f in shut], 5.0) * total)
         sections, placed = [], not lost
-        # The DNR lists the same segment in its trail layer and its closure layer.
-        listed = {(kind, f["p"]["OBJECTID"]): f for kind, fs in (("closed", shut), ("reroute", detours)) for f in fs}
-        for (kind, _), f in sorted(listed.items(), key=lambda x: x[0]):
+        # The DNR lists the same segment in its trail layer and its closure layer. Its number alone does not say
+        # so, as two layers could number different segments alike.
+        listed = {
+            (kind, f["p"]["OBJECTID"], f["g"].wkb): f
+            for kind, fs in (("closed", shut), ("reroute", detours))
+            for f in fs
+        }
+        for (kind, _, _), f in sorted(listed.items(), key=lambda x: x[0]):
             on_route = along(whole, f["g"])
             placed &= on_route is not None
             line = f["g"] if on_route is None else on_route

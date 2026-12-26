@@ -57,13 +57,13 @@ def with_closure(built):
     definition = next(h for h in build.hikes if h["id"] == "high-country-pathway")
     kept = build.closures, build.undrawn
 
-    def access(line=None):
+    def access(*lines):
         p = {"OBJECTID": -1, "Hiking": "Hiking", "HikingName": "High Country Pathway"}
         p |= {"OpenClosedStatusNonmotor": "Closed in this test only", "PublicComments": "Gone"}
-        if line is None:
-            build.undrawn = [*kept[1], p]
+        if lines:
+            build.closures = [*kept[0], *({"p": p, "g": line} for line in lines)]
         else:
-            build.closures = [*kept[0], {"p": p, "g": line}]
+            build.undrawn = [*kept[1], p]
         h = build._hike(definition)
         return h["access"], h["_sections"]
 
@@ -75,6 +75,12 @@ def test_a_closure_without_a_line_still_counts(with_closure):
     access, _ = with_closure()
     assert access["status"] in ("partly_closed", "closed") and access["sections_placed"] is False
     assert "Gone" in access["notes"] and "Closed in this test only" in access["reasons"]
+
+
+def test_closures_with_the_same_number_are_both_kept(with_closure, built):
+    lines = built[1]["high-country-pathway"]["_g"].geoms
+    _, sections = with_closure(lines[0], lines[len(lines) - 1])
+    assert len([s for s in sections if s["status"] == "Closed in this test only"]) == 2
 
 
 def test_a_closure_counts_when_the_agency_no_longer_draws_the_trail(built):
