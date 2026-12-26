@@ -1,0 +1,163 @@
+name: Daily check
+
+# Reads the closures again every morning, tests and builds the pack, and publishes it as the release
+# `northeast-michigan`. An issue says what changed, and another says when this stops working.
+
+on:
+  schedule:
+    - cron: "20 9 * * *" # 5:20 in Michigan in summer, 4:20 in winter
+  workflow_dispatch:
+    inputs:
+      publish_anyway:
+        description: Publish even though far fewer closures are listed than before
+        type: boolean
+        default: false
+  # Builds with real data, and publishes nothing.
+  pull_request:
+    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "regions/**", "pyproject.toml"]
+
+permissions: {}
+
+concurrency:
+  group: daily-${{ github.event.pull_request.number || 'main' }}
+
+env:
+  REGION: northeast-michigan
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+      hold: ${{ steps.changes.outputs.hold }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e '.[dev]'
+      - name: Install pmtiles
+        run: |
+          curl -fsSL --retry 3 -o pmtiles.tar.gz https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz
+          echo "3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f  pmtiles.tar.gz" | sha256sum --check
+          mkdir -p .tools && tar -xzf pmtiles.tar.gz -C .tools pmtiles
+      - id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # The base map, elevation and OpenStreetMap change slowly and are large, so they are kept for a week.
+      - id: slow
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/osm.json
+            .cache/basemap.pmtiles
+            .cache/terrain.pmtiles
+          key: slow-${{ env.REGION }}-${{ hashFiles('regions/**', 'trailgood/osm.py') }}-${{ steps.week.outputs.week }}
+          restore-keys: slow-${{ env.REGION }}-${{ hashFiles('regions/**', 'trailgood/osm.py') }}-
+      # When one of them is down, last week's copy will do: closures must not wait for a base map.
+      - id: refresh
+        if: steps.slow.outputs.cache-hit != 'true'
+        continue-on-error: ${{ steps.slow.outputs.cache-matched-key != '' }}
+        run: python -m trailgood fetch
+      - if: steps.refresh.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/osm.json
+            .cache/basemap.pmtiles
+            .cache/terrain.pmtiles
+          key: ${{ steps.slow.outputs.cache-primary-key }}
+      - name: Read closures and official trails
+        if: steps.refresh.outcome != 'success'
+        run: python -m trailgood fetch --quick
+
+      - run: python -m pytest -q
+      - run: python -m trailgood build
+      - id: changes
+        name: Compare with the published data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p published
+          # Only a release that does not exist yet may be skipped. Any other error stops here.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$REGION" --silent 2> error.txt; then
+            gh release download "$REGION" --repo "$GITHUB_REPOSITORY" --dir published -p hikes.json -p closures.geojson
+          elif ! grep -q "HTTP 404" error.txt; then
+            cat error.txt; exit 1
+          fi
+          python -m trailgood.changes published out out/changes.md >> "$GITHUB_OUTPUT"
+          cat out/changes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: data
+          path: out
+          retention-days: 7
+          compression-level: 0
+
+  # Apart from the build, so that nothing downloaded or installed there can write to the repository.
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HOLD: ${{ needs.build.outputs.hold == 'true' && !inputs.publish_anyway }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: data
+          path: out
+      # Before publishing: if this fails, the next run finds the same change again.
+      - name: Say what changed
+        if: needs.build.outputs.changed == 'true' || env.HOLD == 'true'
+        run: |
+          gh label create data-change --description "The published data changed" --color 1D76DB --force
+          # GitHub allows 65,536 characters.
+          head -c 60000 out/changes.md > body.md
+          printf '\n\n[Full report](%s)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> body.md
+          gh issue create --title "Trail data changed on $(date -u +%F)" --label data-change --body-file body.md
+      - name: Stop when it looks wrong
+        if: env.HOLD == 'true'
+        run: echo "::error::Not published. See the issue." && exit 1
+      - name: Publish
+        run: |
+          gh release view "$REGION" > /dev/null 2>&1 || gh release create "$REGION" --target "$GITHUB_SHA" \
+            --title "Northeast Michigan" --notes "The newest data, replaced every day. Trails change and close: posted signs and official notices come first."
+          cd out
+          gh release upload "$REGION" --clobber closures.geojson hikes.json hikes.geojson report.md "$REGION.zip"
+
+  # A check that stops quietly would leave old closures looking new.
+  alarm:
+    needs: [build, publish]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WORKED: ${{ needs.build.result == 'success' && needs.publish.result == 'success' }}
+    steps:
+      - run: |
+          gh label create check-failing --description "The daily check does not work" --color B60205 --force
+          open=$(gh issue list --label check-failing --state open --json number --jq '.[].number')
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$WORKED" = true ]; then
+            for number in $open; do gh issue close "$number" --comment "Working again: $run"; done
+          elif [ -z "$open" ]; then
+            gh issue create --title "The daily check is failing" --label check-failing \
+              --body "No new data is published until this works again, so listed closures may be out of date. First failed run: $run"
+          fi

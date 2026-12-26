@@ -27,6 +27,18 @@ The first download is about 400 MB, nearly all of it the Michigan OpenStreetMap 
 | `claims` | Checks that every published length we test against is still quoted on its page. |
 | `build` | Writes `out/`: the data, `report.md` and the offline pack. Fails if an official trail is not accounted for. |
 
+`fetch --quick` reads only the agencies' trails and closures, in a few seconds.
+
+## Daily check
+
+Every morning GitHub reads the closures again, runs the tests on the real data, and replaces the files in the
+`northeast-michigan` release. The base map, elevation and OpenStreetMap are refreshed once a week.
+
+- An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
+- Nothing is published when a test fails, a source sends too little, or the DNR suddenly lists less than half as many
+  closures. When that drop is real, run the workflow by hand with `publish_anyway`.
+- An issue labelled `check-failing` stays open while the check does not work, as closures may then be out of date.
+
 ## Confidence
 
 | Label | Meaning |
@@ -67,6 +79,7 @@ The first download is about 400 MB, nearly all of it the Michigan OpenStreetMap 
 | `claims/` | Published lengths used only as a test, each with a link and exact quote |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
+| `.github/workflows/` | Tests, and the daily check |
 | `out/`, `.cache/` | Built files and downloads (not in git) |
 
 ## Sources

@@ -134,10 +134,12 @@ class Build:
         self.area = to_metres(shapely.union_all([shapely.from_wkt(w) for w in osm["counties"].values()]))
         shapely.prepare(self.area)
         self.terrain = Terrain(self.cache / "terrain.pmtiles")
-        self.retrieved = {
-            name: json.loads((self.cache / f"{name}.json").read_text())["retrieved"]
+        downloads = {
+            name: json.loads((self.cache / f"{name}.json").read_text())
             for name in ("dnr_hiking", "dnr_closures", "dnr_reroutes", "usfs_trails")
         }
+        self.retrieved = {name: d["retrieved"] for name, d in downloads.items()}
+        self.listed = {name: len(d["features"]) for name, d in downloads.items()}
 
     def unassigned(self) -> list[str]:
         """Official hiking trails in the region that no hike uses and nobody chose to skip."""
