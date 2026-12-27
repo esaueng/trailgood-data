@@ -40,15 +40,15 @@ NOTES = (
 class Release:
     """The release on GitHub."""
 
-    def __init__(self, repo: str, commit: str):
-        self.repo = repo
-        found = self._gh("api", f"repos/{repo}/releases/tags/{TAG}", check=False)
+    def __init__(self, repo: str, commit: str, tag: str = TAG, title: str = "Files for the app", notes: str = NOTES):
+        self.repo, self.tag = repo, tag
+        found = self._gh("api", f"repos/{repo}/releases/tags/{tag}", check=False)
         if found.returncode and b"HTTP 404" not in found.stderr:  # only one that does not exist yet is made
             raise RuntimeError(found.stderr.decode())
         if found.returncode:
-            more = ("--target", commit, "--latest=false", "--title", "Files for the app", "--notes", NOTES)
-            self._gh("release", "create", TAG, "--repo", repo, *more)
-            found = self._gh("api", f"repos/{repo}/releases/tags/{TAG}")
+            more = ("--target", commit, "--latest=false", "--title", title, "--notes", notes)
+            self._gh("release", "create", tag, "--repo", repo, *more)
+            found = self._gh("api", f"repos/{repo}/releases/tags/{tag}")
         self.id = json.loads(found.stdout)["id"]
 
     def _gh(self, *command: str, check: bool = True):
@@ -68,7 +68,7 @@ class Release:
         with tempfile.TemporaryDirectory() as folder:  # the name on GitHub is the name of the file
             for name, path in files.items():
                 (Path(folder) / name).symlink_to(path.resolve())
-            self._gh("release", "upload", TAG, "--repo", self.repo, *(str(Path(folder) / name) for name in files))
+            self._gh("release", "upload", self.tag, "--repo", self.repo, *(str(Path(folder) / name) for name in files))
 
     def rename(self, asset: dict, name: str) -> None:
         self._gh("api", "-X", "PATCH", f"repos/{self.repo}/releases/assets/{asset['id']}", "-f", f"name={name}")

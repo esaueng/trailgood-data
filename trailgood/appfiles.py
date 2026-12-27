@@ -203,16 +203,21 @@ def place(path: Path, target: Path) -> None:
     part.replace(target)
 
 
+def throwaway(folder: Path) -> bytes:
+    """A private key that is made once and belongs to this computer, so that a later edition has the same one."""
+    secret = folder / f"{TEST_KEY}.key"
+    if not secret.exists():
+        with os.fdopen(os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(secrets.token_bytes(32))
+    return secret.read_bytes()
+
+
 def lay_out(to: Path, out: Path, maps: Path, root: Path = ROOT) -> int:
     """All files of the last build with an index, as in the release. The key is made here and belongs to this computer."""
     areas, app = edition.regions(root), out / "app"
     draft = json.loads((app / edition.DRAFT).read_text())
     files = edition.gather(draft, areas, app, maps)
-    secret = maps / f"{TEST_KEY}.key"
-    if not secret.exists():  # kept, so that a later edition has the same one
-        with os.fdopen(os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
-            f.write(secrets.token_bytes(32))
-    seed = secret.read_bytes()
+    seed = throwaway(maps)
     body, public = edition.payload(draft, areas, time.time()), ed25519.public_key(seed)
     last = edition.read((to / edition.INDEX).read_bytes()) if (to / edition.INDEX).exists() else None
     if not edition.is_new(json.loads(body), last):
