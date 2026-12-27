@@ -1704,6 +1704,9 @@ def test_nothing_is_drawn_where_the_trail_has_no_hole(hike):
     for points in (((200, 0), (400, 300), (600, 0)), ((1000, 0), (1250, 300), (1400, 300)), crossing):
         found = hike(OVER, BROKEN, picture=over(*points))
         assert not found["from_map"] and "The lines form 2 separate pieces, up to 500 m apart" in found["issues"]
+    # Also not where another path leads from one place of a part to another.
+    beside = [way(1, (200, 0), (400, 290), (600, 0))]
+    assert not hike(OVER, BROKEN, beside, picture=over((200, 0), (400, 300), (600, 0)))["links"]
 
 
 def test_a_mapped_path_goes_before_a_drawing(hike):
@@ -1758,6 +1761,57 @@ def test_a_closure_near_a_drawn_stretch_counts(hike):
     # Even a closed trail that only begins there may be on it, as the map is not good enough to tell.
     shut = dnr("B", (1250, 305), (1250, 1500), number=9, OpenClosedStatusNonmotor="Temporarily Closed")
     assert hike(OVER, BROKEN, closures=[shut], picture=over(*DETOUR))["access"]["status"] == "partly_closed"
+
+
+# 34 m beside the way over the hole, for 270 m.
+ALONG = ((1086, 51), (1259, 258))
+
+
+@pytest.mark.parametrize(("accuracy", "counts"), [(45, True), (30, False)])
+def test_what_is_as_far_from_a_drawn_stretch_as_the_map_is_good_can_be_on_it(hike, accuracy, counts):
+    picture = over(*DETOUR, accuracy=accuracy)
+    shut = dnr("B", *ALONG, number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    access = hike(OVER, BROKEN, closures=[shut], picture=picture)["access"]
+    assert access["status"] == ("partly_closed" if counts else "no_closure_listed")
+    assert access["closed_miles"] == (pytest.approx(0.25, abs=0.02) if counts else 0)
+    # Also one that is listed without a line, for a trail that may be this one.
+    lost = shut | {"geometry": None}
+    access = hike(OVER, [*BROKEN, dnr("B", *ALONG, number=9)], closures=[lost], picture=picture)["access"]
+    assert access["status"] == ("partly_closed" if counts else "no_closure_listed")
+    # And nobody can say that the map does not mean the private path.
+    found = hike(OVER, BROKEN, [way(1, *ALONG, access="private")], picture=picture)
+    assert bool(found["from_map"]) is not counts and found["shape"] == ("disconnected" if counts else "one_way")
+
+
+def test_a_closure_does_not_change_the_way_over_a_hole(hike):
+    """The agency's path is closed, and OpenStreetMap has another one beside it. The trail stays where it was, and is closed there."""
+    path, other = ((1000, 0), (1250, 290), (1500, 0)), way(1, (1000, 0), (1250, 330), (1500, 0))
+    shut = dnr("B", *path, number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    before = hike(OVER, [*BROKEN, dnr("B", *path, number=9)], [other], picture=over(*DETOUR))
+    after = hike(OVER, [*BROKEN, shut], [other], closures=[shut], picture=over(*DETOUR))
+    assert before["geometry"].equals(after["geometry"]) and before["access"]["status"] == "no_closure_listed"
+    assert after["access"]["status"] == "partly_closed" and after["access"]["closed_miles"] == pytest.approx(0.48, abs=0.01)
+    # Where only OpenStreetMap's path is known, a closure that the map cannot tell from it counts too.
+    beside = dnr("B", *ALONG, number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    found = hike(OVER, BROKEN, [other], closures=[beside], picture=over(*DETOUR, accuracy=45))
+    assert found["links"] and found["access"]["status"] == "partly_closed"
+
+
+def test_a_drawing_does_not_join_a_trail_in_the_middle_of_a_bridge(hike):
+    here = {"osm": ["A"], "near": [-83.43, 45.06, 9], "draw": "OpenStreetMap", "picture": "p", "trail": "Lake Trail", "fill": "Lake Trail over the hole"}
+    sides = [way(1, (0, 0), (1000, 0), name="A"), way(2, (1500, -900), (1500, -200), name="A"), way(4, (1500, 200), (1500, 900), name="A")]
+    for more, joined in (({"bridge": "yes"}, False), ({}, True)):
+        found = hike(here, osm=[*sides, way(3, (1500, -200), (1500, 200), name="A", **more)], picture=over(*DETOUR))
+        assert bool(found["from_map"]) is joined and (found["shape"] != "disconnected") is joined
+
+
+def test_a_drawing_does_not_leave_the_region(hike):
+    """Its edge is north of the trail, and the way over the hole goes up to 300 m."""
+    path = [way(1, (1000, 0), (1250, 290), (1500, 0))]
+    for edge, kept in ((100, False), (500, True)):
+        here = {"definition": OVER | {"within_region": True}, "notch": ((9000, edge), (1000, edge), (1000, 8000), (9000, 8000))}
+        assert bool(hike(trails=BROKEN, picture=over(*DETOUR), **here)["from_map"]) is kept
+        assert bool(hike(trails=BROKEN, osm=path, picture=over(*DETOUR), **here)["links"]) is kept
 
 
 def test_every_hole_has_its_own_drawing(hike):

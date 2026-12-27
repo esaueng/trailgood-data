@@ -253,10 +253,11 @@ goes. The rest is measured:
      one, or 0.2 miles, within the map's `accuracy` or 25 m, whichever is larger. If the map shows more than 0.2 miles of the
      other one in one place, forks and breaks of up to 100 m included, nothing is settled. A disagreement that is settled
      stays as a remark. Any other needs review.
-   - Where the trail has a hole and somebody marked the way over it, that fills the hole. An open path that leads all the way
-     within the map's `accuracy` goes first. Only where there is none, the drawing itself becomes a part of the route. Both its
-     ends have to be that close to the trail and are moved onto it, and what is between goes along. Nothing is drawn beside a path
-     that is closed to walkers. The hike then needs review, until a person approves exactly this line.
+   - Where the trail has a hole and somebody marked the way over it, that fills the hole. A mapped path for walkers that leads
+     all the way within the map's `accuracy` goes first, also while the DNR lists it as closed, which the hike then shows. Only
+     where there is none, the drawing itself becomes a part of the route. Both its ends have to be that close to the trail and are
+     moved onto it, and what is between goes along. Nothing is drawn where a path that is closed to walkers runs along within the
+     `accuracy`, and any closure listed that near counts. The hike then needs review, until a person approves exactly this line.
 
    Everything else of the route is from the open data. If more than a tenth is over 100 m from the drawing, the hike needs
    review.

@@ -697,12 +697,14 @@ class Build:
             rest = kept
         return whole, [], [], []
 
-    def _filled(self, whole, ways: list[tuple]) -> tuple:
+    def _filled(self, whole, ways: list[tuple], area=None) -> tuple:
         """`whole` with holes filled where a map draws the way: the new links along mapped paths, these, and what is only drawn.
 
-        Each of the `ways` comes with how good the map is. Its ends have to be that close to two parts of the trail that
-        nothing joins yet, or it is left out. Where the agency or OpenStreetMap has a path all along it, that is the way.
-        Else it is the drawing, with its ends moved onto the trail, but not along a path that is closed to walkers.
+        Each of the `ways` comes with how good the map is, and so does each that is returned. Its ends have to be that close
+        to two parts of the trail that nothing joins yet, or it is left out. Where the agency or OpenStreetMap has a path all
+        along it, that is the way, also while the DNR lists it as closed: the route is the same then, and the closure is on
+        it. Else it is the drawing, with its ends moved onto the trail, but not where a path that is closed to walkers may be
+        the one that the map means. None joins the trail in the middle of a bridge, or leaves the `area`.
         """
         links, added, sketched = [], [], []
 
@@ -726,16 +728,21 @@ class Build:
             near = parts[i], parts[j]
             if i == j or any(part.distance(end) > good for part, end in zip(near, ends, strict=True)):
                 continue
-            for source in ("agency", "OpenStreetMap"):
-                if (way := mapped(near, line.buffer(good), source)) is not None:
-                    links.append({"source": source, "metres": round(way.length), "map": True})
-                    added.append(way)
-                    break
-            else:
-                way = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
-                if not _meets_only_at_ends(way, whole) or self._follows(way, self.shut, NEAR, careful=True):
+            found = ((mapped(near, line.buffer(good), source), source) for source in ("agency", "OpenStreetMap"))
+            way, source = next((x for x in found if x[0] is not None), (None, None))
+            if source is None:
+                drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
+                way = link(*near, [drawing], longest=inf, decks=self._decks(whole))
+                # One that comes back to the trail before its end is no way over a hole.
+                if way is None or drawing.length - way.length > SNAP or self._follows(way, self.shut, good, careful=True):
                     continue
+            if area is not None and shapely.difference(way, area).length > SNAP:
+                continue
+            if source is None:
                 sketched.append((way, good))
+            else:
+                links.append({"source": source, "metres": round(way.length), "map": True})
+                added.append((way, good))
             whole = dissolve([*shapely.get_parts(whole), way])
         return whole, links, added, sketched
 
@@ -975,8 +982,8 @@ class Build:
         if own and h.get("draw") == "both":
             whole, new, ways, extra = self._completed(whole, own, area)
             links, added = links + new, added + ways
-        whole, new, ways, sketched = self._filled(whole, to_fill)
-        links, added = links + new, added + ways
+        whole, new, ways, sketched = self._filled(whole, to_fill, area)
+        links, added, by_map = links + new, [*added, *(way for way, _ in ways)], [*ways, *sketched]
         inside = self._inside(h, whole)
         filled = [way for way, about in zip(added, links, strict=True) if "own" in about]  # holes in the agency's line
         theirs_alone = [*extra, *filled] if extra else []  # no difference, but the parts that `both` is for
@@ -1084,11 +1091,10 @@ class Build:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
 
         theirs = [*extra, *(way for way, about in zip(added, links, strict=True) if about["source"] == "OpenStreetMap")]
-        theirs += [way for way, _ in sketched]
         about = self._about(h.get("about"))
         told, yearly = told_closed(about["text"]) if about else ([], [])
         theirs = None if drawn_by_osm else theirs
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), self._listed(h, whole), [*added, *(way for way, _ in sketched)], inside, theirs, told)
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), self._listed(h, whole), added, inside, theirs, told, by_map)
         access["barred"] = conflict
         access["notes"] += yearly
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
@@ -1140,17 +1146,20 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, listed, links=(), inside=lambda line: True, theirs=None, told=()) -> tuple[dict, list[dict]]:
+    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, listed, links=(), inside=lambda line: True, theirs=None, told=(), by_map=()) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is.
 
         `listed` tells which closures the DNR lists for this trail, and `names` is what it calls the trail.
         `theirs` are the stretches of `whole` that OpenStreetMap drew, or None when it drew all of it. `told` is what the
-        DNR's description says about a closure, which its list may not have.
+        DNR's description says about a closure, which its list may not have. `by_map` are the stretches that go where a map
+        shows the trail, each with how good that is: a closure as far from one can be on it.
         """
 
         def on_link(line) -> bool:
             """A link may follow another trail, so a closure that comes this near one counts."""
-            return any(line.distance(x) <= SNAP for x in links)
+            return any(line.distance(x) <= SNAP for x in links) or any(
+                line.distance(x) <= SNAP or self._follows(x, shapely.STRtree([line]), good, careful=True) for x, good in by_map
+            )
 
         shapely.prepare(whole)
 
@@ -1173,8 +1182,9 @@ class Build:
 
         shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         mine = {f["p"]["OBJECTID"] for f in dnr}
-        beside = np.unique(self.dnr_tree.query(list(links), predicate="dwithin", distance=SNAP + 1)[1]) if links else []
-        others = [f for i in beside if (f := self.dnr[i])["p"]["OBJECTID"] not in mine and on_link(f["g"])]
+        within = [(x, SNAP) for x in links] + list(by_map)
+        beside = self.dnr_tree.query([x for x, _ in within], predicate="dwithin", distance=[d + 1 for _, d in within])[1] if within else []
+        others = [f for i in np.unique(beside) if (f := self.dnr[i])["p"]["OBJECTID"] not in mine and on_link(f["g"])]
         shut += [f for f in others if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         shut += [
             f
@@ -1220,7 +1230,8 @@ class Build:
         if theirs is not None:
             exact = shapely.buffer(loose, 5.0, cap_style="flat")
             nearby = shapely.union_all([*exact, shapely.intersection(nearby, shapely.union_all(shapely.buffer(theirs, TOUCH)))])
-        band = shapely.union_all([nearby, *shapely.buffer(on, TOUCH, cap_style="flat")])
+        unsure = [shapely.intersection(shapely.union_all(shapely.buffer(loose, good)), x.buffer(TOUCH)) for x, good in by_map]
+        band = shapely.union_all([nearby, *unsure, *shapely.buffer(on, TOUCH, cap_style="flat")])
         closed = shapely.intersection(whole, band).length / whole.length * total
         seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}
         if closed >= 0.95 * total:
