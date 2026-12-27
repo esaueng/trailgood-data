@@ -4,11 +4,11 @@
     {"hikes": ["anderson-lake-pathway", "flacks-lake-pathway"], "miles": 6, "measures": "total", "record": "933bac6f-6eed-4365-a672-1a4404d69d25", "quote": "With 6 miles of trails and three loops ranging from 2.5"},
     {"hikes": ["blueberry-ridge-pathway"], "miles": 13.7, "measures": "total", "record": "7a311915-71d0-40b0-850e-3a9164aaca2c", "quote": "Its 13.7 miles of trails weave through scenic jack pine forests and blueberry patches, offering seven distinct loops for all skill levels"},
     {"hikes": ["cedar-river-pathway"], "miles": 9, "measures": "longest_loop", "record": "3aa9cd17-a257-437e-91eb-9ab0e66c6e73", "quote": "Located in Menominee County, the Cedar River Pathway is comprised of four loops ranging in length from 2 to 9 miles"},
-    {"hikes": ["cedar-river-trail"], "miles": 7, "measures": "total", "record": "069f30f1-634a-4ed4-ae96-5b82040a4b98", "quote": "The 7-mile Cedar River Trail includes three different sections, including the Timber, Evergreen and Ridgewood loops"},
+    {"hikes": ["cedar-river-trail"], "miles": 1.4, "measures": "total", "map": "wells", "quote": "TIMBER TRAIL RIDGEWOOD TRAIL CEDAR RIVER TRAIL EVERGREEN LOOP 1.50 MILES 0.75 MILES 1.40 MILES 1.00 MILES"},
     {"hikes": ["days-river-nature-trail"], "miles": 0.75, "measures": "total", "record": "97fe23e0-7192-4902-9959-88d61d6b1bc1", "quote": "miles north of Gladstone, provides a 0.75 mile-loop trail winding through a diverse river bottom forest"},
     {"hikes": ["days-river-pathway"], "miles": 9, "measures": "total", "record": "572beb14-1203-46d5-8f18-41ec6f2c5d08", "quote": "With 9 miles of trails and five possible loops, the trail"},
+    {"hikes": ["evergreen-trail-j-w-wells-state-park"], "miles": 1, "measures": "total", "map": "wells", "quote": "TIMBER TRAIL RIDGEWOOD TRAIL CEDAR RIVER TRAIL EVERGREEN LOOP 1.50 MILES 0.75 MILES 1.40 MILES 1.00 MILES"},
     {"hikes": ["fayette-foot-trails"], "miles": 5, "measures": "total", "record": "f11d79d0-7ce3-4e40-91a1-4bd44ca4c0b6", "quote": "The 5-mile, looped trail winds through beach and maple hardwood forests and throughout the historic townsite"},
-    {"hikes": ["fox-river-pathway"], "miles": 27.5, "measures": "total", "record": "268e9750-3fa3-4941-9e0b-94f52a09950d", "quote": "The Fox River Pathway, a 27.5-mile point-to-point trail, follows the scenic Fox River in the Upper Peninsula"},
     {"hikes": ["gemini-lake-pathway"], "miles": 1.5, "measures": "total", "record": "59407270-ea7e-4150-ad57-9cf5fcbd8397", "quote": "The Gemini Lake Pathway, a 1.5-mile trail in Hiawatha National Forest, winds through towering"},
     {"hikes": ["haywire-grade-trail"], "miles": 32, "measures": "total", "record": "c5a453c0-de37-4d63-889d-38f5d3c3e707", "quote": "Wind your way through 32 miles of scenic beauty on the Haywire Grade Trail"},
     {"hikes": ["indian-lake-pathway"], "miles": 8.5, "measures": "total", "record": "4640261c-f882-4e52-92f3-c17cc1ed8430", "quote": "The 8.5-mile Indian Lake Pathway, located just 6 miles northwest"},
@@ -17,12 +17,16 @@
     {"hikes": ["ninga-aki-pathway"], "miles": 2.7, "measures": "total", "record": "f7e603ce-ad38-42e6-8c75-2d3e761d4695", "quote": "Along this beautiful 2.7-mile pathway, you will find yourself in one of Michigan's southernmost boreal forests"},
     {"hikes": ["old-wagon-road-trail"], "miles": 1.5, "measures": "total", "record": "7414fcb5-1c12-4910-8e7b-b90c5d2fb93f", "quote": "The 1.5-mile Old Wagon Road Trail takes visitors through moderate and varying terrain"},
     {"hikes": ["piers-gorge-scenic-hiking-trail"], "miles": 1.5, "measures": "total", "record": "3f9cf786-8dc2-4459-a0d2-f7fbf2a527af", "quote": "This 1.5-mile trail includes scenic overlooks, which provide spectacular views of the river"},
+    {"hikes": ["ridgewood-trail"], "miles": 0.75, "measures": "total", "map": "wells", "quote": "TIMBER TRAIL RIDGEWOOD TRAIL CEDAR RIVER TRAIL EVERGREEN LOOP 1.50 MILES 0.75 MILES 1.40 MILES 1.00 MILES"},
+    {"hikes": ["timber-trail"], "miles": 1.5, "measures": "total", "map": "wells", "quote": "TIMBER TRAIL RIDGEWOOD TRAIL CEDAR RIVER TRAIL EVERGREEN LOOP 1.50 MILES 0.75 MILES 1.40 MILES 1.00 MILES"},
     {"hikes": ["travelling-riverside-blues-trail"], "miles": 2.5, "measures": "total", "record": "bd94b4d7-cd5a-4163-b36b-66168bc36c9f", "quote": "This 2.5-mile spur trail branches off the Piers Gorge Scenic Hiking Trail, offering stunning views of rock formations"},
     {"hikes": ["tyoga-pathway"], "miles": 1.6, "measures": "total", "record": "37e5df05-7cea-4aa8-8be8-990d2aa75f42", "quote": "Explore history on this easy-to-navigate 1.6-mile trail following the Laughing Whitefish River in the Escanaba River State Forest"},
     {"hikes": ["van-riper-main-trail"], "miles": 0.5, "measures": "total", "record": "5d180c7c-cbc8-449a-930b-553b1ccedfb5", "quote": "The half-mile Main Trail is a shorter route along rugged wooded terrain rich in old mining history"},
     {"hikes": ["van-riper-river-trail"], "miles": 1.5, "measures": "total", "record": "cb09bd1f-8b8f-405b-9ff2-1e30593b6933", "quote": "The 1.5-mile River Trail can easily be combined with the Old Wagon Road Trail to create a longer loop"}
   ],
   "left_out": [
+    {"hike": "cedar-river-trail", "why": "The DNR's description says 7 miles for all trails of J.W. Wells State Park together. The table on its map of May 2025 gives each one a length, 4.65 miles in all."},
+    {"hike": "fox-river-pathway", "why": "The DNR's description says 27.5 miles and ends the trail at Kingston Lake. Its line goes on to Pictured Rocks, as its map of April 2017 does. The stretches that the map prints as far as Kingston Lake add up to 27.1 miles.", "remark": "The DNR's description ends this trail at Kingston Lake, after 27.5 miles. Its line and its map of April 2017 go on to Pictured Rocks"},
     {"hike": "laughing-whitefish-falls-trails", "why": "The page gives the two trails separately."}
   ]
 }

@@ -218,10 +218,10 @@ shows a trail there.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines that are a part `of` another trail and carry the wrong name, along which any trail may still have a link. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines that are a part `of` another trail and carry the wrong name. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
-| `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. `left_out` says which were not used, and why |
+| `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. `left_out` says which were not used, and why, and may have a `remark` for the hike |
 | `keys/` | The public keys that the index for the app can be signed with |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
@@ -236,10 +236,11 @@ An agency's map can name trails that the open data has only as many lines with o
 AI, or a person, says what is on such a map: which roads cross where, what colour the trails are, and roughly how each one
 goes. The rest is measured:
 
-1. The road crossings are looked up in OpenStreetMap and place the map. Each one is left out in turn, and the worst result is
-   the map's `accuracy`. Above 50 m the map is refused. So is one that is squeezed in one direction by more than a tenth, or
-   by more than a fifth with 12 crossings or more. At most one crossing in ten can be `misplaced`: drawn somewhere else on the
-   map, which is measured and reported.
+1. The road crossings are looked up in OpenStreetMap, by the names of the roads or by their numbers there, and place the map.
+   Each one is left out in turn, and the worst result is the map's `accuracy`. When a map goes on over several `pages`, each
+   page is placed by its own crossings and has its own accuracy. Above 50 m the map is refused. So is one that is squeezed in
+   one direction by more than a tenth, or by more than a fifth with 12 crossings or more. At most one crossing in ten can be
+   `misplaced`: drawn somewhere else on the map, which is measured and reported.
 2. A trail follows its colour from one given point to the next, and is refused where it leaves it.
 3. The build uses the drawing in one of two ways:
    - It looks for the agency's lines that go the way the trail is drawn, out of all those with one name.

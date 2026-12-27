@@ -213,7 +213,7 @@
     {"id": "lightning-bend-loop", "name": "Lightning Bend Loop", "place": "Lightning Bend Park", "osm": ["Lightning Bend Loop"], "near": [-85.2038, 43.0972, 0.1]},
     {"id": "lillian-anderson-arboretum-trails", "name": "Lillian Anderson Arboretum trails", "place": "Kalamazoo County", "park": "way/138326081"},
     {"id": "littlejohn-lake-county-park-trails", "name": "Littlejohn Lake County Park trails", "place": "Allegan County", "park": "relation/14499682"},
-    {"id": "livingston-trail-red", "name": "Livingston Trail Red", "place": "Saugatuck Dunes State Park", "dnr": ["Saugatuck Dunes Livingston Trail Red"], "osm": ["Livingston Trail (Red)"], "near": [-86.2021, 42.6944, 2.2], "about": "75141739-0252-4817-bc7f-dc30f170abb4"},
+    {"id": "livingston-trail-red", "name": "Livingston Trail Red", "place": "Saugatuck Dunes State Park", "dnr": ["Saugatuck Dunes Livingston Trail Red"], "osm": ["Livingston Trail (Red)"], "near": [-86.2021, 42.6944, 2.2], "about": "75141739-0252-4817-bc7f-dc30f170abb4", "draw": "both"},
     {"id": "long-lake-park-trails", "name": "Long Lake Park trails", "place": "Kent County", "park": "way/618349085"},
     {"id": "long-lake-trail", "name": "Long Lake Trail", "place": "Yankee Springs Recreation Area", "dnr": ["Yankee Springs Long Lake Trail"], "about": "df384b58-dac8-4002-a0da-7e43f5666763"},
     {"id": "long-loop", "name": "Long Loop", "place": "Berrien County", "osm": ["Long Loop"], "near": [-86.4753, 42.1156, 1.4]},
