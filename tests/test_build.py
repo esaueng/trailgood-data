@@ -22,7 +22,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), sheet=None, form=FORMAT):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -35,6 +35,12 @@ def hike(tmp_path, monkeypatch):
         layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": ()}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
+        (tmp_path / "maps").mkdir(exist_ok=True)
+        for old in (tmp_path / "maps").iterdir():
+            old.unlink()
+        if sheet:
+            features = [{"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": sheet}}]
+            write("maps/p.geojson", {"owner": "Park Service", "scale": 100000, "features": features})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "routes": [], "parking": parking}
@@ -482,3 +488,13 @@ def test_a_county_can_confirm_a_trail_that_only_openstreetmap_has(hike):
     half = hike({"osm": ["A"]}, osm=osm, oakland=county(1000))
     assert half["confidence"] == "unverified" and half["other_source_shows"] == pytest.approx(0.5, abs=0.03)
     assert hike({"osm": ["A"]}, osm=osm, oakland=county(100))["sources"] == ["OpenStreetMap"]
+
+
+def test_a_map_sheet_confirms_a_trail_only_when_it_is_close_enough(hike):
+    osm = [way(1, (0, 0), (2000, 0), name="A")]
+    close = hike({"osm": ["A"]}, osm=osm, sheet=line((0, 20), (2000, 20)))
+    assert (close["confidence"], close["sources"], close["remarks"]) == ("sources_agree", ["OpenStreetMap", "Park Service"], [])
+    coarse = hike({"osm": ["A"]}, osm=osm, sheet=line((0, 80), (2000, 80)))
+    assert (coarse["confidence"], coarse["sources"]) == ("unverified", ["OpenStreetMap"])
+    assert coarse["remarks"] == ["The Park Service's map shows a trail along this one, within 100 m (a millimetre on the map)"]
+    assert not hike({"osm": ["A"]}, osm=osm, sheet=line((0, 120), (2000, 120)))["remarks"]

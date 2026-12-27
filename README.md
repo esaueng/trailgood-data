@@ -58,6 +58,9 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | `unverified` | Nothing disagrees, but no second source confirms it. |
 | `needs_review` | Something disagrees. `issues` says what. |
 
+A printed map counts like any other source, within the same 25 m. One too coarse for that can only add a remark that it
+shows a trail there.
+
 `sources_agree` is not proof. OpenStreetMap volunteers sometimes trace agency maps, so the two can share a mistake.
 
 ## Fields worth knowing
@@ -96,6 +99,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 |---|---|
 | `regions/` | Counties and map area |
 | `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow OpenStreetMap where the agency draws only a part, and `leave_out` names a stray line. `near` picks one of several trails with the same name, `park` stands for all paths of a park, and `within_region` keeps only this region's part of a long trail |
+| `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
@@ -110,6 +114,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | [Michigan DNR open trail data](https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer) | Routes, surfaces, closures, reroutes, descriptions | Public record, no restriction on use or redistribution; provided as is, and users agree to cover the State against claims from their use |
 | [USDA Forest Service trails](https://data.fs.usda.gov/geodata/edw/datasets.php) | Routes and seasons in the national forests | US government data |
 | [U.S. Fish and Wildlife Service trails](https://www.arcgis.com/home/item.html?id=a0120cfde3dd4082bbee9deb280f2cfa) | Confirming mapped trails in wildlife refuges | US government data |
+| [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |
 | [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
 | [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines | ODbL |

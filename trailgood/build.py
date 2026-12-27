@@ -309,6 +309,11 @@ class Build:
         self.places = {f["properties"]["ID"]: f["properties"] for f in json.loads((self.cache / "dnr_places.json").read_text())["features"]}
         everywhere = {"Michigan DNR": self.dnr, "USDA Forest Service": self.usfs}
         everywhere |= {name: _load(self.cache / f"also_{key}.json") for key, (name, *_) in ALSO.items()}
+        self.sheets = []  # official maps: who made one, its lines, and what a millimetre on it covers
+        for path in sorted((root / "maps").glob("*.geojson")):
+            sheet, lines = json.loads(path.read_text()), _load(path)
+            everywhere[sheet["owner"]] = everywhere.get(sheet["owner"], []) + lines
+            self.sheets.append((sheet["owner"], shapely.STRtree([f["g"] for f in lines]), sheet["scale"] / 1000))
         # Every agency's lines here, whatever it calls them.
         self.agencies = {name: [f["g"] for f in fs if self.area.intersects(f["g"])] for name, fs in everywhere.items()}
         self.agencies = {name: shapely.STRtree(lines) for name, lines in self.agencies.items() if lines}
@@ -485,6 +490,10 @@ class Build:
                     seen += list(lines)
             if seen:
                 shown = covered(mapped, seen, NEAR)
+            for owner, tree, millimetre in self.sheets:
+                # Too coarse to confirm the route, but it does say that a trail goes there.
+                if (shown or 0) < AGREE and covered(mapped, tree, millimetre) >= AGREE:
+                    remarks.append(f"The {owner}'s map shows a trail along this one, within {millimetre:.0f} m (a millimetre on the map)")
         else:
             sources = agencies
             nearby = np.unique(self.osm_tree.query(mapped.buffer(NEAR)))

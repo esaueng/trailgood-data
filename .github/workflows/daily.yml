@@ -16,7 +16,7 @@ on:
         default: false
   # Builds with real data, and publishes nothing.
   pull_request:
-    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "regions/**", "pyproject.toml"]
+    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "maps/**", "regions/**", "pyproject.toml"]
 
 permissions: {}
 

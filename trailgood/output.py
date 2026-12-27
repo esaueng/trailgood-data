@@ -28,7 +28,7 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
         "region": region["id"],
         "built": date.today().isoformat(),
         "license": "ODbL-1.0",
-        "attribution": "© OpenStreetMap contributors; " + "; ".join(["Michigan DNR", "USDA Forest Service", *(name for name, *_ in ALSO.values())]),
+        "attribution": "© OpenStreetMap contributors; " + "; ".join(["Michigan DNR", "USDA Forest Service", "National Park Service", *(name for name, *_ in ALSO.values())]),
         "retrieved": retrieved,
         "listed": listed,
         "unassigned": unassigned,

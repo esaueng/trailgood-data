@@ -7,7 +7,8 @@ license = "Apache-2.0"
 dependencies = ["numpy>=2", "shapely>=2.0", "pyproj>=3.6", "osmium>=4.0", "pillow>=10", "pmtiles>=3.4"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "matplotlib>=3.8"]
+maps = ["pypdf>=5"]
+dev = ["pytest>=8", "matplotlib>=3.8", "pypdf>=5"]
 
 [build-system]
 requires = ["setuptools>=75"]
