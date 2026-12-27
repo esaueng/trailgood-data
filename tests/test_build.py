@@ -8,6 +8,7 @@ import shapely
 from trailgood import build as module
 from trailgood.build import Build, stands_for
 from trailgood.geometry import to_degrees, to_metres
+from trailgood.osm import walkable
 
 ORIGIN = to_metres(shapely.Point(-83.43, 45.06))
 
@@ -18,10 +19,10 @@ def line(*points):
     return [list(p) for p in to_degrees(moved).coords]
 
 
-def dnr(name, *points, use="Nonmotorized"):
+def dnr(name, *points, use="Nonmotorized", number=1, **more):
     path = shapely.LineString([(x, y) for x, y in points])
-    properties = {"OBJECTID": 1, "GlobalID": f"{{{name} {points[0]}}}", "Hiking": "Hiking", "HikingName": name}
-    properties |= {"SegmentLengthMiles": path.length / 1609.344, "OpenClosedStatusNonmotor": "Open", "TrailUseCategory": use}
+    properties = {"OBJECTID": number, "GlobalID": f"{{{name} {points[0]}}}", "Hiking": "Hiking", "HikingName": name}
+    properties |= {"SegmentLengthMiles": path.length / 1609.344, "OpenClosedStatusNonmotor": "Open", "TrailUseCategory": use, **more}
     return {"type": "Feature", "properties": properties, "geometry": {"type": "LineString", "coordinates": line(*points)}}
 
 
@@ -40,7 +41,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=()):
+    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=()):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -49,7 +50,7 @@ def hike(tmp_path, monkeypatch):
         write("hikes/r.json", {"hikes": [{"id": "h", "name": "H", "place": "P", **definition}], "skipped": {"dnr": [], "usfs": []}})
         write("claims/r.json", {"claims": []})
         write("reviews/r.json", {"reviews": []})
-        layers = {"dnr_hiking": trails, "dnr_motorized": motorized, "dnr_closures": (), "dnr_reroutes": (), "usfs_trails": ()}
+        layers = {"dnr_hiking": trails, "dnr_motorized": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
@@ -103,9 +104,46 @@ def test_a_part_for_snowmobiles_only_is_left_out_and_said(hike):
     osm = [way(1, (0, 0), (5000, 0), name="A")]
     definition = {"dnr": ["A"], "osm": ["A"]}
     assert "OpenStreetMap shows 1.2 mi" in hike(definition, trails, osm)["issues"][0]
-    known = hike(definition, trails, osm, motorized=[dnr(None, (3000, 0), (5000, 0), use="Motorized")])
+    known = hike(definition, trails, osm, motorized=[dnr(None, (3000, 0), (5000, 0), Hiking=None, Snowmobile="Snowmobile")])
     assert not known["issues"] and "1.2 mi more" in known["remarks"][0]
     assert known["trail_miles"] == pytest.approx(3000 / 1609.344, abs=0.01)
+
+
+def test_motorized_does_not_mean_snowmobile(hike):
+    trails, osm = [dnr("A", (0, 0), (3000, 0))], [way(1, (0, 0), (5000, 0), name="A")]
+    other = [dnr(None, (3000, 0), (5000, 0), Hiking=None, Snowmobile="No")]
+    found = hike({"dnr": ["A"], "osm": ["A"]}, trails, osm, motorized=other)
+    assert found["issues"] and not found["remarks"]
+
+
+CLOSED = {"OpenClosedStatusNonmotor": "Temporarily Closed", "PublicComments": "Bridge out"}
+
+
+@pytest.mark.parametrize("listed", ["trail layer", "closure layer", "without a line"])
+def test_a_gap_closed_along_a_closed_trail_is_closed(hike, listed):
+    osm = [way(1, (0, 0), (2000, 0))]
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0), number=2)]
+    other = [(1000, 0), (1040, 0), (1040, 900)]
+    b = dnr("B", *other, number=3, **(CLOSED if listed == "trail layer" else {}))
+    closures = [] if listed == "trail layer" else [dnr("B", *other, number=3, **CLOSED)]
+    if listed == "without a line":
+        closures[0]["geometry"] = None
+    found = hike({"dnr": ["A"]}, [*trails, b], osm, closures=closures)
+    assert found["links"] and found["access"]["status"] == "partly_closed"
+    assert found["access"]["sections_placed"] is False and found["access"]["notes"] == ["Bridge out"]
+
+
+@pytest.mark.parametrize("tags", [{"foot": "no"}, {"access": "customers"}, {"access": "no"}])
+def test_a_gap_is_not_closed_where_walking_is_not_allowed(hike, tags):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0))]
+    assert hike({"dnr": ["A"]}, trails, [way(1, (1000, 0), (1040, 0), **tags)])["shape"] == "disconnected"
+
+
+def test_a_left_out_line_does_not_come_back_as_a_link(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1000, 0), (1040, 0)), dnr("A", (1040, 0), (2000, 0))]
+    osm = [way(1, (0, 0), (1000, 0))]
+    found = hike({"dnr": ["A"], "leave_out": [{"id": "{A (1000, 0)}", "why": "not a trail"}]}, trails, osm)
+    assert found["shape"] == "disconnected" and not found["links"]
 
 
 def test_openstreetmap_draws_a_trail_the_agency_has_only_in_part(hike):
@@ -117,3 +155,8 @@ def test_openstreetmap_draws_a_trail_the_agency_has_only_in_part(hike):
     # The agency has a branch that OpenStreetMap lacks.
     found = hike({"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}, [*trails, dnr("A", (1000, 0), (1000, 900))], osm)
     assert any("The agency shows" in i for i in found["issues"])
+
+
+def test_who_may_walk_a_way():
+    assert walkable({}) and walkable({"access": "private", "foot": "yes"})
+    assert not walkable({"access": "private"}) and not walkable({"foot": "no"})

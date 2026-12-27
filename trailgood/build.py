@@ -11,7 +11,8 @@ import shapely
 from shapely.geometry import shape
 
 from .elevation import FEET, Terrain, climb
-from .geometry import LINK, covered, dissolve, link, miles, pieces, shape_of, to_degrees, to_metres
+from .geometry import LINK, SNAP, covered, dissolve, link, miles, pieces, shape_of, to_degrees, to_metres
+from .osm import walkable
 
 NEAR = 25.0  # m: two sources show the same trail when their lines are this close
 AGREE = 0.90  # share of a trail another source must show
@@ -149,17 +150,27 @@ class Build:
         self.closures = [f for f in _load(self.cache / "dnr_closures.json") if f["p"].get("Hiking") == "Hiking"]
         self.reroutes = [f for f in _load(self.cache / "dnr_reroutes.json") if f["p"].get("Hiking") == "Hiking"]
         self.usfs = [f for f in _load(self.cache / "usfs_trails.json") if f["p"]["trail_type"] == "TERRA"]
-        self.motorized = [f["g"] for f in _load(self.cache / "dnr_motorized.json")]
+        self.snowmobile = [
+            f["g"]
+            for f in _load(self.cache / "dnr_motorized.json")
+            if f["p"].get("Snowmobile") == "Snowmobile" and f["p"].get("Hiking") != "Hiking"
+        ]
         osm = json.loads((self.cache / "osm.json").read_text())
         self.osm = osm["trails"]
         self.osm_lines = to_metres(np.array([shapely.linestrings(t["line"]) for t in self.osm], dtype=object))
         self.osm_tree = shapely.STRtree(self.osm_lines)
-        public = [g for t, g in zip(self.osm, self.osm_lines, strict=True) if t["tags"].get("access") not in ("private", "no")]
+        public = [(t["tags"], g) for t, g in zip(self.osm, self.osm_lines, strict=True) if walkable(t["tags"])]
+        sealed = [bool({t.get("bridge"), t.get("tunnel")} - {None, "no"}) for t, _ in public]
         crossings = to_metres(np.array([shapely.linestrings(c) for c in osm["crossings"]], dtype=object))
-        # Paths that may close a small gap in a trail, the most trusted first.
+        # Paths that may close a small gap in a trail, the most trusted first, and which of them are bridges.
+        stray = {x["id"] for h in self.hikes for x in h.get("leave_out", [])}
+        agency = [f["g"] for f in self.dnr if f["p"]["GlobalID"] not in stray] + [f["g"] for f in self.usfs]
         self.paths = {
-            "agency": shapely.STRtree([f["g"] for f in [*self.dnr, *self.usfs]]),
-            "OpenStreetMap": shapely.STRtree([*public, *crossings]),
+            "agency": (shapely.STRtree(agency), np.zeros(len(agency), dtype=bool)),
+            "OpenStreetMap": (
+                shapely.STRtree([*(g for _, g in public), *crossings]),
+                np.array([*sealed, *[False] * len(crossings)], dtype=bool),
+            ),
         }
         routes = {}
         for r in osm["routes"]:
@@ -201,7 +212,7 @@ class Build:
         return self.stands_for.get(name, {name})
 
     def _linked(self, whole) -> tuple:
-        """`whole` with small gaps closed along other mapped paths, and which source each link came from."""
+        """`whole` with small gaps closed along other mapped paths, the source of each link, and the links."""
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
         near = shapely.STRtree(parts).query(parts, predicate="dwithin", distance=LINK).T
@@ -209,14 +220,15 @@ class Build:
             if group[i] == group[j]:
                 continue
             around = shapely.shortest_line(parts[i], parts[j]).buffer(LINK)
-            for source, tree in self.paths.items():
-                close = tree.geometries[tree.query(around, predicate="intersects")]
-                if (way := link(parts[i], parts[j], shapely.intersection(close, around))) is not None:
+            for source, (tree, sealed) in self.paths.items():
+                found = tree.query(around, predicate="intersects")
+                close = shapely.intersection(tree.geometries[found], around)
+                if (way := link(parts[i], parts[j], close[~sealed[found]], close[sealed[found]])) is not None:
                     links.append({"source": source, "metres": round(way.length)})
                     added.append(way)
                     group = [group[i] if g == group[j] else g for g in group]
                     break
-        return dissolve([*shapely.get_parts(whole), *added]) if added else whole, links
+        return dissolve([*shapely.get_parts(whole), *added]) if added else whole, links, added
 
     def run(self) -> list[dict]:
         built = [self._hike(h) for h in self.hikes]
@@ -256,7 +268,7 @@ class Build:
         if h.get("within_region"):
             whole = dissolve(shapely.get_parts(shapely.intersection(whole, self.area)))
         mapped, issues, remarks = whole, [], []
-        whole, links = self._linked(mapped)
+        whole, links, added = self._linked(mapped)
         form, total = shape_of(whole), miles(whole)
         if form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
@@ -285,7 +297,7 @@ class Build:
             stray = 1 - covered(close, shapely.get_parts(mapped), NEAR)
             if dnr and not drawn_by_osm:
                 # The agency knows the rest of the trail, but does not list it for hiking.
-                hiking = 1 - covered(close, [*shapely.get_parts(mapped), *self.motorized], NEAR)
+                hiking = 1 - covered(close, [*shapely.get_parts(mapped), *self.snowmobile], NEAR)
                 if (snow := (stray - hiking) * miles(close)) > 0.2:
                     remarks.append(f"The DNR lists {snow:.1f} mi more of this trail for snowmobiles only. It is left out")
                 stray = hiking
@@ -293,7 +305,7 @@ class Build:
                 has, lacks = ("The agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
                 issues.append(f"{has} shows {away:.1f} mi of this trail where {lacks} does not")
 
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])))
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added)
         result = {
             "id": h["id"],
             "name": h["name"],
@@ -329,20 +341,29 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list, names: set) -> tuple[dict, list[dict]]:
+    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, links=()) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is."""
+
+        def on_link(line) -> bool:
+            """A link may follow a short part of another trail that is closed."""
+            beside = [shapely.intersection(x, line.buffer(SNAP)).length / x.length for x in links]
+            return any(share > 0.25 for share in beside)
+
         band = whole.buffer(NEAR)
         shapely.prepare(band)
         shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
+        mine = {f["p"]["OBJECTID"] for f in dnr}
+        others = [f for f in self.dnr if links and f["p"]["OBJECTID"] not in mine and on_link(f["g"])]
+        shut += [f for f in others if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         shut += [
             f
             for f in self.closures
             if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"
-            and (self._trails(f["p"]) & names or shapely.intersection(f["g"], band).length > 0.5 * f["g"].length)
+            and (self._trails(f["p"]) & names or shapely.intersection(f["g"], band).length > 0.5 * f["g"].length or on_link(f["g"]))
         ]
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
         detours += [f for f in self.reroutes if self._trails(f["p"]) & names]
-        lost = [p for p in self.undrawn if self._trails(p) & names]
+        lost = [p for p in self.undrawn if self._trails(p) & names.union(*(self._trails(f["p"]) for f in others))]
         said = [f["p"] for f in shut + detours] + lost
         notes = sorted({" ".join(p["PublicComments"].split()) for p in said if p.get("PublicComments")})
         closed = 0.0

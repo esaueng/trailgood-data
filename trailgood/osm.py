@@ -12,6 +12,14 @@ TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestr
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
 
 
+def walkable(tags) -> bool:
+    """Whether people on foot may use a way, as far as OpenStreetMap says."""
+    foot = tags.get("foot")
+    if foot in ("yes", "designated", "permissive"):
+        return True
+    return foot not in ("no", "private", "customers") and tags.get("access") not in ("no", "private", "customers")
+
+
 def _way_lines(pbf: Path, ids: set[int]) -> dict[int, list[tuple[float, float]]]:
     """Coordinates of the given ways, tagged or not."""
     refs = {
@@ -66,9 +74,10 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
                 centre = shapely.centroid(shapely.linestrings(points))
                 parking.append({"id": f"way/{w.id}", "lon": centre.x, "lat": centre.y, "name": tags.get("name")})
         elif "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
-            crossings.append(points)
+            if walkable(tags):
+                crossings.append(points)
         elif kind and tags.get("footway") != "sidewalk":
-            keep = ("highway", "name", "surface", "access", "foot")
+            keep = ("highway", "name", "surface", "access", "foot", "bridge", "tunnel")
             trails.append({"id": w.id, "tags": {k: tags[k] for k in keep if k in tags}, "line": points})
     points_of_interest = osmium.FileProcessor(str(pbf), NODE).with_filter(
         TagFilter(("highway", "trailhead"), ("amenity", "parking"))

@@ -1,7 +1,7 @@
 """Shape and length of a trail made of many separate lines."""
 
 import heapq
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -86,21 +86,39 @@ def pieces(geometry) -> list:
     return sorted((shapely.multilinestrings(g) for g in groups.values()), key=lambda g: -g.length)
 
 
-def link(a, b, paths) -> shapely.LineString | None:
-    """The shortest way from `a` to `b` along `paths`, unless it is longer than LINK."""
-    lines = [p for g in paths for p in shapely.get_parts(g)]
+def link(a, b, paths, sealed=()) -> shapely.LineString | None:
+    """The shortest way from `a` to `b` along `paths`, unless it is longer than LINK.
+
+    Two paths meet only where they share a point: one may pass over the other on a bridge. For the same reason
+    `sealed` paths, which are bridges and tunnels, can be entered only from another path.
+    """
+    lines = [(p, open_) for group, open_ in ((paths, True), (sealed, False)) for g in group for p in shapely.get_parts(g)]
+    lines = [(p, open_) for p, open_ in lines if p.geom_type == "LineString" and p.length > 0]
     if not lines or a.distance(b) > LINK:
         return None
+
+    def key(point) -> tuple:
+        return round(point[0], 2), round(point[1], 2)
+
+    uses = Counter(k for line, _ in lines for k in {key(c) for c in line.coords})
     ways, places = defaultdict(list), {}
-    for line in shapely.get_parts(join(shapely.multilinestrings(lines))):
-        near = [line.project(shapely.Point(shapely.shortest_line(line, x).coords[0])) for x in (a, b) if line.distance(x) <= SNAP]
-        for start, end in pairwise(sorted({0.0, line.length, *near})):
+    for line, open_ in lines:
+        cuts = {0.0, line.length, *(line.project(shapely.Point(c)) for c in line.coords if uses[key(c)] > 1)}
+        ends = {}
+        if open_:
+            for name, x in (("a", a), ("b", b)):
+                if line.distance(x) <= SNAP:
+                    ends[name] = line.project(shapely.Point(shapely.shortest_line(line, x).coords[0]))
+        for start, end in pairwise(sorted(cuts | set(ends.values()))):
             coords = substring(line, start, end).coords[:]
-            first, last = (tuple(round(v, 2) for v in coords[i]) for i in (0, -1))
-            places |= {n: shapely.Point(n) for n in (first, last)}
+            first, last = key(coords[0]), key(coords[-1])
             ways[first].append((last, end - start, coords))
             ways[last].append((first, end - start, coords[::-1]))
-    queue = [(d, n, shapely.shortest_line(a, p).coords[:]) for n, p in places.items() if (d := p.distance(a)) <= SNAP]
+        for name, at in ends.items():
+            point = line.interpolate(at)
+            places.setdefault(name, {})[key(point.coords[0])] = point
+    starts, goals = places.get("a", {}), places.get("b", {})
+    queue = [(p.distance(a), n, shapely.shortest_line(a, p).coords[:]) for n, p in starts.items()]
     heapq.heapify(queue)
     best, seen = None, set()
     while queue:
@@ -110,9 +128,8 @@ def link(a, b, paths) -> shapely.LineString | None:
         if node in seen:
             continue
         seen.add(node)
-        rest = places[node].distance(b)
-        if rest <= SNAP and walked + rest <= (best[0] if best else LINK):
-            best = (walked + rest, coords + shapely.shortest_line(places[node], b).coords[:])
+        if node in goals and walked + (rest := goals[node].distance(b)) <= (best[0] if best else LINK):
+            best = (walked + rest, coords + shapely.shortest_line(goals[node], b).coords[:])
         for other, length, along in ways[node]:
             heapq.heappush(queue, (walked + length, other, coords + along))
     return shapely.LineString(best[1]) if best else None
