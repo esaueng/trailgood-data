@@ -25,7 +25,7 @@ def region(name: str) -> dict:
 
 
 def extract(name: str) -> None:
-    osm.extract(CACHE / "osm.pbf", CACHE / name / "osm.json", region(name))
+    osm.extract(CACHE / "osm.pbf", CACHE / name / "osm.new.json", region(name))
 
 
 def fetch(names: list[str]) -> None:
@@ -42,16 +42,19 @@ def fetch(names: list[str]) -> None:
 
     def cut(name: str, kind: str) -> None:
         url, *extra = maps[kind]
-        part = CACHE / name / f"{kind}.part.pmtiles"
         box = f"--bbox={','.join(map(str, region(name)['bbox']))}"
-        subprocess.run([tool, "extract", url, str(part), box, *extra], check=True, capture_output=True)
-        part.replace(CACHE / name / f"{kind}.pmtiles")
+        to = str(CACHE / name / f"{kind}.new.pmtiles")
+        subprocess.run([tool, "extract", url, to, box, *extra], check=True, capture_output=True)
 
     with ThreadPoolExecutor(4) as pool:
         jobs = [pool.submit(sources.fetch_all, CACHE), *(pool.submit(cut, n, kind) for n in names for kind in maps)]
         for job in jobs:
             job.result()
     spread(extract, names)
+    # Only when all of it has arrived. A mix of old and new would not match the maps that are published.
+    for name in names:
+        for new in (*(f"{kind}.new.pmtiles" for kind in maps), "osm.new.json"):
+            (CACHE / name / new).replace(CACHE / name / new.replace(".new", ""))
 
 
 def build(name: str) -> tuple[str, list[str]]:
@@ -66,7 +69,7 @@ def build(name: str) -> tuple[str, list[str]]:
     pack.verify(packed)
     said = f"{name}: {len(hikes)} hikes {dict(Counter(h['confidence'] for h in hikes))}, {packed.stat().st_size / 1e6:.0f} MB"
     problems = [f"{name}: no hike uses {n}. Add it to hikes/ or to `skipped`." for n in unassigned]
-    return said, problems + [f"{name}: no source has {i} any more" for i in made.gone]
+    return said, problems + [f"{name}: no source shows {i} as open to walkers any more" for i in made.gone]
 
 
 def spread(step, names: list[str]) -> list:

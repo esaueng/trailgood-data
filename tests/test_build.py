@@ -269,6 +269,49 @@ def test_a_long_trail_shows_only_the_closures_of_its_own_region(hike):
     assert hike(part, trails, closures=[far, near])["access"]["closed_miles"] == pytest.approx(0.62, abs=0.01)
 
 
+def test_a_closure_of_another_trail_that_covers_the_hike(hike):
+    osm, long = [way(1, (0, 0), (300, 0), name="A")], dnr("B", (-900, 9), (900, 9), **CLOSED)
+    found = hike({"osm": ["A"]}, osm=osm, closures=[long])["access"]
+    assert found["status"] == "closed" and found["closed_miles"] == pytest.approx(300 / 1609.344, abs=0.01)
+    # A closure that runs on, and shares more than a crossing with a long hike.
+    osm = [way(1, (0, 0), (5000, 0), name="A")]
+    beside = dnr("B", (0, 9), (400, 9), (400, 900), **CLOSED)
+    found = hike({"osm": ["A"]}, osm=osm, closures=[beside])["access"]
+    assert found["status"] == "partly_closed" and found["closed_miles"] == pytest.approx(0.25, abs=0.03)
+    across = dnr("B", (400, -900), (420, 900), **CLOSED)
+    assert hike({"osm": ["A"]}, osm=osm, closures=[across])["access"]["status"] == "unknown"
+
+
+def test_a_closure_that_only_the_trail_layer_lists(hike):
+    osm, closed = [way(1, (0, 9), (3000, 9), name="Grade")], dnr("B", (0, 0), (1000, 0), **CLOSED)
+    found = hike({"osm": ["Grade"]}, [closed], osm)["access"]
+    assert found["status"] == "partly_closed" and found["notes"] == ["Bridge out"]
+    # The DNR has it by mistake, and a person said so.
+    kept = hike({"dnr": ["B"], "leave_out": [{"id": "{B (0, 0)}", "why": "stray"}]}, [closed, dnr("B", (0, 90), (3000, 90), number=2)])
+    assert kept["access"]["status"] == "no_closure_listed"
+
+
+def test_a_path_for_customers_does_not_confirm_a_trail(hike):
+    trails = [dnr("A", (0, 0), (3000, 0))]
+    found = hike({"dnr": ["A"]}, trails, [way(1, (0, 0), (3000, 0), access="customers")])
+    assert found["confidence"] == "needs_review" and "1.9 mi of this trail is not open to everyone" in found["issues"][0]
+    beside = [way(1, (0, 0), (3000, 0), access="private"), way(2, (0, 9), (3000, 9))]
+    assert hike({"dnr": ["A"]}, trails, beside)["confidence"] == "sources_agree"
+
+
+@pytest.mark.parametrize("definition", [{"park": "way/9"}, {"osm": ["A"]}])
+def test_the_paths_of_a_private_park_are_private(hike, definition):
+    area = shapely.Polygon(line((-50, -500), (3050, -500), (3050, 500), (-50, 500))).wkt
+
+    def built(access, **tags):
+        park = {"id": "way/9", "tags": {"name": "P", **access}, "area": area}
+        return hike(definition, osm=[way(1, (0, 0), (2000, 0), name="A", **tags), way(2, (0, 5000), (900, 5000))], parks=[park])
+
+    assert built({})["trail_miles"] == built({"access": "private"}, foot="yes")["trail_miles"] == pytest.approx(1.24, abs=0.01)
+    with pytest.raises(IndexError):  # it is left out
+        built({"access": "private"})
+
+
 def test_contradictions_are_noticed(hike, monkeypatch):
     trails, closed = [dnr("A", (0, 0), (3000, 0))], [dnr("A", (0, 0), (1000, 0), number=2, **CLOSED)]
     real = Build._access

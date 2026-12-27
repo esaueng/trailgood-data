@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from .build import NEAR, _load, dnr_trails, park_paths, stands_for
+from .build import NEAR, _load, dnr_trails, inherit_access, park_paths, stands_for
 from .geometry import METRES_PER_MILE, covered, dissolve, to_degrees, to_metres
 from .osm import informal, on_foot, road
 from .sources import MOTOR
@@ -113,6 +113,7 @@ class Region:
         shapely.prepare(self.area)
         self.osm, self.routes, self.parks = osm["trails"], osm["routes"], osm["parks"]
         self.lines = to_metres(np.array([shapely.linestrings(t["line"]) for t in self.osm], dtype=object))
+        inherit_access(self.osm, self.lines, self.parks)
         self.outlines = shapely.make_valid(to_metres(np.array([shapely.from_wkt(p["area"]) for p in self.parks], dtype=object)))
         shapely.prepare(self.outlines)
         self.outline_tree = shapely.STRtree(self.outlines)

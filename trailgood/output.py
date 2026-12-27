@@ -76,7 +76,7 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> s
     if unassigned:
         text += ["", "## Official trails no hike uses", "", *(f"- {n}" for n in unassigned)]
     if gone:
-        text += ["", "## Hikes that no source has any more", "", *(f"- `{i}`" for i in gone)]
+        text += ["", "## Hikes that no source shows as open to walkers any more", "", *(f"- `{i}`" for i in gone)]
     for level in ORDER:
         group = [h for h in hikes if h["confidence"] == level]
         if not group:

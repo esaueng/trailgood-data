@@ -90,7 +90,6 @@
     {"id": "chambers-trail", "name": "Chambers Trail", "place": "Brighton Recreation Area", "osm": ["Chambers Trail"], "near": [-83.9068, 42.4997, 0.1]},
     {"id": "chandler-park-trails", "name": "Chandler Park trails", "place": "Wayne County", "park": "relation/9453200"},
     {"id": "charles-isley-park-trails", "name": "Charles Isley Park trails", "place": "Oakland County", "park": "way/788922429"},
-    {"id": "chase-trail", "name": "Chase Trail", "place": "Chase Farms Park", "osm": ["Chase Trail"], "near": [-83.463, 42.4453, 0.3]},
     {"id": "chelsea-community-wellness-path", "name": "Chelsea Community Wellness Path", "place": "Washtenaw County", "osm": ["Chelsea Community Wellness Path"], "near": [-84.0128, 42.3094, 0.1]},
     {"id": "cherry-hill-nature-preserve-trails", "name": "Cherry Hill Nature Preserve trails", "place": "Washtenaw County", "park": "way/377719248"},
     {"id": "cherry-island-trail", "name": "Cherry Island Trail", "place": "Lake Erie Metropark", "osm": ["Cherry Island Trail"], "near": [-83.1949, 42.0757, 0.4]},

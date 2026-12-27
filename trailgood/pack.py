@@ -1,6 +1,6 @@
 """One file per region with everything the app needs without a connection.
 
-`python -m trailgood.pack REGION MAPS_DIR DATA_DIR` writes DATA_DIR/REGION.zip. Only the standard library, so the
+`python -m trailgood.pack REGION MAPS_DIR DATA_DIR` writes DATA_DIR/REGION.zip once more after a build. Only the standard library, so the
 job that publishes installs nothing.
 """
 
@@ -32,6 +32,7 @@ def pack(region_id: str, maps: Path, out: Path) -> Path:
     for name, path in files.items():
         with path.open("rb") as f:
             manifest["files"][name] = {"bytes": path.stat().st_size, "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1))
     target = out / f"{region_id}.zip"
     part = target.with_suffix(".part")
     with zipfile.ZipFile(part, "w") as z:
@@ -52,5 +53,17 @@ def verify(path: Path) -> None:
                 raise ValueError(f"{name} in {path.name} is damaged")
 
 
+def again(region_id: str, maps: Path, out: Path) -> Path:
+    """The pack that the build made, from files that were stored apart since. They must be the very same files."""
+    built = (out / "manifest.json").read_text()
+    packed = pack(region_id, maps, out)
+    if (out / "manifest.json").read_text() != built:
+        (out / "manifest.json").write_text(built)
+        packed.unlink()
+        raise ValueError(f"{region_id}: these are not the maps that the data was built with")
+    verify(packed)
+    return packed
+
+
 if __name__ == "__main__":
-    verify(pack(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])))
+    again(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))

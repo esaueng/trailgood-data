@@ -113,7 +113,6 @@
     {"id": "ott-biological-preserve-trails", "name": "Ott Biological Preserve trails", "place": "Calhoun County", "park": "way/479627758"},
     {"id": "owosso-riverwalk", "name": "Owosso Riverwalk", "place": "Shiawassee County", "osm": ["Owosso Riverwalk"], "near": [-84.1649, 42.9943, 0.1]},
     {"id": "phyllis-haehnle-memorial-sanctuary-trails", "name": "Phyllis Haehnle Memorial Sanctuary trails", "place": "Jackson County", "park": "way/348816046"},
-    {"id": "pine-tree-trail", "name": "Pine Tree Trail", "place": "Hidden Lake Gardens", "osm": ["Pine Tree Trail"], "near": [-84.108, 42.0318, 0.1]},
     {"id": "players-club-trails", "name": "Players Club trails", "place": "Eaton County", "park": "way/59575756"},
     {"id": "ram-trail", "name": "Ram Trail", "place": "Ingham County", "osm": ["Ram Trail"], "near": [-84.5486, 42.6405, 1.6]},
     {"id": "rayner-park-trails", "name": "Rayner Park trails", "place": "Ingham County", "park": "way/588477820"},
