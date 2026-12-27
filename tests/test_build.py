@@ -206,6 +206,15 @@ def test_a_trail_may_cross_one_for_riders(hike):
     assert found["trail_miles"] == pytest.approx(6000 / 1609.344, abs=0.03) and found["shape"] == "one_way" and not found["issues"]
 
 
+def test_a_bridge_partly_for_riders_ends_the_trail(hike):
+    osm = [way(1, (0, 0), (4300, 0), name="Oak"), way(2, (4300, 0), (4700, 0), name="Oak", bridge="yes"), way(3, (4700, 0), (5200, 0), name="Oak")]
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm, biking=[ridden((4430, 0), (4570, 0))])
+    assert found["trail_miles"] == pytest.approx(4300 / 1609.344, abs=0.01) and "OpenStreetMap shows" in found["issues"][0]
+    # A stretch for riders that begins where the bridge ends leaves it open.
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm, biking=[ridden((4700, 0), (5200, 0))])
+    assert found["trail_miles"] == pytest.approx(4700 / 1609.344, abs=0.01) and not found["issues"]
+
+
 def test_a_filled_hole_is_not_left_out(hike):
     # The DNR lists the hole for bikes, and OpenStreetMap has the trail there for everyone.
     trails = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4500, 0), (9000, 0), number=2)]
@@ -224,6 +233,21 @@ def test_only_what_both_show_counts_as_shown(hike):
     # Each lacks 900 m at another end. Neither lacks a tenth of the trail.
     found = hike(BOTH, [dnr("A", (0, 0), (8900, 0))], [way(1, (850, 0), (9800, 0), name="Oak")])
     assert found["other_source_shows"] == pytest.approx(8050 / 9800, abs=0.01) and found["confidence"] == "unverified"
+
+
+def test_a_filled_hole_is_not_shown_by_both(hike):
+    # 300 m of 1.5 km are too little for an issue.
+    trails, osm = [dnr("A", (0, 0), (600, 0)), dnr("A", (900, 0), (1500, 0), number=2)], [way(1, (0, 0), (1500, 0), name="Oak")]
+    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)
+    assert not found["issues"] and found["other_source_shows"] == pytest.approx(0.8) and found["confidence"] == "unverified"
+
+
+def test_a_longer_link_inside_the_region_is_found(hike):
+    osm = [way(1, (8980, 0), (8980, 1000)), way(2, (8980, 1030), (8980, 3000))]
+    osm += [way(3, (8980, 1000), (9002, 1000), (9002, 1030), (8980, 1030)), way(4, (8980, 1000), (8954, 1000), (8954, 1030), (8980, 1030))]
+    trails = [dnr("A", (8980, 0), (8980, 1000)), dnr("A", (8980, 1030), (8980, 3000), number=2)]
+    links = [hike({"dnr": ["A"], **part}, trails, osm)["links"] for part in ({}, {"within_region": True})]
+    assert [[x["metres"] for x in found] for found in links] == [[74], [82]]
 
 
 @pytest.mark.parametrize("whole", [False, True])
@@ -245,6 +269,15 @@ def test_a_closure_on_an_added_stretch_counts_all_its_miles(hike, filled):
     for draw in ("both", None) if filled else ("both",):
         access = hike(BOTH | {"draw": draw}, trails, osm, closures=[dnr("B", (4300, 10), (4700, 10), number=3, **CLOSED)])["access"]
         assert access["status"] == "partly_closed" and access["closed_miles"] == pytest.approx(400 / 1609.344, abs=0.02)
+
+
+def test_a_filled_hole_does_not_close_the_path_beside_a_closure(hike):
+    # Two legs of the trail are 20 m apart. A closure follows 1 km of one and goes on elsewhere. The hole is far away.
+    legs = [dnr("A", (0, 0), (2000, 0), (2000, 20), (0, 20)), dnr("A", (2300, 0), (3000, 0), number=2)]
+    osm = [way(1, (0, 0), (3000, 0), name="Oak"), way(2, (2000, 0), (2000, 20), (0, 20))]
+    closures = [dnr("A", (1000, 0), (0, 0), (0, -500), number=3, **CLOSED)]
+    access = hike({"dnr": ["A"], "osm": ["Oak"]}, legs, osm, closures=closures)["access"]
+    assert access["sections_placed"] is False and access["closed_miles"] == pytest.approx(1000 / 1609.344, abs=0.02)
 
 
 CLOSED = {"OpenClosedStatusNonmotor": "Temporarily Closed", "PublicComments": "Bridge out"}

@@ -251,9 +251,12 @@ def _stretches(geometry) -> list:
 
 
 def _without(own, cut) -> tuple:
-    """The lines of a trail, and which are bridges, without the stretches `cut`. A bridge stays whole or goes."""
+    """The lines of a trail, and which are bridges, without the stretches `cut`.
+
+    A bridge with one of them on it goes altogether. One that begins where the bridge ends may reach NEAR onto it.
+    """
     (paths, bridges), cut = own, shapely.union_all(shapely.buffer(cut, TOUCH))
-    kept = ~bridges | (shapely.length(shapely.intersection(paths, cut)) < shapely.length(paths) / 2)
+    kept = ~bridges | (shapely.length(shapely.intersection(paths, cut)) < np.minimum(shapely.length(paths) / 2, 2 * NEAR))
     paths, bridges = paths[kept], bridges[kept]
     return np.where(bridges, paths, shapely.difference(paths, cut)), bridges
 
@@ -488,6 +491,9 @@ class Build:
             for source in ("road",) if on_road else ("agency", "OpenStreetMap"):
                 tree, sealed = self.paths[source]
                 found = tree.query(around, predicate="intersects")
+                if area is not None:
+                    found = found[~sealed[found] | shapely.covered_by(tree.geometries[found], area)]
+                    around = shapely.intersection(around, area)
                 paths = np.where(sealed[found], tree.geometries[found], shapely.intersection(tree.geometries[found], around))
                 if group[i] != group[j]:
                     about = {"road": True} if on_road else {}  # or a sidewalk
@@ -728,10 +734,10 @@ class Build:
                 issues.append(f"OpenStreetMap says that {barred * measured:.1f} mi of this trail is not open to everyone")
             if shown > 0.1:
                 sources.append("OpenStreetMap")
+            # Where neither source shows all of the trail, what counts is how much of it both show.
+            alone = sum(miles(p) for p in extra) + sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
+            shown *= 1 - alone / total
             if extra:
-                # Neither source shows all of the trail. What counts is how much of it both show.
-                alone = sum(miles(p) for p in extra) + sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
-                shown *= measured / total
                 remarks.append(f"Only OpenStreetMap shows {alone:.1f} mi of this trail. The agency leaves that part out")
         listed = dict.fromkeys(self.others, 0.0)  # miles of this trail that the DNR lists, but not for walkers
         if same := [p for names, f in self.ridden if names & wanted and inside(f["g"]) for p in shapely.get_parts(f["g"])]:
@@ -764,7 +770,7 @@ class Build:
             if more > 0.2:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
 
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, drawn_by_osm or bool(added or extra))
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, [whole] if drawn_by_osm else [*added, *extra], drawn_by_osm)
         access["barred"] = conflict
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
         result = {
@@ -805,21 +811,21 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, links=(), inside=lambda line: True, osm_lines=False) -> tuple[dict, list[dict]]:
+    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, links=(), inside=lambda line: True, osm_lines=(), drawn_by_osm=False) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is."""
 
         def on_link(line) -> bool:
             """A link may follow another trail, so a closure that comes this near one counts."""
             return any(line.distance(x) <= SNAP for x in links)
 
-        band = whole.buffer(NEAR)
-        shapely.prepare(band)
+        around = whole.buffer(NEAR)
+        shapely.prepare(around)
 
         def on_route(line) -> bool:
             """Whether a closure listed for another trail is on this one, and does not only cross it."""
-            if not shapely.intersects(band, line):
+            if not shapely.intersects(around, line):
                 return False
-            near = shapely.intersection(line, band)
+            near = shapely.intersection(line, around)
             longest = max((p.length for p in shapely.get_parts(near)), default=0)
             beside = shapely.intersection(whole, line.buffer(NEAR)).length
             return near.length > 0.5 * line.length or beside > 0.5 * whole.length or longest >= BESIDE
@@ -865,8 +871,11 @@ class Build:
                 }
             )
         # The DNR draws a closure exactly on its own trail. On another map's lines it is where it was placed.
-        shut_lines, reach = (on, TOUCH) if osm_lines else ([f["g"] for f in shut], 5.0)
-        closed = shapely.intersection(whole, shapely.union_all(shapely.buffer(shut_lines, reach, cap_style="flat"))).length / whole.length * total
+        band = shapely.union_all([] if drawn_by_osm else shapely.buffer([f["g"] for f in shut], 5.0, cap_style="flat"))
+        if on and osm_lines:
+            theirs = shapely.union_all(shapely.buffer(osm_lines, TOUCH))
+            band = band.union(shapely.union_all(shapely.buffer(on, TOUCH, cap_style="flat")).intersection(theirs))
+        closed = shapely.intersection(whole, band).length / whole.length * total
         seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}
         if closed >= 0.95 * total:
             status = "closed"
