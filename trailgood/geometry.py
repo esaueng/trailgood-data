@@ -152,7 +152,14 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
     # Each of them once, as an end that two of them share is in the middle of a longer bridge.
     bridges = shapely.MultiLineString(list({p.wkb: p for p in [*bridges, *(p for k, p in lines if k >= len(paths))]}.values()))
     ground = {key(c) for k, p in lines if k < len(paths) for c in p.coords}
-    ramps = shapely.MultiPoint([*shapely.boundary(bridges).geoms, *(c for p in bridges.geoms for c in p.coords if key(c) in ground)])
+    joined = [[shapely.Point(c) for c in p.coords if key(c) in ground] for p in bridges.geoms]
+    ways_off = [shapely.MultiPoint([shapely.Point(p.coords[0]), shapely.Point(p.coords[-1]), *at]) for p, at in zip(bridges.geoms, joined, strict=True)]
+
+    def leads_off(point) -> bool:
+        """Whether one gets off every bridge that is here. The mouth of a tunnel below a bridge is no way off that one."""
+        return all(point.distance(off) <= GRID for p, off in zip(bridges.geoms, ways_off, strict=True) if point.distance(p) <= GRID)
+
+    ramps = shapely.MultiPoint([x for x in [*shapely.boundary(bridges).geoms, *(x for at in joined for x in at)] if leads_off(x)])
     uses = Counter(n for _, line in lines for n in {key(c) for c in line.coords})
     ways, places = defaultdict(list), {"a": {}, "b": {}}
     shapely.prepare([a, b])

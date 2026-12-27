@@ -306,6 +306,14 @@ def test_a_bridge_over_a_filled_hole_is_no_junction(hike):
     assert found["shape"] == "one_way" and "OpenStreetMap shows" in found["issues"][0]
 
 
+@pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
+def test_the_mouth_of_a_tunnel_is_no_way_off_the_bridge_above(hike, tags):
+    trails = [dnr("A", (-500, 0), (500, 0)), dnr("A", (500, 76), (500, 80), (-500, 80), number=2)]
+    roads = [way(1, (480, 0), (540, 0), highway="residential", **tags), way(2, (496, 0), (500, 0), (500, 80), highway="residential", tunnel="yes")]
+    paths = [way(3, (496, 0), (475, 25), (475, 80)), way(4, (430, 0), (408, 40), (430, 80))]
+    assert [x["metres"] for x in hike({"dnr": ["A"]}, trails, paths, beside=roads)["links"]] == ([91] if tags else [88])
+
+
 @pytest.mark.parametrize("metres", [22, 30])
 def test_a_short_bridge_is_not_entered_in_the_middle(hike, metres):
     # Below the middle of it another trail passes, more than SNAP from either end.
