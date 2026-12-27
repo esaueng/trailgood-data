@@ -1773,7 +1773,7 @@ def test_what_is_as_far_from_a_drawn_stretch_as_the_map_is_good_can_be_on_it(hik
     shut = dnr("B", *ALONG, number=9, OpenClosedStatusNonmotor="Temporarily Closed")
     access = hike(OVER, BROKEN, closures=[shut], picture=picture)["access"]
     assert access["status"] == ("partly_closed" if counts else "no_closure_listed")
-    assert access["closed_miles"] == (pytest.approx(0.25, abs=0.02) if counts else 0)
+    assert access["closed_miles"] == (pytest.approx(0.17, abs=0.02) if counts else 0)
     # Also one that is listed without a line, for a trail that may be this one.
     lost = shut | {"geometry": None}
     access = hike(OVER, [*BROKEN, dnr("B", *ALONG, number=9)], closures=[lost], picture=picture)["access"]
@@ -1812,6 +1812,50 @@ def test_a_drawing_does_not_leave_the_region(hike):
         here = {"definition": OVER | {"within_region": True}, "notch": ((9000, edge), (1000, edge), (1000, 8000), (9000, 8000))}
         assert bool(hike(trails=BROKEN, picture=over(*DETOUR), **here)["from_map"]) is kept
         assert bool(hike(trails=BROKEN, osm=path, picture=over(*DETOUR), **here)["links"]) is kept
+
+
+# A way over the hole that goes 100 m north of it, and a region that ends 15 m further north.
+FLAT = ((1000, 0), (1050, 100), (1450, 100), (1500, 0))
+EDGE = ((9000, 115), (1000, 115), (1000, 8000), (9000, 8000))
+
+
+def test_a_path_that_leaves_the_region_does_not_hide_one_that_does_not(hike):
+    here, picture = OVER | {"within_region": True}, over(*FLAT, accuracy=60)
+    beyond = dnr("B", (1000, 0), (1050, 140), (1450, 140), (1500, 0), number=9)
+    found = hike(here, [*BROKEN, beyond], [way(1, (1000, 0), (1050, 80), (1450, 80), (1500, 0))], picture=picture, notch=EDGE)
+    assert [x["source"] for x in found["links"]] == ["OpenStreetMap"] and not found["from_map"]
+    # On its own it is the way, and that leaves the region. So nothing is drawn beside it.
+    found = hike(here, [*BROKEN, beyond], picture=picture, notch=EDGE)
+    assert found["shape"] == "disconnected" and not found["links"] and not found["from_map"]
+
+
+@pytest.mark.parametrize("notch", [(), EDGE])
+@pytest.mark.parametrize("accuracy", [45, 60])
+def test_a_closure_beside_a_drawn_stretch_closes_what_it_runs_along(hike, notch, accuracy):
+    """Also from beyond the edge of the region, and no more of it when the map is less good."""
+    shut = dnr("B", (1100, 135), (1300, 135), number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    access = hike(OVER | {"within_region": True}, BROKEN, closures=[shut], picture=over(*FLAT, accuracy=accuracy), notch=notch)["access"]
+    assert access["status"] == "partly_closed" and access["closed_miles"] == 0.12
+
+
+def test_a_closure_in_two_pieces_closes_as_much_of_a_drawn_stretch_as_in_one(hike):
+    north = shapely.LineString(DETOUR).offset_curve(34).coords[:]
+    (*_, before), (after, *_) = (part.coords for part in (shapely.LineString(north[:2]), shapely.LineString(north[-2:])))
+    turn = (before[0] + after[0]) / 2, max(y for _, y in north)
+    cut = {"OpenClosedStatusNonmotor": "Temporarily Closed"}
+    one = [dnr("B", north[0], turn, north[-1], number=9, **cut)]
+    two = [dnr("B", north[0], turn, number=9, **cut), dnr("C", turn, north[-1], number=10, **cut)]
+    miles = [hike(OVER, BROKEN, closures=shut, picture=over(*DETOUR, accuracy=45))["access"]["closed_miles"] for shut in (one, two)]
+    assert miles[0] == miles[1] == pytest.approx(0.49, abs=0.01)
+
+
+@pytest.mark.parametrize("tags", [{"bridge": "yes"}, {}])
+def test_a_drawing_does_not_cross_a_third_part_of_the_trail(hike, tags):
+    """It may pass under it, and only a map knows. Two drawings can lead to that part and on from it."""
+    trails = [*BROKEN, dnr("A", (1250, 100), (1250, 900), number=3)]
+    third = [way(1, (1250, 100), (1250, 250)), way(2, (1250, 250), (1250, 350), **tags), way(3, (1250, 350), (1250, 900))]
+    found = hike(OVER, trails, third, picture=over(*DETOUR))
+    assert found["shape"] == "disconnected" and not found["from_map"]
 
 
 def test_every_hole_has_its_own_drawing(hike):

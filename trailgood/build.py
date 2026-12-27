@@ -704,7 +704,7 @@ class Build:
         to two parts of the trail that nothing joins yet, or it is left out. Where the agency or OpenStreetMap has a path all
         along it, that is the way, also while the DNR lists it as closed: the route is the same then, and the closure is on
         it. Else it is the drawing, with its ends moved onto the trail, but not where a path that is closed to walkers may be
-        the one that the map means. None joins the trail in the middle of a bridge, or leaves the `area`.
+        the one that the map means. None joins the trail in the middle of a bridge, crosses it, or leaves the `area`.
         """
         links, added, sketched = [], [], []
 
@@ -728,15 +728,19 @@ class Build:
             near = parts[i], parts[j]
             if i == j or any(part.distance(end) > good for part, end in zip(near, ends, strict=True)):
                 continue
-            found = ((mapped(near, line.buffer(good), source), source) for source in ("agency", "OpenStreetMap"))
-            way, source = next((x for x in found if x[0] is not None), (None, None))
-            if source is None:
+            found = [(way, source) for source in ("agency", "OpenStreetMap") if (way := mapped(near, line.buffer(good), source))]
+            if not found:
                 drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
                 way = link(*near, [drawing], longest=inf, decks=self._decks(whole))
-                # One that comes back to the trail before its end is no way over a hole.
-                if way is None or drawing.length - way.length > SNAP or self._follows(way, self.shut, good, careful=True):
+                # One that comes back to the trail before its end is no way over a hole. Nor is one that crosses a third
+                # part, as nobody can tell whether they meet there or one passes over the other.
+                if way is None or drawing.length - way.length > SNAP or not _meets_only_at_ends(way, whole):
                     continue
-            if area is not None and shapely.difference(way, area).length > SNAP:
+                if self._follows(way, self.shut, good, careful=True):
+                    continue
+                found = [(way, None)]
+            way, source = next((x for x in found if area is None or shapely.difference(x[0], area).length <= SNAP), (None, None))
+            if way is None:
                 continue
             if source is None:
                 sketched.append((way, good))
@@ -1189,9 +1193,8 @@ class Build:
         shut += [
             f
             for f in self.closures
-            if inside(f["g"])
-            and closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"
-            and (listed(f) or on_route(f["g"]) or on_link(f["g"]))
+            if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"
+            and (inside(f["g"]) and (listed(f) or on_route(f["g"])) or on_link(f["g"]))
         ]
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
         # The note of a reroute can be about any trail with the name, wherever its line is.
@@ -1230,7 +1233,9 @@ class Build:
         if theirs is not None:
             exact = shapely.buffer(loose, 5.0, cap_style="flat")
             nearby = shapely.union_all([*exact, shapely.intersection(nearby, shapely.union_all(shapely.buffer(theirs, TOUCH)))])
-        unsure = [shapely.intersection(shapely.union_all(shapely.buffer(loose, good)), x.buffer(TOUCH)) for x, good in by_map]
+        # On a stretch that goes where a map shows the trail, it is as far from it as the map is good.
+        merged = shapely.union_all(_stretches(shapely.union_all(loose)))
+        unsure = [shapely.intersection(merged.buffer(good, cap_style="flat"), x.buffer(TOUCH)) for x, good in by_map]
         band = shapely.union_all([nearby, *unsure, *shapely.buffer(on, TOUCH, cap_style="flat")])
         closed = shapely.intersection(whole, band).length / whole.length * total
         seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}
