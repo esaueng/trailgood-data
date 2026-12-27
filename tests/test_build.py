@@ -1,6 +1,7 @@
 """Hikes built from a few made-up trails."""
 
 import json
+import math
 from itertools import pairwise
 
 import pytest
@@ -1482,10 +1483,22 @@ def test_a_branch_that_the_map_shows_is_not_dismissed_on_a_long_trail(hike):
     # One stretch is enough, however little it is of all that the two differ by.
     far = ((3000, 0), (3000, -1500), (6000, -1500))
     assert built(far, branch, on_map=[branch], half=7000)["issues"] and not built(far, branch, on_map=[], half=7000)["issues"]
-    # A spur halfway along it does not make two of it, and neither does a break of 90 m where the map is off.
+    # A spur halfway along it does not make two of it, and neither does a break of up to 100 m where the map is off.
     spur = ((3000, 250), (3075, 250))
     assert built(far, branch, spur, on_map=[branch, spur], half=7000)["issues"]
     assert built(far, branch, on_map=[((3000, 0), (3000, 180)), ((3000, 320), (3000, 500))], half=7000)["issues"]
+
+
+@pytest.mark.parametrize(("apart", "settled"), [(99.9, False), (100.1, True)])
+@pytest.mark.parametrize("turn", [0, 0.05, 0.1])  # a circle drawn with corners is too small in between
+def test_a_break_of_exactly_100_m_makes_two_places(hike, tmp_path, apart, settled, turn):
+    """It takes all three pieces to be too much, and the last one joins the others."""
+    hike({"dnr": ["A"]}, [dnr("A", (0, 0), (3000, 0))])
+    x, y = 150 + apart * math.cos(turn), apart * math.sin(turn)  # from the start of one to that of the next
+    branch = [[(n * x, 5000 + n * y), (n * x + 150, 5000 + n * y)] for n in (0, 2, 1)]
+    mapped, elsewhere = [(0, 0), (9000, 0)], [(0, 90000), (9000, 90000)]
+    drawing, other = shapely.MultiLineString([mapped, *branch]), shapely.MultiLineString([*branch, elsewhere])
+    assert module.Build(tmp_path, "r")._settled(drawing, shapely.LineString(mapped), other, 25) is settled
 
 
 def test_a_map_does_not_vouch_for_a_hole_that_openstreetmap_filled(hike):

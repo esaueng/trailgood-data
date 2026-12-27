@@ -820,10 +820,12 @@ class Build:
         """
         theirs, ours = _lines(shapely.difference(other, mapped.buffer(NEAR))), _lines(shapely.difference(mapped, other.buffer(NEAR)))
         around = drawing.buffer(reach)
-        shown = [p for g in theirs for p in _lines(shapely.intersection(g, around))]
         # A branch can have forks of its own, and the map can lose it for a moment. It is one branch all the same.
-        places = shapely.get_parts(shapely.union_all(shapely.buffer(shown, LINK / 2)))
-        against = [sum(miles(p) for p in shown if p.intersects(place)) for place in places]
+        places = []
+        for p in (p for g in theirs for p in _lines(shapely.intersection(g, around))):
+            near = [place for place in places if place.distance(p) <= LINK]
+            places = [place for place in places if place.distance(p) > LINK] + [shapely.union_all([p, *near])]
+        against = [miles(place) for place in places]
         missing = sum(miles(p) for g in ours for p in _lines(shapely.difference(g, around)))
         few = max(0.2, (1 - AGREE) * min(miles(mapped), miles(other)))
         return max(against, default=0) <= 0.2 and max(sum(against), missing) <= few
