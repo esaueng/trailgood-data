@@ -1,7 +1,7 @@
 {
   "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
   "claims": [
-    {"hikes": ["anderson-lake-pathway"], "miles": 6, "measures": "total", "record": "933bac6f-6eed-4365-a672-1a4404d69d25", "quote": "With 6 miles of trails and three loops ranging from 2.5"},
+    {"hikes": ["anderson-lake-pathway", "flacks-lake-pathway"], "miles": 6, "measures": "total", "record": "933bac6f-6eed-4365-a672-1a4404d69d25", "quote": "With 6 miles of trails and three loops ranging from 2.5"},
     {"hikes": ["blueberry-ridge-pathway"], "miles": 13.7, "measures": "total", "record": "7a311915-71d0-40b0-850e-3a9164aaca2c", "quote": "Its 13.7 miles of trails weave through scenic jack pine forests and blueberry patches, offering seven distinct loops for all skill levels"},
     {"hikes": ["cedar-river-pathway"], "miles": 9, "measures": "longest_loop", "record": "3aa9cd17-a257-437e-91eb-9ab0e66c6e73", "quote": "Located in Menominee County, the Cedar River Pathway is comprised of four loops ranging in length from 2 to 9 miles"},
     {"hikes": ["cedar-river-trail"], "miles": 7, "measures": "total", "record": "069f30f1-634a-4ed4-ae96-5b82040a4b98", "quote": "The 7-mile Cedar River Trail includes three different sections, including the Timber, Evergreen and Ridgewood loops"},
@@ -12,7 +12,7 @@
     {"hikes": ["gemini-lake-pathway"], "miles": 1.5, "measures": "total", "record": "59407270-ea7e-4150-ad57-9cf5fcbd8397", "quote": "The Gemini Lake Pathway, a 1.5-mile trail in Hiawatha National Forest, winds through towering"},
     {"hikes": ["haywire-grade-trail"], "miles": 32, "measures": "total", "record": "c5a453c0-de37-4d63-889d-38f5d3c3e707", "quote": "Wind your way through 32 miles of scenic beauty on the Haywire Grade Trail"},
     {"hikes": ["indian-lake-pathway"], "miles": 8.5, "measures": "total", "record": "4640261c-f882-4e52-92f3-c17cc1ed8430", "quote": "The 8.5-mile Indian Lake Pathway, located just 6 miles northwest"},
-    {"hikes": ["indian-lake-trails"], "miles": 2, "measures": "total", "record": "45949f0c-20da-4237-8b7c-da556310dd32", "quote": "The park offers 2 miles of trails, including a quarter-mile paved, accessible trail with lake views along Indian Lake in the day-use area"},
+    {"hikes": ["indian-lake-trails", "dufour-creek-trail"], "miles": 2, "measures": "total", "record": "45949f0c-20da-4237-8b7c-da556310dd32", "quote": "The park offers 2 miles of trails, including a quarter-mile paved, accessible trail with lake views along Indian Lake in the day-use area"},
     {"hikes": ["merriman-east-pathway"], "miles": 9, "measures": "total", "record": "7d2bcee1-9489-4f1c-9b70-467370f53ad2", "quote": "Explore 9 miles of looped scenic trails in Dickinson County"},
     {"hikes": ["ninga-aki-pathway"], "miles": 2.7, "measures": "total", "record": "f7e603ce-ad38-42e6-8c75-2d3e761d4695", "quote": "Along this beautiful 2.7-mile pathway, you will find yourself in one of Michigan's southernmost boreal forests"},
     {"hikes": ["old-wagon-road-trail"], "miles": 1.5, "measures": "total", "record": "7414fcb5-1c12-4910-8e7b-b90c5d2fb93f", "quote": "The 1.5-mile Old Wagon Road Trail takes visitors through moderate and varying terrain"},

@@ -109,19 +109,19 @@ def pieces(geometry) -> list:
     return sorted((shapely.multilinestrings(g) for g in groups.values()), key=lambda g: -g.length)
 
 
-def link(a, b, paths, sealed=(), longest: float = LINK) -> shapely.LineString | None:
+def link(a, b, paths, sealed=(), longest: float = LINK, decks=()) -> shapely.LineString | None:
     """The shortest way from `a` to `b` along `paths`, unless it is longer than `longest`. See `route`."""
-    found = route(a, b, paths, sealed, longest)
+    found = route(a, b, paths, sealed, longest, decks=decks)
     return found and found[0]
 
 
-def route(a, b, paths, sealed=(), longest: float = LINK, closed=None) -> tuple[shapely.LineString, tuple] | None:
+def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) -> tuple[shapely.LineString, tuple] | None:
     """The shortest way from `a` to `b`, and the paths it takes: their place in `paths` and then `sealed`, and the metres.
 
     Two paths meet only where they share a point: one may pass over the other on a bridge. For the same reason
     `sealed` paths, which are bridges and tunnels, can be entered only from another path, or where a line of `a` or
     `b` ends at the very point where they begin. And nobody steps onto a trail in the middle of a bridge, or where it
-    passes under one.
+    passes under one. `decks` are more bridges that `a` or `b` may lie on, and that the way does not take.
 
     With a list of `closed` bridges, which lead nowhere, the length is what counts. The way then also changes between a
     trail and a path at either end of where they run side by side, and not only where they are closest.
@@ -144,11 +144,13 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None) -> tuple[s
             spots += [shapely.Point(p.coords[k]) for p in shapely.get_parts(beside) if p.length > 0 for k in (0, -1)]
         for spot in spots:
             point, foot = map(shapely.Point, shapely.shortest_line(line, spot).coords)
-            if not foot.distance(bridges) <= GRID < foot.distance(ramps):
-                yield line.project(point)
+            if foot.distance(bridges) <= GRID and not foot.distance(ramps) <= GRID:
+                continue  # also when no way up is known, as the distance is not a number then
+            yield line.project(point)
 
-    bridges = [p for g in (closed if closed is not None else ()) for p in shapely.get_parts(g)]
-    bridges = shapely.MultiLineString([*bridges, *(p for k, p in lines if k >= len(paths))])
+    bridges = [p for g in (*(closed if closed is not None else ()), *decks) for p in shapely.get_parts(g)]
+    # Each of them once, as an end that two of them share is in the middle of a longer bridge.
+    bridges = shapely.MultiLineString(list({p.wkb: p for p in [*bridges, *(p for k, p in lines if k >= len(paths))]}.values()))
     ground = {key(c) for k, p in lines if k < len(paths) for c in p.coords}
     ramps = shapely.MultiPoint([*shapely.boundary(bridges).geoms, *(c for p in bridges.geoms for c in p.coords if key(c) in ground)])
     uses = Counter(n for _, line in lines for n in {key(c) for c in line.coords})

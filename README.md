@@ -86,14 +86,17 @@ shows a trail there.
 - `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
   open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `about`: the DNR's own description of the trail, or `null`.
-- `published`: lengths other people state, and whether ours agrees.
+- `published`: lengths other people state, and whether ours agrees. A length in the DNR's own description may count stretches
+  that the DNR lists for bikes or horses only. When it fits only with them, `agrees` is `true` and `remarks` tells how long
+  they are.
 - `dogs`: `unknown` until there is a source to cite.
 - `links`: small gaps in the trail that were closed along another mapped path, at most 100 m each, and whose path it was.
   `road` is `true` where only a road, or the sidewalk beside one, leads across. Such a road counts towards `road_miles`, unless that is `null`.
   `own` is `true` where the path across carries the trail's own name in OpenStreetMap and only the agency's line has a
   hole. Such a link can be longer. If it adds much, the hike needs review like any other that the sources draw
   differently.
-- `remarks`: what a source says that is left out on purpose, and how the separate parts of a trail lie.
+- `remarks`: what a source says that is left out on purpose, what only OpenStreetMap shows of an agency's trail, and how the
+  separate parts of a trail lie.
 
 ### Closed and rerouted sections
 
@@ -108,7 +111,7 @@ shows a trail there.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow OpenStreetMap where the agency draws only a part, and `leave_out` names a stray line. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, and `within_region` keeps only this region's part of a long trail |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, and `within_region` keeps only this region's part of a long trail, with no link outside it |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
