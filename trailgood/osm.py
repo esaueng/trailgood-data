@@ -10,7 +10,7 @@ from osmium.osm import AREA, NODE, RELATION, WAY
 
 TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestrian"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
-FORMAT = 3  # raise this whenever what extract() writes changes, so that an old file is not misread
+FORMAT = 4  # raise this whenever what extract() writes changes, so that an old file is not misread
 KEEP = (
     *("highway", "name", "surface", "access", "foot", "bridge", "tunnel", "bicycle", "horse", "dog", "informal", "service"),
     *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator"),
@@ -64,12 +64,14 @@ def _parks(pbf: Path, near) -> list[dict]:
         if "name" not in a.tags:
             continue
         try:
-            shape = shapely.simplify(shapely.from_wkt(wkt.create_multipolygon(a)), 0.00005)
+            shape = shapely.from_wkt(wkt.create_multipolygon(a))
         except RuntimeError:  # the outline is broken in the source
             continue
         middle = shape.representative_point()
         if near(middle.x, middle.y):
             tags = {k: a.tags[k] for k in ("name", "leisure", "boundary", "access", "operator", "dog") if k in a.tags}
+            if walkable(tags):  # the edge of private land has to stay exact, as a public path can follow it
+                shape = shapely.simplify(shape, 0.00005)
             number = f"{'way' if a.from_way() else 'relation'}/{a.orig_id()}"
             parks.append({"id": number, "tags": tags, "area": shapely.to_wkt(shape, rounding_precision=6)})
     return parks

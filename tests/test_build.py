@@ -342,6 +342,34 @@ def test_short_ways_through_a_private_park_are_private(hike):
     assert found["shape"] == "disconnected" and found["trail_miles"] == pytest.approx(860 / 1609.344, abs=0.005)
 
 
+def test_a_path_along_the_edge_of_a_private_park_is_outside(hike):
+    steps = [way(n + 2, (400 + 8 * n, 0), (408 + 8 * n, 0), name="A") for n in range(5)]
+    osm = [way(1, (0, 0), (400, 0), name="A"), *steps, way(9, (440, 0), (900, 0), name="A")]
+    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(400, -0.1, 40, 100)}  # as far as rounding goes
+    found = hike({"osm": ["A"]}, osm=osm, parks=[park])
+    assert found["shape"] == "one_way" and found["trail_miles"] == pytest.approx(900 / 1609.344, abs=0.005)
+
+
+@pytest.mark.parametrize("definition", [{"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}, {"osm": ["A"]}])
+def test_a_private_stretch_does_not_come_back_as_a_link(hike, definition):
+    def built(**tags):
+        osm = [way(n, (x, 0), (y, 0), name="A", **t) for n, x, y, t in ((1, 0, 400, {}), (2, 400, 480, tags), (3, 480, 1000, {}))]
+        return hike(definition, [dnr("A", (0, 0), (1000, 0))], osm)
+
+    before, after = built(), built(access="private")
+    assert before["shape"] == "one_way" and after["shape"] == "disconnected" and not after["links"]
+    assert before["digest"] != after["digest"]
+
+
+def test_a_link_may_cross_a_private_path_or_have_an_open_one_beside_it(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0)), dnr("B", (1000, 0), (1040, 0), (1040, 900))]
+    away, across = way(1, (0, 400), (900, 400)), way(2, (1020, -300), (1020, 300), access="private")
+    assert hike({"dnr": ["A"]}, trails, [away, across])["links"]
+    steps = [way(n + 3, (1000 + 8 * n, 3), (1008 + 8 * n, 3), access="private") for n in range(5)]
+    assert not hike({"dnr": ["A"]}, trails, [away, *steps])["links"]
+    assert hike({"dnr": ["A"]}, trails, [away, *steps, way(9, (990, -3), (1050, -3))])["links"]
+
+
 def test_a_narrow_private_park_is_private_too(hike):
     park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(-50, -4, 1100, 8)}
     with pytest.raises(IndexError):  # it is left out

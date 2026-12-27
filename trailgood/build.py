@@ -192,7 +192,8 @@ def mapped_paths(trails: list[dict], parks: list[dict]) -> tuple[list[dict], np.
     tree, inside = shapely.STRtree(lines), {}
     for park in parks:
         if not walkable(park["tags"]):
-            area = shapely.make_valid(to_metres(shapely.from_wkt(park["area"])))
+            # A path along the edge, which often shares its points with the park, is not in it.
+            area = shapely.make_valid(to_metres(shapely.from_wkt(park["area"]))).buffer(-TOUCH)
             for i in tree.query(area, predicate="intersects"):
                 if not {"access", "foot"} & trails[i]["tags"].keys():
                     inside.setdefault(i, []).append((area, park["tags"]["access"]))
@@ -335,6 +336,20 @@ class Build:
         name = properties.get("HikingName")
         return self.stands_for.get(name, {name})
 
+    def _follows_closed(self, way) -> bool:
+        """Whether `way` runs along a path that OpenStreetMap closes to walkers, with no open one beside it there."""
+        near = way.buffer(SNAP)
+        found = self.osm_tree.query(near, predicate="intersects")
+
+        def stretches(open_: bool) -> list:
+            """From where to where on `way` such paths run along it. One that only crosses it has no length there."""
+            lines = [self.osm_lines[i] for i in found if walkable(self.osm[i]["tags"]) == open_]
+            parts = _lines(shapely.line_merge(shapely.intersection(shapely.union_all(lines), near)))
+            return [sorted(shapely.line_locate_point(way, shapely.points([p.coords[0], p.coords[-1]]))) for p in parts]
+
+        beside = stretches(True)
+        return any(b - a > SNAP and not any(c <= (a + b) / 2 <= d for c, d in beside) for a, b in stretches(False))
+
     def _linked(self, whole) -> tuple:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links."""
         parts, links, added = pieces(whole), [], []
@@ -349,7 +364,8 @@ class Build:
                 close = shapely.intersection(tree.geometries[found], around)
                 bridges = close[sealed[found]]
                 way = link(parts[i], parts[j], close[~sealed[found]], bridges)
-                if way is not None and _meets_only_at_ends(way, whole, bridges):
+                # An agency's line can lie on a path that is closed to walkers.
+                if way is not None and _meets_only_at_ends(way, whole, bridges) and not self._follows_closed(way):
                     links.append({"source": source, "metres": round(way.length)})
                     added.append(way)
                     group = [group[i] if g == group[j] else g for g in group]
