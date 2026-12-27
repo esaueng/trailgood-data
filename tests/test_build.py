@@ -307,6 +307,27 @@ def test_a_way_that_comes_near_only_outside_the_region_is_not_compared(hike):
     assert not hike({"dnr": ["A"], "osm": ["Oak"], "within_region": True}, [dnr("A", (0, 0), (9400, 0))], [oak])["issues"]
 
 
+def test_a_trail_whose_parts_another_trail_or_a_road_joins(hike):
+    def found(*between, beside=()):
+        osm = [way(1, (0, 0), (1000, 0), name="Oak"), way(2, (1400, 0), (2400, 0), name="Oak")]
+        return hike({"osm": ["Oak"]}, osm=[*osm, *between], beside=beside)
+
+    elm, road = [(1000, 0), (1400, 0)], [(1000, 0), (1000, 200), (1400, 200), (1400, 0)]
+    parts = found(way(3, *elm, name="Elm"))
+    assert parts["remarks"] == ["The trail is in 2 separate parts. Between them: 400 m along Elm"] and not parts["issues"]
+    # It still cannot be walked from one start without leaving the trail, and none of what lies between is part of it.
+    assert parts["shape"] == "disconnected" and not parts["links"] and parts["confidence"] == "unverified"
+    assert parts["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
+    closed = way(3, *elm, name="Elm", foot="no")
+    parts = found(closed, beside=[way(4, *road, highway="residential", name="Main Street")])
+    assert parts["remarks"] == ["The trail is in 2 separate parts. Between them: 800 m along roads"]
+    assert "2 separate pieces" in found(closed)["issues"][0] and not found(closed)["remarks"]
+    third = [way(3, (1000, 450), (1400, 450), name="Oak"), *(way(k, (x, 0), (x, 450), name="Elm") for k, x in ((4, 1000), (5, 1400)))]
+    assert found(*third)["remarks"] == ["The trail is in 3 separate parts. Between them: 900 m along Elm"]
+    away = way(3, (1000, 0), (1000, 1400), (1400, 1400), (1400, 0), name="Elm")  # 3.2 km
+    assert "2 separate pieces" in found(away)["issues"][0]
+
+
 @pytest.mark.parametrize("part", [{}, {"within_region": True}])
 def test_more_of_a_trail_in_openstreetmap_is_an_issue(hike, part):
     found = hike({"dnr": ["A"], "osm": ["Oak"], **part}, [dnr("A", (0, 0), (2000, 0))], [way(1, (0, 0), (3000, 0), name="Oak")])

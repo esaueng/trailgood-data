@@ -114,7 +114,7 @@ def link(a, b, paths, sealed=(), longest: float = LINK) -> shapely.LineString | 
 
     Two paths meet only where they share a point: one may pass over the other on a bridge. For the same reason
     `sealed` paths, which are bridges and tunnels, can be entered only from another path, or where a line of `a` or
-    `b` ends at the very point where they begin.
+    `b` ends at the very point where they begin. And nobody steps onto a trail in the middle of a bridge, or where it passes under one.
     """
     lines = [(p, open_) for group, open_ in ((paths, True), (sealed, False)) for g in group for p in shapely.get_parts(g)]
     lines = [(p, open_) for p, open_ in lines if p.geom_type == "LineString" and p.length > 0]
@@ -124,26 +124,31 @@ def link(a, b, paths, sealed=(), longest: float = LINK) -> shapely.LineString | 
     def key(point) -> tuple:
         return round(point[0], 2), round(point[1], 2)
 
+    bridges = shapely.MultiLineString([p for p, open_ in lines if not open_])
+    ground = {key(c) for line, open_ in lines if open_ for c in line.coords}
+    ramps = shapely.MultiPoint([*shapely.boundary(bridges).geoms, *(c for p in bridges.geoms for c in p.coords if key(c) in ground)])
     uses = Counter(k for line, _ in lines for k in {key(c) for c in line.coords})
-    ways, places = defaultdict(list), {}
+    ways, places = defaultdict(list), {"a": {}, "b": {}}
     for line, open_ in lines:
         cuts = {0.0, line.length, *(line.project(shapely.Point(c)) for c in line.coords if uses[key(c)] > 1)}
-        ends = {}
+        ends = {"a": set(), "b": set()}
         for name, x in (("a", a), ("b", b)):
-            tips = shapely.intersection(shapely.boundary(line), shapely.boundary(x).buffer(GRID))
+            tip = shapely.intersection(shapely.boundary(line), shapely.boundary(x).buffer(GRID))
             if open_ and line.distance(x) <= SNAP:
-                ends[name] = line.project(shapely.Point(shapely.shortest_line(line, x).coords[0]))
-            elif not open_ and tips.geom_type == "Point" and not tips.is_empty:
-                ends[name] = line.project(tips)
-        for start, end in pairwise(sorted(cuts | set(ends.values()))):
+                # Wherever the two come close, not only where they are closest.
+                close = [x, *(c for c in shapely.get_parts(shapely.intersection(x, line.buffer(SNAP))) if not c.is_empty)]
+                steps = [[shapely.Point(c) for c in shapely.shortest_line(line, c).coords] for c in close]
+                ends[name] = {line.project(p) for p, foot in steps if not foot.distance(bridges) <= GRID < foot.distance(ramps)}
+            elif not open_ and tip.geom_type == "Point" and not tip.is_empty:
+                ends[name] = {line.project(tip)}
+        for start, end in pairwise(sorted(cuts | ends["a"] | ends["b"])):
             coords = substring(line, start, end).coords[:]
             first, last = key(coords[0]), key(coords[-1])
             ways[first].append((last, end - start, coords))
             ways[last].append((first, end - start, coords[::-1]))
-        for name, at in ends.items():
-            point = line.interpolate(at)
-            places.setdefault(name, {})[key(point.coords[0])] = point
-    starts, goals = places.get("a", {}), places.get("b", {})
+        for name, spots in places.items():
+            spots.update((key(p.coords[0]), p) for p in shapely.line_interpolate_point(line, sorted(ends[name])))
+    starts, goals = places["a"], places["b"]
     queue = [(p.distance(a), n, shapely.shortest_line(a, p).coords[:]) for n, p in starts.items()]
     heapq.heapify(queue)
     best, seen = None, set()

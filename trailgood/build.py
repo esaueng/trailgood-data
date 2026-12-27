@@ -16,6 +16,7 @@ from shapely.geometry import shape
 from .claims import description, record_url
 from .elevation import FEET, Terrain, climb
 from .geometry import (
+    GRID,
     LINK,
     SNAP,
     covered,
@@ -39,6 +40,7 @@ TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding sh
 PLACES = {"park": "paths of this park", "sheet": "paths of this place", "several": "trails of this place"}  # hikes that are many paths
 STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
+APART = 3000.0  # m: longest way along other open paths and roads between two parts of one trail
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
 DNR_LAYERS = ("dnr_hiking", "dnr_partner", "dnr_hunter", "dnr_rail")
 BLANK = {None, "", "-1", "Unspecified", "No"}
@@ -322,6 +324,8 @@ class Build:
             "OpenStreetMap": (shapely.STRtree(lines[paths]), sealed[paths]),
             "road": (shapely.STRtree(lines), sealed),
         }
+        streets = [road(t["tags"]) or t["tags"].get("footway") == "sidewalk" for t, _, _ in every]
+        self.known_as = ["roads" if s else t["tags"].get("name", "paths without a name") for s, (t, _, _) in zip(streets, every, strict=True)]
         self.roads = shapely.STRtree([g for t, g, _ in every if road(t["tags"])])
         shut = zip([*self.osm, *beside], [*self.osm_lines, *beside_lines], strict=True)
         self.shut = shapely.STRtree([g for t, g in shut if not walkable(t["tags"])])
@@ -452,6 +456,31 @@ class Build:
                     close_gap(i, j, paths, sealed, "OpenStreetMap", inf, own=True)
         return dissolve([*shapely.get_parts(whole), *added]) if added else whole, links, added
 
+    def _ways_between(self, whole) -> list[str]:
+        """How far it is from part to part of `whole` along open paths and roads, and along which. Empty when no way is known."""
+        parts, found = pieces(whole), []
+        group = list(range(len(parts)))
+        tree, sealed = self.paths["road"]
+        near = shapely.STRtree(parts).query(parts, predicate="dwithin", distance=APART).T
+        for gap, i, j in sorted((parts[i].distance(parts[j]), i, j) for i, j in near if i < j):
+            if group[i] == group[j]:
+                continue
+            around = shapely.shortest_line(parts[i], parts[j]).buffer(gap + LINK)
+            close = tree.query(around, predicate="intersects")
+            way = link(parts[i], parts[j], tree.geometries[close[~sealed[close]]], tree.geometries[close[sealed[close]]], APART)
+            if way is None or not self._open(way, "OpenStreetMap"):
+                continue
+            # It may run along a third part, which it then joins as well. Only what is off the trail counts.
+            shared = shapely.intersection(parts, way.buffer(TOUCH))
+            on = {group[i], group[j], *(group[k] for k, metres in enumerate(shapely.length(shared)) if metres > SNAP)}
+            group, along = [group[i] if g in on else g for g in group], Counter()
+            off = shapely.difference(way, shapely.union_all(shared).buffer(GRID))
+            for k in close:
+                along[self.known_as[k]] += shapely.intersection(tree.geometries[k], off.buffer(0.01)).length
+            names = [name for name, metres in along.most_common(3) if metres > SNAP] or [along.most_common(1)[0][0]]
+            found.append(f"{off.length:.0f} m along {', '.join(names)}")
+        return found if len(set(group)) == 1 else []
+
     def run(self) -> list[dict]:
         built, self.gone = [], []
         for h in self.hikes:
@@ -550,6 +579,8 @@ class Build:
         if place and form.kind == "disconnected":
             # Several paths of one place, which need not meet.
             remarks.append(f"The {place} form {form.pieces} separate parts, up to {form.gap_m:.0f} m apart")
+        elif form.kind == "disconnected" and (ways := self._ways_between(whole)):
+            remarks.append(f"The trail is in {form.pieces} separate parts. Between them: {'; '.join(ways)}")
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
 

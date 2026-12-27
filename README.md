@@ -65,8 +65,10 @@ shows a trail there.
 
 ## Fields worth knowing
 
-- `shape`: every shape except `disconnected` can be walked from a single start. The paths of a park or of
-  a place on a map sheet, and several trails with one name, need not meet, so there `disconnected` is only a remark. For any other trail it is an issue.
+- `shape`: every shape except `disconnected` can be walked from a single start. `disconnected` is an issue, except where it is
+  only a remark: the paths of a park or of a place on a map sheet, and several trails with one name, need not meet. And from
+  part to part of a trail an open path or road of at most 3 km may lead. The remark says how far it is and along what. That
+  stretch is not part of the hike.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
 - `walk_miles`: the full walk for a `loop`, `near_loop` or `lollipop`; one direction only for `one_way`.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.
@@ -90,7 +92,7 @@ shows a trail there.
   `own` is `true` where the path across carries the trail's own name in OpenStreetMap and only the agency's line has a
   hole. Such a link can be longer. If it adds much, the hike needs review like any other that the sources draw
   differently.
-- `remarks`: what a source says that is left out on purpose.
+- `remarks`: what a source says that is left out on purpose, and how the separate parts of a trail lie.
 
 ### Closed and rerouted sections
 
