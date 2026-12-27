@@ -268,8 +268,13 @@ def test_a_long_bridge_of_the_trail_itself_fills_a_hole(hike, tags):
 def test_a_bridge_has_no_end_where_the_region_ends(hike, tags):
     # The region ends at 9 km. The bridge passes over both ends of the trail there, and comes down outside.
     trails = [dnr("A", (0, 0), (9100, 0)), dnr("A", (0, 720), (9100, 720), number=2)]
-    osm = [way(1, (9300, 200), (9000, 0), (8700, 360), (9000, 720), (9300, 500), name="Oak", **tags)]
-    assert hike({"dnr": ["A"], "osm": ["Oak"], "within_region": True}, trails, osm)["shape"] == "disconnected"
+
+    def shape(*points):
+        return hike({"dnr": ["A"], "osm": ["Oak"], "within_region": True}, trails, [way(1, *points, name="Oak", **tags)])["shape"]
+
+    assert shape((9300, 200), (9000, 0), (8700, 360), (9000, 720), (9300, 500)) == "disconnected"
+    assert shape((9000, 0), (9100, 360), (9000, 720)) == "disconnected"  # leaves the region and comes back
+    assert shape((9000, 0), (8700, 360), (9000, 720)) == "one_way"
 
 
 def test_a_difference_must_be_long_and_a_good_part_of_the_trail(hike):

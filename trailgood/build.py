@@ -536,7 +536,9 @@ class Build:
         own = own and (self.osm_lines[own], np.array([bridge(self.osm[i]["tags"]) for i in own], dtype=bool))
         if h.get("within_region"):
             whole = dissolve(shapely.get_parts(shapely.intersection(whole, self.area)))
-            own = own and (np.where(own[1], own[0], shapely.intersection(own[0], self.area)), own[1])
+            if own:  # a bridge is all in the region or left out
+                kept = ~own[1] | shapely.covered_by(own[0], self.area)
+                own = shapely.intersection(own[0][kept], self.area), own[1][kept]
         mapped, issues, remarks = whole, [], []
         whole, links, added = self._linked(mapped, own)
         for way in added if roads is not None else []:
