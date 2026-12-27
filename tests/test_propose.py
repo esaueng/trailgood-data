@@ -90,6 +90,12 @@ def test_a_skipped_name_is_not_proposed_again(proposed):
     assert ids(proposed(osm=osm, skipped={"Blue Trail": "Not open to visitors."})["west"]) == ["heron-trail"]
 
 
+def test_a_stretch_that_two_trails_share_is_no_hike(proposed):
+    osm = [way(1, (0, 0), (2000, 0), name="Red Trail"), way(2, (2000, 0), (4000, 0), name="Red / Blue Trail")]
+    assert ids(proposed(osm=osm)["west"]) == ["red-trail"]
+    assert ids(proposed(osm=osm[1:])["west"]) == ["red-blue-trail"]  # nothing else says where either goes
+
+
 def test_two_trails_of_one_name_are_two_hikes(proposed):
     osm = [way(1, (0, 0), (2000, 0), name="Blue Trail"), way(2, (0, 6000), (2000, 6000), name="Blue Trail")]
     assert ids(proposed(osm=osm)["west"]) == ["blue-trail", "blue-trail-west-county"]

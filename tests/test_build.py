@@ -7,7 +7,7 @@ import shapely
 from made_up import dnr, line, way
 
 from trailgood import build as module
-from trailgood.build import Build, stands_for
+from trailgood.build import Build, shared_by, stands_for
 from trailgood.osm import FORMAT, walkable
 
 
@@ -22,7 +22,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), sheet=None, form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), sheet=None, form=FORMAT):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -43,7 +43,7 @@ def hike(tmp_path, monkeypatch):
             write("maps/p.geojson", {"owner": "Park Service", "scale": 100000, "features": features})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
-        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "routes": [], "parking": parking}
+        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
         places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": "Flat &amp; <b>sandy</b>.<br>"}}]
         write(".cache/dnr_places.json", {"features": places})
@@ -195,6 +195,75 @@ def test_a_crossing_on_a_bridge_is_not_entered_from_below(hike):
     assert not hike({"dnr": ["A"]}, trails, away, [way(2, *points, bridge="yes")])["links"]
 
 
+def test_a_link_is_found_wherever_two_pieces_are_close(hike):
+    # They are closest at the left, and the only path between them is at the right.
+    osm = [way(1, (0, 0), (1000, 0), name="A"), way(2, (0, 30), (1000, 60), name="A"), way(3, (1000, 0), (1000, 60))]
+    assert hike({"osm": ["A"]}, osm=osm)["links"] == [{"source": "OpenStreetMap", "metres": 60}]
+
+
+def test_a_trail_goes_on_down_the_road(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="A"), way(2, (1060, 0), (2000, 0), name="A")]
+
+    def found(*lines, **tags):
+        return hike({"osm": ["A"]}, osm=osm, beside=[way(9 + n, *points, **{"highway": "residential", **tags}) for n, points in enumerate(lines)])
+
+    straight = [(1000, -300), (1000, 0), (1060, 0), (1060, 300)]
+    down = found(straight)
+    assert down["shape"] == "one_way" and down["links"] == [{"source": "OpenStreetMap", "metres": 60, "road": True}]
+    assert 0 < down["road_miles"] <= 0.06
+    walk = found(straight, highway="footway")  # the sidewalk
+    assert walk["links"] and walk["road_miles"] == 0
+    assert found(straight, access="private")["shape"] == "disconnected"
+    assert found([(1000, 0), (1000, 30), (1060, 30), (1060, 0)])["shape"] == "disconnected"  # 120 m
+
+
+@pytest.mark.parametrize("part", [{}, {"within_region": True}])
+def test_a_hole_in_an_agency_line_is_filled_with_the_trail_itself(hike, part):
+    def built(end, *top, **tags):
+        trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (end, 0), (5000, 0))]
+        whole = way(1, (0, 4), (1000, 4), *top, (end, 4), (5000, 4), name="Oak", **tags)
+        return hike({"dnr": ["A"], "osm": names, **part}, trails, [whole])
+
+    names = ["Oak"]
+    filled = built(1200, (1100, 60))
+    assert filled["shape"] == "one_way" and not filled["issues"] and filled["confidence"] == "sources_agree"
+    (link,) = filled["links"]
+    assert link["own"] and link["source"] == "OpenStreetMap" and 225 < link["metres"] < 240
+    assert filled["trail_miles"] == pytest.approx((4800 + link["metres"]) / 1609.344, abs=0.01)
+    assert built(1200, (1100, 60), access="private")["shape"] == "disconnected"
+    # Much that the agency does not draw is still for a person to look at.
+    (issue,) = built(1800, (1400, 60))["issues"]
+    assert "OpenStreetMap shows 0.5 mi of this trail where the agency does not" in issue
+    names = []  # another trail
+    assert built(1200, (1100, 60))["shape"] == "disconnected"
+
+
+def test_a_path_named_after_several_trails_belongs_to_each(hike):
+    names = shared_by("Sycamore Trail / Lansing River Trail"), shared_by("Red/Green Trail"), shared_by("Oak Trails (A/B Loops)")
+    assert names[0] == {"Sycamore Trail", "Lansing River Trail"} and {"Red Trail", "Green Trail"} <= names[1]
+    assert {"Oak Trails (A Loop)", "Oak Trails (B Loop)"} <= names[2] and shared_by("Oak Trail") == shared_by(None) == set()
+    osm = [way(1, (0, 0), (1000, 0), name="Red Trail"), way(3, (1300, 0), (2000, 0), name="Red Trail")]
+    shared = way(2, (1000, 0), (1300, 0), name="Red / Green Trail")
+    found = hike({"osm": ["Red Trail"]}, osm=[*osm, shared])
+    assert found["shape"] == "one_way" and not found["links"]
+    far = way(4, (5000, 0), (6000, 0), name="Red / Blue Trail")  # of another Red Trail
+    assert hike({"osm": ["Red Trail"]}, osm=[*osm, shared, far])["trail_miles"] == found["trail_miles"]
+
+
+def test_a_path_is_taken_before_a_road(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="A"), way(2, (1060, 0), (2000, 0), name="A"), way(3, (1000, 0), (1030, 20), (1060, 0))]
+    links = hike({"osm": ["A"]}, osm=osm, beside=[way(9, (1000, 0), (1060, 0), highway="residential")])["links"]
+    assert links == [{"source": "OpenStreetMap", "metres": 72}]
+
+
+def test_an_agency_line_along_a_private_road_is_no_link(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1060, 0), (2000, 0)), dnr("B", (1000, 0), (1060, 0), (1060, 900))]
+    lane = way(9, (1000, 3), (1060, 3), highway="service")
+    assert hike({"dnr": ["A"]}, trails, [way(1, (0, 400), (900, 400))], beside=[lane])["links"]
+    lane["tags"]["access"] = "private"
+    assert not hike({"dnr": ["A"]}, trails, [way(1, (0, 400), (900, 400))], beside=[lane])["links"]
+
+
 def test_a_left_out_line_does_not_come_back_as_a_link(hike):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1000, 0), (1040, 0)), dnr("A", (1040, 0), (2000, 0))]
     osm = [way(1, (0, 0), (1000, 0))]
@@ -238,6 +307,7 @@ def test_the_paths_of_a_park(hike):
         way(4, (-400, -300), (400, -300), highway="track"),
         way(5, (0, -400), (400, -400), foot="no"),
         way(6, (-400, 400), (-400, 100)),
+        way(7, (-510, -490), (-510, 490), name="Main Street", highway="footway", footway="sidewalk"),
     ]
     found = hike({"park": "way/9"}, osm=osm, parks=[park])
     assert found["trail_miles"] == pytest.approx((520 + 400 + 400 + 300) / 1609.344, abs=0.01)

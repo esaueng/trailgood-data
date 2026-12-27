@@ -113,6 +113,12 @@ def test_link_does_not_turn_onto_a_path_it_only_passes_over():
     assert g.link(a, b, [lines([(100, 0), (130, 0), (160, 0)]), lines(joined)]).length == pytest.approx(80, abs=0.5)
 
 
+def test_link_takes_the_bridge_at_which_a_trail_ends():
+    a, b, bridge = lines([(0, 0), (100, 0)]), lines([(130, 0), (300, 0)]), lines([(100, 0), (130, 0)])
+    assert g.link(a, b, [], [bridge]).length == pytest.approx(30, abs=0.5)
+    assert g.link(a, b, [], [lines([(100, 3), (130, 0)])]) is None  # begins beside it
+
+
 def test_link_enters_a_bridge_only_at_its_ends():
     a, b = lines([(0, 0), (500, 0)]), lines([(0, 60), (500, 60)])
     bridge = lines([(250, -20), (250, 60)])

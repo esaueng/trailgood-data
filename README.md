@@ -85,6 +85,10 @@ shows a trail there.
 - `published`: lengths other people state, and whether ours agrees.
 - `dogs`: `unknown` until there is a source to cite.
 - `links`: small gaps in the trail that were closed along another mapped path, at most 100 m each, and whose path it was.
+  `road` is `true` where only a road, or the sidewalk beside one, leads across. Roads count towards `road_miles`.
+  `own` is `true` where the path across carries the trail's own name in OpenStreetMap and only the agency's line has a
+  hole. Such a link can be longer. If it adds much, the hike needs review like any other that the sources draw
+  differently.
 - `remarks`: what a source says that is left out on purpose.
 
 ### Closed and rerouted sections

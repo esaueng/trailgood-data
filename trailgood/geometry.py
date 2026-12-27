@@ -11,6 +11,7 @@ from pyproj import Geod, Transformer
 from shapely.ops import substring
 
 METRES_PER_MILE = 1609.344
+GRID = 0.1  # m: what coordinates are rounded to
 SNAP = 10.0  # m: line ends this close are the same junction
 STUB = 30.0  # m: dead ends shorter than this are digitising noise
 CLOSE_ENDS = 150.0  # m: a walk that ends this near its start is a loop in practice
@@ -36,7 +37,7 @@ def miles(geometry) -> float:
 
 def dissolve(lines) -> shapely.MultiLineString:
     """One geometry with exact repeats removed and lines split where they meet."""
-    merged = shapely.union_all(shapely.set_precision(np.asarray(lines, dtype=object), 0.1))
+    merged = shapely.union_all(shapely.set_precision(np.asarray(lines, dtype=object), GRID))
     return shapely.multilinestrings([p for p in shapely.get_parts(merged) if p.geom_type == "LineString"])
 
 
@@ -108,15 +109,16 @@ def pieces(geometry) -> list:
     return sorted((shapely.multilinestrings(g) for g in groups.values()), key=lambda g: -g.length)
 
 
-def link(a, b, paths, sealed=()) -> shapely.LineString | None:
-    """The shortest way from `a` to `b` along `paths`, unless it is longer than LINK.
+def link(a, b, paths, sealed=(), longest: float = LINK) -> shapely.LineString | None:
+    """The shortest way from `a` to `b` along `paths`, unless it is longer than `longest`.
 
     Two paths meet only where they share a point: one may pass over the other on a bridge. For the same reason
-    `sealed` paths, which are bridges and tunnels, can be entered only from another path.
+    `sealed` paths, which are bridges and tunnels, can be entered only from another path, or where a line of `a` or
+    `b` ends at the very point where they begin.
     """
     lines = [(p, open_) for group, open_ in ((paths, True), (sealed, False)) for g in group for p in shapely.get_parts(g)]
     lines = [(p, open_) for p, open_ in lines if p.geom_type == "LineString" and p.length > 0]
-    if not lines or a.distance(b) > LINK:
+    if not lines or a.distance(b) > longest:
         return None
 
     def key(point) -> tuple:
@@ -127,10 +129,12 @@ def link(a, b, paths, sealed=()) -> shapely.LineString | None:
     for line, open_ in lines:
         cuts = {0.0, line.length, *(line.project(shapely.Point(c)) for c in line.coords if uses[key(c)] > 1)}
         ends = {}
-        if open_:
-            for name, x in (("a", a), ("b", b)):
-                if line.distance(x) <= SNAP:
-                    ends[name] = line.project(shapely.Point(shapely.shortest_line(line, x).coords[0]))
+        for name, x in (("a", a), ("b", b)):
+            tips = shapely.intersection(shapely.boundary(line), shapely.boundary(x).buffer(GRID))
+            if open_ and line.distance(x) <= SNAP:
+                ends[name] = line.project(shapely.Point(shapely.shortest_line(line, x).coords[0]))
+            elif not open_ and tips.geom_type == "Point" and not tips.is_empty:
+                ends[name] = line.project(tips)
         for start, end in pairwise(sorted(cuts | set(ends.values()))):
             coords = substring(line, start, end).coords[:]
             first, last = key(coords[0]), key(coords[-1])
@@ -145,12 +149,12 @@ def link(a, b, paths, sealed=()) -> shapely.LineString | None:
     best, seen = None, set()
     while queue:
         walked, node, coords = heapq.heappop(queue)
-        if walked > (best[0] if best else LINK):
+        if walked > (best[0] if best else longest):
             break
         if node in seen:
             continue
         seen.add(node)
-        if node in goals and walked + (rest := goals[node].distance(b)) <= (best[0] if best else LINK):
+        if node in goals and walked + (rest := goals[node].distance(b)) <= (best[0] if best else longest):
             best = (walked + rest, coords + shapely.shortest_line(goals[node], b).coords[:])
         for other, length, along in ways[node]:
             heapq.heappush(queue, (walked + length, other, coords + along))
