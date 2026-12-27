@@ -524,9 +524,11 @@ def test_a_map_sheet_confirms_a_trail_only_when_it_is_close_enough(hike):
 
 def test_one_name_for_several_trails_of_a_place(hike):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (0, 700), (1000, 700))]
-    assert hike({"dnr": ["A"]}, trails)["confidence"] == "needs_review"
+    for definition in ({}, {"several": False}):
+        assert hike({"dnr": ["A"], **definition}, trails)["confidence"] == "needs_review"
     found = hike({"dnr": ["A"], "several": True}, trails)
-    assert found["shape"] == "network" and found["confidence"] == "unverified" and not found["issues"]
+    assert found["shape"] == "disconnected" and found["circuit_miles"] is None  # the app relies on it
+    assert found["confidence"] == "unverified" and not found["issues"]
     assert found["remarks"] == ["The trails of this place form 2 separate parts, up to 700 m apart"]
 
 
