@@ -12,7 +12,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="trailgood", description=__doc__)
     parser.add_argument("step", choices=["fetch", "propose", "build", "claims", "all"])
     parser.add_argument("--region", action="append", choices=REGIONS, help="one region; repeat for more, leave out for all")
-    parser.add_argument("--quick", action="store_true", help="fetch only the agencies' trails and closures")
+    parser.add_argument("--quick", action="store_true", help="fetch only the agencies' trails, closures and descriptions")
     parser.add_argument("--allow-unassigned", action="store_true", help="build even if an official trail is not accounted for")
     args = parser.parse_args()
     names, failed = args.region or REGIONS, False

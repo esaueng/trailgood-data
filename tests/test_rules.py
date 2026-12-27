@@ -38,10 +38,19 @@ def test_unknown_status_wording_counts_as_closed(status, kind):
         ("The park office is closed on Mondays.", False),
         ("Trail closed: the dam broke.", True),
         ("The trail passes a closed campground.", False),
+        ("The trail is close to the road.", False),
+        ("The path comes close to the river.", False),
+        ("The trail has direct access to town and close proximity to the lake.", False),
+        ("The trail is closed, and every visitor must turn back close to the dam.", True),
     ],
 )
 def test_what_a_description_says_about_a_closure(text, closed):
-    assert told_closed(f"A flat walk. {text} Bring water.") == ([text] if closed else [])
+    assert told_closed(f"A flat walk. {text} Bring water.") == ([text] if closed else [], [])
+
+
+@pytest.mark.parametrize("text", ["For safety, this trail closes each winter season.", "The path is closed every spring.", "The north loops close in March."])
+def test_what_a_description_says_about_a_closure_every_year(text):
+    assert told_closed(f"A flat walk. {text} Bring water.") == ([], [text])
 
 
 def test_a_closure_without_a_line_is_noticed():

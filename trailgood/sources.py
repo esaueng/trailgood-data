@@ -127,11 +127,11 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
         ("dnr_rail", f"{DNR}/16", {}, "OBJECTID"),  # says for each stretch whether hiking is allowed
         ("dnr_biking", f"{DNR}/3", {}, "OBJECTID"),  # these two also have what is not for walkers
         ("dnr_equestrian", f"{DNR}/4", {}, "OBJECTID"),
+        ("dnr_places", f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0", {}, "OBJECTID"),  # a description can tell a closure
         ("usfs_trails", USFS, forests, "objectid"),
     ]
     if not quick:
         jobs += [
-            ("dnr_places", f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0", {}, "OBJECTID"),
             ("dnr_iron_belle", f"{DNR}/7", {}, "OBJECTID"),  # all of its route, also what is not built yet
             ("dnr_parks", f"{PLACES}/DNRManagementBoundariesOPENDATA/FeatureServer/8", {}, "OBJECTID"),
             *((f"dnr_{name}", f"{DNR}/{n}", {}, "OBJECTID") for name, n in MOTOR.items()),

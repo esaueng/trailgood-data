@@ -23,6 +23,7 @@ from .geometry import (
     STUB,
     covered,
     dissolve,
+    groups_of,
     link,
     miles,
     pieces,
@@ -58,12 +59,24 @@ def closure_kind(status: str | None) -> str | None:
     return "reroute" if "reroute" in status.lower() else "closed"
 
 
-def told_closed(text: str) -> list[str]:
-    """The sentences of a description that say a trail or a part of it is closed, but not those only about hunters or riders."""
+def told_closed(text: str) -> tuple[list[str], list[str]]:
+    """The sentences of a description that say a trail or a part of it is closed, and those that say it closes every year.
+
+    Not those that are only about hunters or riders.
+    """
     what = r"\b(trail|path|pathway|loop|route|section|segment|portion|bridge|boardwalk)s?"
     shut = rf"{what}(\b.* (is|are|be|been|remains?|stays?)( \w+)?)? closed\b(?! to )"
     walkers = r"\bclosed to ((?!\bopen\b).)*\b(hik|walk|foot|pedestrian|visitor|public|everyone|all (use|traffic|travel))"
-    return [s for s in re.split(r"(?<=[.!?])\s+", text) if re.search(f"{shut}|{walkers}", s, re.IGNORECASE)]
+    again = r"\b(annually|seasonally|(each|every) (\w+ )?(year|season|winter|spring|summer|fall|autumn))\b"
+    habit = rf"{what}\b.* (closes(?! to )|close (each|every|in|for|from|during|at|after|on))\b"
+    now, yearly = [], []
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        closed, comes_back, closes = (re.search(x, sentence, re.IGNORECASE) for x in (f"{shut}|{walkers}", again, habit))
+        if closed and not comes_back:
+            now.append(sentence)
+        elif closed or closes:
+            yearly.append(sentence)
+    return now, yearly
 
 
 def label(issues: list[str], sources: int, other_shows: float | None, reviewed: bool) -> str:
@@ -669,12 +682,16 @@ class Build:
         None when that map does not join the parts of `whole`. Then something else is wrong.
         """
         mapped = _load(self.cache / f"{name}.json")
-        joined = shapely.union_all(shapely.buffer([whole, *(f["g"] for f in mapped)], NEAR / 2))
-        if shapely.intersects(whole, shapely.get_parts(joined)).sum() != 1:
+        parts = pieces(whole)
+        lines = [*parts, *(f["g"] for f in mapped)]
+        near = shapely.STRtree(lines).query(lines, predicate="dwithin", distance=NEAR).T
+        # That two parts are near each other does not join them. Something on the map has to.
+        group = groups_of(len(lines), [(i, j) for i, j in near if max(i, j) >= len(parts)])
+        if len(set(group[: len(parts)])) > 1:
             return None
         rest = {"of hiking route": [], "of bike route": [], "that are only proposed": []}
         for f in mapped:
-            state, kind = f["p"]["IBTStatus"], f["p"]["IBTType"]
+            state, kind = (f["p"].get(k) or "" for k in ("IBTStatus", "IBTType"))
             if "Proposed" in state + kind:
                 rest["that are only proposed"].append(f["g"])
             elif state == "Existing":  # the others are ferries and spurs
@@ -871,9 +888,10 @@ class Build:
 
         theirs = [*extra, *(way for way, about in zip(added, links, strict=True) if about["source"] == "OpenStreetMap")]
         about = self._about(h.get("about"))
-        told = told_closed(about["text"]) if about else []
+        told, yearly = told_closed(about["text"]) if about else ([], [])
         access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, None if drawn_by_osm else theirs, told)
         access["barred"] = conflict
+        access["notes"] += yearly
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
         result = {
             "id": h["id"],

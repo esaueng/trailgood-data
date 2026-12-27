@@ -53,7 +53,7 @@ class Shape:
     circuit_miles: float | None = None  # network only: see circuit()
 
 
-def _groups(count: int, pairs) -> list[int]:
+def groups_of(count: int, pairs) -> list[int]:
     """Which group each of `count` things is in, when each pair is in one group."""
     parent = list(range(count))
 
@@ -91,7 +91,7 @@ def join(geometry) -> shapely.MultiLineString:
                     pairs.append((n, meet.setdefault(c, n)))
         nearest = {}
         away = shapely.distance(points[at], [lines[j] for j in found])
-        for group, far, j in zip(_groups(len(found), pairs), away, found, strict=True):
+        for group, far, j in zip(groups_of(len(found), pairs), away, found, strict=True):
             nearest[group] = min(nearest.get(group, (far, j)), (far, j))
         bridges += [shapely.shortest_line(points[at], lines[j]) for far, j in nearest.values() if far > 0]
     merged = shapely.union_all([*lines, *bridges], grid_size=0.01)
@@ -105,7 +105,7 @@ def pieces(geometry) -> list:
     first = {}
     pairs = [(i, first.setdefault(p.coords[at], i)) for i, p in enumerate(lines) for at in (0, -1)]
     groups = defaultdict(list)
-    for group, line in zip(_groups(len(lines), pairs), lines, strict=True):
+    for group, line in zip(groups_of(len(lines), pairs), lines, strict=True):
         groups[group].append(line)
     return sorted((shapely.multilinestrings(g) for g in groups.values()), key=lambda g: -g.length)
 
@@ -261,7 +261,7 @@ def shape_of(geometry) -> Shape:
     lines = list(shapely.get_parts(joined))
     nodes = {c: n for n, c in enumerate(sorted({p.coords[i] for p in lines for i in (0, -1)}))}
     ends = shapely.points(list(nodes))
-    group = _groups(len(nodes), shapely.STRtree(ends).query(ends, predicate="dwithin", distance=SNAP).T)
+    group = groups_of(len(nodes), shapely.STRtree(ends).query(ends, predicate="dwithin", distance=SNAP).T)
     edges = [(group[nodes[p.coords[0]]], group[nodes[p.coords[-1]]], p) for p in lines]
     edges = [e for e in edges if not (e[0] == e[1] and e[2].length < 2 * SNAP)]
     edges = _without_stubs(edges)

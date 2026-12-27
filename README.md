@@ -34,11 +34,11 @@ for every region. `--region northeast-michigan` limits a step to one region and 
 | `claims` | Checks that every published length we test against is still quoted on its page. |
 | `build` | Writes `out/<region>/`: the data, `report.md` and the offline pack. Fails if an official trail is not accounted for, if a hike has lost its source, or if a result contradicts itself. |
 
-`fetch --quick` reads only the agencies' trails and closures, in a few seconds.
+`fetch --quick` reads only the agencies' trails, closures and descriptions, in a few seconds.
 
 ## Daily check
 
-Twice a day GitHub reads the closures again, runs the tests on the real data, and replaces the files in the
+Twice a day GitHub reads the closures and descriptions again, runs the tests on the real data, and replaces the files in the
 release of each region, such as `northeast-michigan`. The base map, elevation and OpenStreetMap are refreshed once a week.
 
 - An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
@@ -85,7 +85,8 @@ shows a trail there.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
 - `access.notes`: what an agency says about the closures, in its own words. A closure that comes back every year without
-  dates, such as one for hunting in a wildlife refuge, stands only here and does not change `access.status`.
+  dates, such as one for hunting in a wildlife refuge or "this trail closes each winter", stands only here and does not change
+  `access.status`.
 - `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
   open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `about`: the DNR's own description of the trail, or `null`.
@@ -116,7 +117,7 @@ shows a trail there.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line, or one that is a part `of` another trail and carries the wrong name. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, and `whole_route` names the agency's own map of a trail that is not finished |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line, or one that is a part `of` another trail and carries the wrong name, along which any trail may still have a link. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, and `whole_route` names the agency's own map of a trail that is not finished |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |

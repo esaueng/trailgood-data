@@ -194,6 +194,7 @@ def test_the_map_of_an_unfinished_trail_tells_what_is_between_its_parts(hike):
     issue = ["The lines form 2 separate pieces, up to 5000 m apart"]
     assert hike({"dnr": ["A"]}, trails, belle=route)["issues"] == issue
     assert hike(definition, trails, belle=route[:1])["issues"] == issue
+    assert hike(definition, [trails[0], dnr("A", (2020, 0), (3000, 0))], belle=[])["issues"]  # the map shows nothing
     away = belle("Proposed", "Biking", (3000, 60), (8000, 60))
     assert hike(definition, trails, belle=[route[0], away])["issues"] == issue
 
@@ -201,8 +202,10 @@ def test_the_map_of_an_unfinished_trail_tells_what_is_between_its_parts(hike):
 def test_a_finished_map_of_a_whole_route_has_nothing_to_add(hike):
     trails = [dnr("A", (0, 0), (2000, 0)), dnr("A", (7000, 0), (8000, 0))]
     ferry = belle("Connector", "Hiking", (2000, 0), (7000, 0))
-    found = hike({"dnr": ["A"], "whole_route": "dnr_iron_belle"}, trails, belle=[ferry])
-    assert found["remarks"] == ["The trail is in 2 separate parts here, up to 5.0 km apart. The DNR's map of the whole route joins them"]
+    unsaid = dnr(None, (2000, 0), (7000, 0), IBTStatus=None)
+    for route in ([ferry], [unsaid]):
+        found = hike({"dnr": ["A"], "whole_route": "dnr_iron_belle"}, trails, belle=route)
+        assert found["remarks"] == ["The trail is in 2 separate parts here, up to 5.0 km apart. The DNR's map of the whole route joins them"]
 
 
 BOTH = {"dnr": ["A"], "osm": ["Oak"], "draw": "both"}
@@ -929,7 +932,7 @@ def test_a_left_out_line_does_not_come_back_as_a_link(hike):
     assert found["shape"] == "disconnected" and not found["links"]
 
 
-def test_a_line_with_the_wrong_name_still_belongs_to_its_own_trail(hike):
+def test_a_line_with_the_wrong_name_is_still_a_path_of_its_own_trail(hike):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0)), dnr("B", (1000, 0), (1040, 0))]
     left_out = {"id": "{B (1000, 0)}", "why": "far from the rest"}
     assert "separate" in hike({"dnr": ["A"], "leave_out": [left_out]}, trails)["issues"][0]
@@ -943,6 +946,8 @@ def test_a_closure_that_only_the_description_tells(hike):
     assert found["notes"] == ["Note: this trail is closed to through hikes."] and found["reasons"] == ["Closed"]
     assert hike({"dnr": ["A"], "about": "d"}, trails, text="This area is closed to hunting.")["access"]["status"] == "no_closure_listed"
     assert hike({"dnr": ["A"]}, trails, text=text)["access"]["status"] == "no_closure_listed"  # about another trail
+    yearly = hike({"dnr": ["A"], "about": "d"}, trails, text="Flat. This trail closes each winter season.")["access"]
+    assert (yearly["status"], yearly["notes"]) == ("no_closure_listed", ["This trail closes each winter season."])
 
 
 def test_trails_from_the_other_layers_of_the_dnr(hike):
