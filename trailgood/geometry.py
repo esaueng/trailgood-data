@@ -1,6 +1,7 @@
 """Shape and length of a trail made of many separate lines."""
 
 import heapq
+import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
@@ -141,7 +142,7 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
     `b` ends at the very point where they begin. And nobody steps onto a trail in the middle of a bridge, or where it
     passes under one. `decks` are the stretches of `a` and `b` that are on a bridge, each with that bridge and the
     ways off it. Such a stretch may be drawn some metres beside its bridge. A path that meets the bridge may then seem
-    to meet the trail as many metres further along.
+    to meet the trail as many metres further along the bridge.
 
     With a list of `closed` bridges, which lead nowhere, the length is what counts. The way then also changes between a
     trail and a path at either end of where they run side by side, and not only where they are closest.
@@ -157,9 +158,11 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
         for stretch, bridge, off in bridges:
             if stretch.distance(foot) <= GRID:
                 step = shapely.shortest_line(bridge, foot)
-                here, shared = shapely.Point(step.coords[0]), shapely.MultiPoint([c for c in bridge.coords if _key(c) in corners])
-                # Without any such point the distance is not a number.
-                if not (off.distance(here) <= GRID or shared.distance(here) <= step.length + GRID):
+                here = shapely.Point(step.coords[0])
+                along = np.cumsum([0, *(math.dist(*x) for x in pairwise(bridge.coords))]) - bridge.project(here)
+                meets = any(abs(d) <= step.length + GRID for d, c in zip(along, bridge.coords, strict=True) if _key(c) in corners)
+                # When no way off is known, the distance is not a number.
+                if not (meets or off.distance(here) <= GRID):
                     return True
         return False
 

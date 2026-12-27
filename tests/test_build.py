@@ -289,6 +289,15 @@ def test_a_trail_drawn_beside_its_bridge_is_left_only_by_a_path_that_meets_the_b
     assert [x["metres"] for x in hike({"dnr": ["A"]}, trails, osm)["links"]] == metres
 
 
+@pytest.mark.parametrize(("back", "links"), [(-4, 0), (None, 1)])
+def test_a_path_that_meets_another_leg_of_a_bridge_is_no_way_off_it(hike, back, links):
+    # The path meets the first leg, and passes below the way back, which is closer to the trail.
+    trails = [dnr("A", (950, -9), (1050, -9)), dnr("A", (1000, -60), (1000, -1000), number=2)]
+    legs = [(950, 0), (1000, 0), (1050, 0), *([(1050, back), (950, back)] if back else [])]
+    osm = [way(1, *legs, bridge="yes"), way(2, (1000, 0), (1000, -60))]
+    assert len(hike({"dnr": ["A"]}, trails, osm)["links"]) == links
+
+
 @pytest.mark.parametrize("east", [940, 965, 975])
 def test_a_path_beside_one_end_of_a_bridge_does_not_matter(hike, east):
     # The agency's line begins beside the bridge, where the path is, and goes on along the bridge.
