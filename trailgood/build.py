@@ -894,12 +894,15 @@ class Build:
 
         @cache
         def around():
-            """Only drawn when a closure is near, which few are."""
-            return whole.buffer(NEAR)
+            """Only drawn when a closure may be near, which few are."""
+            outline = whole.buffer(NEAR)
+            shapely.prepare(outline)
+            return outline
 
         def on_route(line) -> bool:
             """Whether a closure listed for another trail is on this one, and does not only cross it."""
-            if not (shapely.dwithin(whole, line, NEAR) and shapely.intersects(around(), line)):
+            # The outline decides. It can be a hair further out than the distance says, so that only rules out the rest.
+            if not (shapely.dwithin(whole, line, NEAR + 1) and shapely.intersects(around(), line)):
                 return False
             near = shapely.intersection(line, around())
             longest = max((p.length for p in shapely.get_parts(near)), default=0)
@@ -908,8 +911,8 @@ class Build:
 
         shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         mine = {f["p"]["OBJECTID"] for f in dnr}
-        beside = np.unique(self.dnr_tree.query(list(links), predicate="dwithin", distance=SNAP)[1]) if links else []
-        others = [f for i in beside if (f := self.dnr[i])["p"]["OBJECTID"] not in mine]
+        beside = np.unique(self.dnr_tree.query(list(links), predicate="dwithin", distance=SNAP + 1)[1]) if links else []
+        others = [f for i in beside if (f := self.dnr[i])["p"]["OBJECTID"] not in mine and on_link(f["g"])]
         shut += [f for f in others if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         shut += [
             f

@@ -167,7 +167,9 @@ jobs:
             (cd "$folder" && gh release upload "$region" --clobber closures.geojson hikes.json hikes.geojson report.md "$region.zip")
             rm "$folder/$region.zip"
           done
+      # If this fails, the data is out all the same. The next run tries again.
       - name: End the alarm
+        continue-on-error: true
         run: |
           open=$(gh issue list --label check-failing --state open --json number --jq '.[].number')
           for number in $open; do
