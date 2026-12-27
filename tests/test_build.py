@@ -332,6 +332,16 @@ def test_a_path_that_touches_a_private_park_stays_open(hike):
     assert hike({"osm": ["A"]}, osm=[way(1, (0, 0), (1000, 0), name="A")], parks=[park])["shape"] == "one_way"
 
 
+def test_short_ways_through_a_private_park_are_private(hike):
+    # Each is shorter than the gap that may be closed, but not all of them together.
+    steps = [way(n + 2, (400 + 8 * n, 0), (408 + 8 * n, 0), name="A") for n in range(5)]
+    osm = [way(1, (0, 0), (400, 0), name="A"), *steps, way(9, (440, 0), (900, 0), name="A")]
+    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(400, -50, 40, 100)}
+    assert hike({"osm": ["A"]}, osm=osm)["shape"] == "one_way"
+    found = hike({"osm": ["A"]}, osm=osm, parks=[park])
+    assert found["shape"] == "disconnected" and found["trail_miles"] == pytest.approx(860 / 1609.344, abs=0.005)
+
+
 def test_a_narrow_private_park_is_private_too(hike):
     park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(-50, -4, 1100, 8)}
     with pytest.raises(IndexError):  # it is left out
@@ -353,11 +363,28 @@ def test_only_the_path_a_closure_is_drawn_on_counts(hike):
     assert access["closed_miles"] == pytest.approx(3000 / 1609.344, abs=0.02)
 
 
+@pytest.mark.parametrize("drawn_by", ["OpenStreetMap", "the DNR"])
+def test_a_closure_of_nearly_all_of_a_short_hike(hike, drawn_by):
+    closed = [dnr("A", (0, 0), (180, 0), number=2, **CLOSED)]
+    if drawn_by == "the DNR":
+        access = hike({"dnr": ["A"]}, [dnr("A", (0, 0), (188, 0))], closures=closed)["access"]
+    else:
+        access = hike({"osm": ["A"]}, osm=[way(1, (0, 0), (188, 0), name="A")], closures=closed)["access"]
+    assert access["status"] == "closed" and access["closed_miles"] == pytest.approx(0.11, abs=0.01)
+
+
 def test_a_path_that_becomes_private_cancels_a_review(hike):
     trails, path = [dnr("A", (0, 0), (3000, 0))], ((0, 0), (3000, 0))
     before, after = (hike({"dnr": ["A"]}, trails, [way(1, *path, **tags)]) for tags in ({}, {"access": "private"}))
     assert not before["access"]["barred"] and after["access"]["barred"]
     assert before["digest"] != after["digest"]
+    # On OpenStreetMap's own lines the route loses that part.
+    drawn = {"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}
+    parts = [((0, 0), (2300, 0)), ((2300, 0), (3000, 0))]
+    before, after = (
+        hike(drawn, trails, [way(1, *parts[0], name="A"), way(2, *parts[1], name="A", **tags)]) for tags in ({}, {"access": "private"})
+    )
+    assert before["digest"] != after["digest"] and after["trail_miles"] == pytest.approx(2300 / 1609.344, abs=0.01)
 
 
 def test_contradictions_are_noticed(hike, monkeypatch):

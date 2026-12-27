@@ -201,9 +201,7 @@ def mapped_paths(trails: list[dict], parks: list[dict]) -> tuple[list[dict], np.
         rest = lines[i]
         for area, access in areas:
             shut, rest = shapely.intersection(rest, area), shapely.difference(rest, area)
-            private = {**trails[i], "tags": trails[i]["tags"] | {"access": access}}
-            # One that only touches the edge is not in the park.
-            found += [(private if p.length > SNAP else trails[i], p) for p in _lines(shut)]
+            found += [({**trails[i], "tags": trails[i]["tags"] | {"access": access}}, p) for p in _lines(shut)]
         found += [(trails[i], p) for p in _lines(rest)]
     return [t for t, _ in found], np.array([g for _, g in found], dtype=object)
 
@@ -579,7 +577,7 @@ class Build:
             )
         # The DNR draws a closure exactly on its own trail. On another map's lines it is where it was placed.
         shut_lines, reach = (on, TOUCH) if drawn_by_osm else ([f["g"] for f in shut], 5.0)
-        closed = min(total, covered(whole, shut_lines, reach) * total)
+        closed = shapely.intersection(whole, shapely.union_all(shapely.buffer(shut_lines, reach, cap_style="flat"))).length / whole.length * total
         seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}
         if closed >= 0.95 * total:
             status = "closed"

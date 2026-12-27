@@ -72,7 +72,8 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
   closure listed for another trail that runs along this one. A detour of another trail does not.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
-- `access.barred`: `true` when OpenStreetMap says that more than a tenth of an agency's trail is not open to everyone.
+- `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
+  open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `about`: the DNR's own description of the trail, or `null`.
 - `published`: lengths other people state, and whether ours agrees.
 - `dogs`: `unknown` until there is a source to cite.
