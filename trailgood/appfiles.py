@@ -2,6 +2,8 @@
 
 `python -m trailgood build` makes the files in out/app. With them:
 
+python -m trailgood.appfiles overview                  downloads the map of all Michigan, which is only for the app
+python -m trailgood.appfiles make                      once more what the last build made for the app
 python -m trailgood.appfiles lay-out OUT               a complete edition of the last build, signed with a throwaway key
 python -m trailgood.appfiles bundle OUT                what goes into the app, from the published edition
 python -m trailgood.appfiles bundle OUT --from FOLDER  the same, from an edition that was laid out
@@ -25,10 +27,10 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from . import ed25519, edition, pack
+from . import ed25519, edition, pack, sources
 from .output import CREDIT
+from .steps import CACHE, OUT, ROOT
 
-ROOT = Path(__file__).resolve().parent.parent
 FACTS = (
     "name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "ends_apart_m", "climb_ft", "surface", "confidence",
 )  # fmt: skip
@@ -37,6 +39,7 @@ VARIES = ("access", "digest")
 OFF = 10.0  # m: how far the line in the catalog may be from the route
 DEGREE = 111_320.0  # m
 TEST_KEY = "throwaway"
+OVERVIEW = 9  # zoom: one more would make the map of all Michigan about three times as large
 
 
 def squeezed(data: bytes) -> bytes:
@@ -76,12 +79,12 @@ def outline(route) -> list[str]:
 
 
 def point_on(route, parking: list[dict]) -> list[float]:
-    """A point of the trail itself: the one nearest to the nearest parking, or else to the middle of the trail's box."""
-    points = shapely.get_coordinates(route)
+    """The place on the trail itself nearest to the nearest parking, or else to the middle of the trail's box."""
     west, south, east, north = shapely.bounds(route)
     to = (parking[0]["lon"], parking[0]["lat"]) if parking else ((west + east) / 2, (south + north) / 2)
-    away = (points - to) * [math.cos(math.radians(to[1])), 1]
-    return points[np.hypot(*away.T).argmin()].round(5).tolist()
+    scale = np.array([math.cos(math.radians(to[1])), 1])  # so that near is the same in every direction
+    way = shapely.shortest_line(shapely.transform(route, lambda points: points * scale), shapely.Point(to * scale))
+    return (shapely.get_coordinates(way)[0] / scale).round(5).tolist()
 
 
 def box_of(route) -> list[float]:
@@ -99,6 +102,36 @@ def in_catalog(region: str, feature: dict) -> dict:
 def twice(ids) -> list[str]:
     """The hike ids that are used more than once, over all regions."""
     return sorted(i for i, n in Counter(ids).items() if n > 1)
+
+
+def doubled_ids(root: Path = ROOT) -> list[str]:
+    """Hike ids that two entries in hikes/ share, in one region or in two."""
+    return twice(h["id"] for p in sorted((root / "hikes").glob("*.json")) for h in json.loads(p.read_text())["hikes"])
+
+
+def overview(cache: Path = CACHE) -> None:
+    """Downloads one base map of the whole state. Apart from `fetch`, as closures must never wait for it."""
+    tool = shutil.which("pmtiles", path=str(ROOT / ".tools")) or shutil.which("pmtiles")
+    if not tool:
+        raise SystemExit("Install the pmtiles command first: https://github.com/protomaps/go-pmtiles/releases")
+    cache.mkdir(exist_ok=True)
+    newest = max(json.loads(sources.get("https://build-metadata.protomaps.dev/builds.json")), key=lambda b: b["key"])
+    # Around all regions without a dent, so that the lakes between them are not holes in the map.
+    around = shapely.convex_hull(shapely.union_all([shapely.box(*area["bbox"]) for area in edition.regions(ROOT)]))
+    state, new = cache / "state.geojson", cache / "overview.new.pmtiles"
+    state.write_text(shapely.to_geojson(around))
+    url = f"https://build.protomaps.com/{newest['key']}"
+    subprocess.run([tool, "extract", url, str(new), f"--region={state}", f"--maxzoom={OVERVIEW}"], check=True, capture_output=True)
+    new.replace(cache / "overview.pmtiles")
+
+
+def after_build() -> str:
+    """Only after a build of every region, as the app gets all of them in one edition."""
+    if doubled := doubled_ids():
+        raise RuntimeError(f"More than one hike has the id {', '.join(doubled)}")
+    draft = make(edition.regions(ROOT), OUT, CACHE)
+    small = sum(f["bytes"] for f in edition.files(draft, maps=False))
+    return f"app: {sum(r['hikes'] for r in draft['regions'])} hikes, {small / 1e6:.1f} MB without the maps of the regions"
 
 
 def make(areas: list[dict], out: Path, maps: Path) -> dict:
@@ -121,7 +154,8 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
     def map_file(kind: str, region: str | None = None) -> dict:
         path = edition.stored(maps, kind, region)
         if not path.exists():
-            raise RuntimeError(f"{path.name} is missing. Run `python -m trailgood fetch` first.")
+            step = "trailgood fetch" if region else "trailgood.appfiles overview"
+            raise RuntimeError(f"{path.name} is missing. Run `python -m {step}` first.")
         return edition.about(path, f"{kind}-{region}" if region else kind, "pmtiles")
 
     catalog, closures, read, built = [], {}, None, []
@@ -224,12 +258,18 @@ def bundle(to: Path, source: Path | None, root: Path = ROOT) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="trailgood.appfiles", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=["lay-out", "bundle"])
-    parser.add_argument("out", type=Path)
+    parser.add_argument("step", choices=["overview", "make", "lay-out", "bundle"])
+    parser.add_argument("out", type=Path, nargs="?")
     parser.add_argument("--from", dest="source", type=Path, help="a folder that `lay-out` made, instead of the release")
     args = parser.parse_args()
-    if args.step == "lay-out":
-        number = lay_out(args.out, ROOT / "out", ROOT / ".cache")
+    if (args.out is None) != (args.step in ("overview", "make")):
+        parser.error("lay-out and bundle need a folder, the others take none")
+    if args.step == "overview":
+        overview()
+    elif args.step == "make":
+        print(after_build())
+    elif args.step == "lay-out":
+        number = lay_out(args.out, OUT, CACHE)
         print(f"Edition {number} is in {args.out}, signed with a throwaway key. Never put {TEST_KEY}.pub into an app that others get.")
     else:
         number = bundle(args.out, args.source)

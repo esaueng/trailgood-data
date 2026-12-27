@@ -23,6 +23,7 @@ Needs Python 3.12 and the [`pmtiles`](https://github.com/protomaps/go-pmtiles/re
 
 ```sh
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
+.venv/bin/python -m trailgood.appfiles overview    # the map of all Michigan, only for an app
 .venv/bin/python -m trailgood all      # download, check claims, build
 .venv/bin/python -m pytest
 ```
@@ -52,6 +53,8 @@ release of each region, such as `northeast-michigan`, and those [for an app](#fi
   used too when their server is down. When any copy gets 10 days old, the issue about changes says so.
 - A closure without a usable place still goes out: the hike is `partly_closed` and `sections_placed` is `false`.
 - An official trail that no hike uses is named in the issue: run `propose`. It fails `build` on your computer, but not here.
+- What is only for the app can fail without holding up the regions. Then an issue labelled `app-files-failing` is open, and the app keeps its
+  last edition.
 - An issue labelled `check-failing` stays open while the check does not work, as closures may then be out of date. It cannot open when GitHub starts no
   run at all, so an app should also say how old its data is.
 
@@ -81,13 +84,13 @@ Check the signature before reading the payload, and the size and SHA-256 of ever
 Ed25519, with a key whose public half is in `keys/<key>.pub`: 32 bytes as base64. Ignore signatures with a key you don't know.
 
 **An update** never breaks one that is under way: new files go up first, then the index is replaced, and a file is deleted only
-when no index of the last 14 days names it. Replaced indexes stay that long too, as `index-1-*.json`. While the names change,
+when no index of the last 14 days names it. Replaced indexes stay that long too, as `index-1-*.json`. `index-1-next.json` is an index that is not in use yet: never read it. While the names change,
 `index-1.json` can be missing for a moment: keep what you have and try again.
 
 **The catalog** is `{"hikes": [...]}`. Its fields mean the same as [below](#fields-worth-knowing). In addition:
 
 - `point`: `[lon, lat]` of a point of the trail itself: the one nearest to the nearest mapped parking, or without parking within
-  200 m, nearest to the middle of the trail's `bbox`. It is not a trailhead, and nobody says that one may enter there.
+  200 m, nearest to the middle of the trail's `bbox`. It can lie between two corners of the line. It is not a trailhead, and nobody says that one may enter there.
 - `bbox`: `[west, south, east, north]` of the full route.
 - `line`: the route with fewer points, for a small drawing or a map of the state. No part of it is more than about 10 m from the full
   route, and pieces shorter than about a metre are left out. Never measure, navigate or place a closure with it. The parts come in no particular order or direction.

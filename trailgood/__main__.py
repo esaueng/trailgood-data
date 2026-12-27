@@ -14,6 +14,7 @@ def main() -> int:
     parser.add_argument("--region", action="append", choices=REGIONS, help="one region; repeat for more, leave out for all")
     parser.add_argument("--quick", action="store_true", help="fetch only the agencies' trails, closures and descriptions")
     parser.add_argument("--allow-unassigned", action="store_true", help="build even if an official trail is not accounted for")
+    parser.add_argument("--regions-only", action="store_true", help="build without the files for the app")
     args = parser.parse_args()
     names, failed = args.region or REGIONS, False
     CACHE.mkdir(exist_ok=True)
@@ -34,6 +35,12 @@ def main() -> int:
         for said, problems in spread(build, names):
             print("\n".join([said, *problems]))
             failed |= bool(problems) and not args.allow_unassigned
+        if set(names) != set(REGIONS):
+            print("The files for the app need a build of every region, so they were not made.")
+        elif not args.regions_only:
+            from . import appfiles  # here, so that nothing wrong with it can stop the data of the regions
+
+            print(appfiles.after_build())
         print("Read out/<region>/report.md next.")
     return int(failed)
 

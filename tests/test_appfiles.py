@@ -3,14 +3,16 @@
 import base64
 import gzip
 import json
+import math
 import re
+import subprocess
 from datetime import date
 from pathlib import Path
 
 import pytest
 import shapely
 
-from trailgood import appfiles, edition, output, steps
+from trailgood import appfiles, edition, output
 
 AREAS = [{"id": i, "name": i.upper(), "counties": ["C"], "bbox": [-84, 44, -83, 46]} for i in ("east", "west")]
 READ = {"dnr_closures": "2026-12-27T09:00:00+00:00", "also_ottawa": "2026-12-20T09:00:00+00:00"}
@@ -100,7 +102,18 @@ def test_the_point_is_on_the_trail(build):
     lot = {"lon": -83.4301, "lat": 45.021, "name": None, "osm": "node/1"}
     draft, app = build(east=[hike("pine", parking=[lot]), hike("elm")])
     by_parking, alone, _ = (h["point"] for h in opened(app, draft["catalog"])["hikes"])
-    assert by_parking == [-83.43, 45.02] and tuple(alone) in LINE[0]
+    assert by_parking == [-83.43, 45.02]
+    assert shapely.MultiLineString(LINE).distance(shapely.Point(alone)) < 1e-5
+
+
+def test_the_point_can_be_between_two_corners():
+    straight = shapely.multilinestrings([[(-83.40, 45.0), (-83.38, 45.01)]])  # 2 km
+    assert appfiles.point_on(straight, [{"lon": -83.39, "lat": 45.005}]) == [-83.39, 45.005]
+    lon, lat = appfiles.point_on(straight, [{"lon": -83.391, "lat": 45.0065}])
+    assert straight.distance(shapely.Point(lon, lat)) < 1e-5
+    # As near as it gets on the ground, not in degrees.
+    away = [math.hypot((x + 83.391) * 78_700, (y - 45.0065) * 111_320) for x, y in [(lon, lat), *(straight.geoms[0].interpolate(i / 1000, normalized=True).coords[0] for i in range(1001))]]
+    assert away[0] < min(away) + 1
 
 
 def test_a_box_is_never_smaller_than_the_trail():
@@ -156,16 +169,34 @@ def test_builds_that_do_not_belong_together_are_refused(build, tmp_path):
         appfiles.make(AREAS, tmp_path / "out", tmp_path / "maps")
 
 
-def test_an_id_is_used_once_in_the_whole_state(build, tmp_path, monkeypatch):
+def test_an_id_is_used_once_in_the_whole_state(build, tmp_path):
     with pytest.raises(RuntimeError, match="the id pine"):
         build(west=[hike("pine")])
-    assert steps.doubled_ids() == []
+    assert appfiles.doubled_ids() == []
     (tmp_path / "hikes").mkdir()
     for name in ("east", "west"):
         (tmp_path / "hikes" / f"{name}.json").write_text('{"hikes": [{"id": "pine"}]}')
-    monkeypatch.setattr(steps, "ROOT", tmp_path)
-    monkeypatch.setattr(steps, "REGIONS", ["east", "west"])
-    assert steps.doubled_ids() == ["pine"]
+    assert appfiles.doubled_ids(tmp_path) == ["pine"]
+
+
+def test_a_failed_download_keeps_the_last_overview(tmp_path, monkeypatch):
+    (tmp_path / "overview.pmtiles").write_text("old")
+    monkeypatch.setattr(appfiles.shutil, "which", lambda *_, **__: "pmtiles")
+    monkeypatch.setattr(appfiles.sources, "get", lambda _: b'[{"key": "1.pmtiles"}]')
+
+    def run(command, **_):
+        Path(command[3]).write_text("new")
+        if broken:
+            raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    broken = True
+    with pytest.raises(subprocess.CalledProcessError):
+        appfiles.overview(tmp_path)
+    assert (tmp_path / "overview.pmtiles").read_text() == "old"
+    broken = False
+    appfiles.overview(tmp_path)
+    assert (tmp_path / "overview.pmtiles").read_text() == "new"
 
 
 @pytest.fixture
