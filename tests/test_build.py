@@ -22,7 +22,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), sheet=None, form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), sheet=None, form=FORMAT, notch=()):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -42,7 +42,7 @@ def hike(tmp_path, monkeypatch):
         if sheet:
             features = [{"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": sheet}}]
             write("maps/p.geojson", {"owner": "Park Service", "scale": 100000, "features": features})
-        area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
+        area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
@@ -210,9 +210,13 @@ def test_a_bridge_partly_for_riders_ends_the_trail(hike):
     osm = [way(1, (0, 0), (4300, 0), name="Oak"), way(2, (4300, 0), (4700, 0), name="Oak", bridge="yes"), way(3, (4700, 0), (5200, 0), name="Oak")]
     found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm, biking=[ridden((4430, 0), (4570, 0))])
     assert found["trail_miles"] == pytest.approx(4300 / 1609.344, abs=0.01) and "OpenStreetMap shows" in found["issues"][0]
-    # A stretch for riders that begins where the bridge ends leaves it open.
-    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm, biking=[ridden((4700, 0), (5200, 0))])
-    assert found["trail_miles"] == pytest.approx(4700 / 1609.344, abs=0.01) and not found["issues"]
+
+
+@pytest.mark.parametrize("end", [4340, 4700])
+def test_a_bridge_to_a_stretch_for_riders_stays(hike, end):
+    osm = [way(1, (0, 0), (4300, 0), name="Oak"), way(2, (4300, 0), (end, 0), name="Oak", bridge="yes"), way(3, (end, 0), (5200, 0), name="Oak")]
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm, biking=[ridden((end, 0), (5200, 0))])
+    assert found["trail_miles"] == pytest.approx(end / 1609.344, abs=0.01) and not found["issues"]
 
 
 def test_a_filled_hole_is_not_left_out(hike):
@@ -242,6 +246,31 @@ def test_a_filled_hole_is_not_shown_by_both(hike):
     assert not found["issues"] and found["other_source_shows"] == pytest.approx(0.8) and found["confidence"] == "unverified"
 
 
+def test_a_link_is_not_shown_by_both(hike):
+    osm = [way(1, (0, 0), (800, 0), name="Oak"), way(2, (800, 0), (880, 0)), way(3, (880, 0), (960, 0), name="Oak")]
+    found = hike(BOTH, [dnr("A", (0, 0), (800, 0))], osm)
+    assert [x["metres"] for x in found["links"]] == [80]
+    assert found["other_source_shows"] == pytest.approx(800 / 960, abs=0.01) and found["confidence"] == "unverified"
+
+
+@pytest.mark.parametrize("end", [380, 300])
+def test_a_link_along_another_trail_can_be_shown_by_both(hike, end):
+    trails = [dnr("A", (0, 0), (300, 0)), dnr("A", (380, 0), (680, 0), number=2), dnr("B", (300, 0), (380, 0), number=3)]
+    found = hike({"dnr": ["A"]}, trails, [way(1, (0, 0), (end, 0)), way(2, (380, 0), (680, 0))])
+    assert [x["source"] for x in found["links"]] == ["agency"]
+    # OpenStreetMap's paths reach NEAR beyond their ends.
+    assert found["other_source_shows"] == pytest.approx(1 if end == 380 else 650 / 680, abs=0.01)
+
+
+def test_the_step_onto_a_path_may_cross_the_edge_of_the_region(hike):
+    # The edge has a notch of 8 m between the end of the trail and the path that leads on.
+    notch = [(9000, 1000.5), (8970, 1000.5), (8970, 1008.5), (9000, 1008.5)]
+    osm = [way(1, (8980, 1009), (8980, 1030)), way(2, (8980, 1000), (8954, 1000), (8954, 1030), (8980, 1030))]
+    trails = [dnr("A", (8980, 0), (8980, 1000)), dnr("A", (8980, 1030), (8980, 3000), number=2)]
+    found = hike({"dnr": ["A"], "within_region": True}, trails, osm, notch=notch)
+    assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [30]
+
+
 def test_a_longer_link_inside_the_region_is_found(hike):
     osm = [way(1, (8980, 0), (8980, 1000)), way(2, (8980, 1030), (8980, 3000))]
     osm += [way(3, (8980, 1000), (9002, 1000), (9002, 1030), (8980, 1030)), way(4, (8980, 1000), (8954, 1000), (8954, 1030), (8980, 1030))]
@@ -269,6 +298,27 @@ def test_a_closure_on_an_added_stretch_counts_all_its_miles(hike, filled):
     for draw in ("both", None) if filled else ("both",):
         access = hike(BOTH | {"draw": draw}, trails, osm, closures=[dnr("B", (4300, 10), (4700, 10), number=3, **CLOSED)])["access"]
         assert access["status"] == "partly_closed" and access["closed_miles"] == pytest.approx(400 / 1609.344, abs=0.02)
+
+
+@pytest.mark.parametrize("hole", [False, True])
+def test_a_closure_shown_on_the_route_counts_its_miles(hike, hole):
+    # It is drawn 20 m beside the trail, and all of it is placed there.
+    trails = [dnr("A", (0, 0), (2000, 0)), dnr("A", (2300 if hole else 2000, 0), (3000, 0), number=2)]
+    osm = [way(1, (0, 0), (3000, 0), name="Oak")]
+    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm, closures=[dnr("A", (500, 20), (1500, 20), number=3, **CLOSED)])
+    assert [s["on_route"] for s in found["_sections"]] == [True]
+    assert found["access"]["closed_miles"] == pytest.approx(found["_sections"][0]["miles"]) == pytest.approx(0.62)
+
+
+@pytest.mark.parametrize(("source", "miles"), [("agency", 0.0), ("OpenStreetMap", 0.05)])
+def test_only_a_link_of_openstreetmap_is_matched_loosely_to_a_closure(hike, source, miles):
+    # The closure runs 20 m beside the link and goes on elsewhere, so it is not placed.
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1080, 0), (2000, 0), number=2)]
+    paths = {"agency": [dnr("B", (1000, 0), (1080, 0), number=3)], "OpenStreetMap": []}[source]
+    closures = [dnr("A", (1000, 20), (1080, 20), (1080, 900), number=4, **CLOSED)]
+    found = hike({"dnr": ["A"]}, trails + paths, [way(1, (1000, 0), (1080, 0))], closures=closures)
+    assert [x["source"] for x in found["links"]] == [source] and found["access"]["sections_placed"] is False
+    assert found["access"]["closed_miles"] == pytest.approx(miles, abs=0.011)
 
 
 def test_a_filled_hole_does_not_close_the_path_beside_a_closure(hike):
