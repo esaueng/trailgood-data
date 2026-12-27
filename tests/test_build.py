@@ -22,7 +22,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), sheet=None, form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), sheet=None, form=FORMAT):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -32,7 +32,7 @@ def hike(tmp_path, monkeypatch):
         write("claims/r.json", {"claims": []})
         write("reviews/r.json", {"reviews": []})
         layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
-        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": ()}
+        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         (tmp_path / "maps").mkdir(exist_ok=True)
@@ -474,11 +474,13 @@ def test_an_informal_stretch_belongs_to_a_named_trail_but_not_to_a_park(hike):
     assert hike({"park": "way/9"}, osm=paths, parks=[park])["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
 
 
+def county(length, start=0, **properties):
+    shape = {"type": "LineString", "coordinates": line((start, 9), (length, 9))}
+    return [{"type": "Feature", "properties": properties, "geometry": shape}]
+
+
 def test_a_county_can_confirm_a_trail_that_only_openstreetmap_has(hike):
     osm = [way(1, (0, 0), (2000, 0), name="A")]
-
-    def county(length):
-        return [{"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": line((0, 9), (length, 9))}}]
 
     alone = hike({"osm": ["A"]}, osm=osm)
     assert (alone["confidence"], alone["sources"], alone["other_source_shows"]) == ("unverified", ["OpenStreetMap"], None)
@@ -488,6 +490,26 @@ def test_a_county_can_confirm_a_trail_that_only_openstreetmap_has(hike):
     half = hike({"osm": ["A"]}, osm=osm, oakland=county(1000))
     assert half["confidence"] == "unverified" and half["other_source_shows"] == pytest.approx(0.5, abs=0.03)
     assert hike({"osm": ["A"]}, osm=osm, oakland=county(100))["sources"] == ["OpenStreetMap"]
+
+
+def test_one_source_must_confirm_a_trail_by_itself(hike):
+    osm = [way(1, (0, 0), (2000, 0), name="A")]
+    parts = hike({"osm": ["A"]}, osm=osm, oakland=county(800), sheet=line((800, 9), (2000, 9)))
+    assert parts["confidence"] == "unverified" and parts["other_source_shows"] == pytest.approx(0.61, abs=0.02)
+    assert parts["sources"] == ["OpenStreetMap", "Park Service", "Oakland County"]
+
+
+def test_almost_enough_is_not_enough(hike):
+    found = hike({"osm": ["A"]}, osm=[way(1, (0, 0), (5225, 0), name="A")], oakland=county(4675))  # 188 of 209 points
+    assert found["_shown"] == pytest.approx(188 / 209) and found["other_source_shows"] == 0.9
+    assert found["confidence"] == "unverified"
+
+
+def test_a_closure_that_comes_back_every_year_is_told(hike):
+    osm, text = [way(1, (0, 0), (2000, 0), name="A")], "Closed in the fall."
+    found, far = (hike({"osm": ["A"]}, osm=osm, usfws=county(end, start, SEASONALDESC=text)) for start, end in ((0, 2000), (3000, 5000)))
+    assert found["access"]["notes"] == [f"U.S. Fish and Wildlife Service: {text}"] and not far["access"]["notes"]
+    assert found["digest"] != hike({"osm": ["A"]}, osm=osm, usfws=county(2000))["digest"]
 
 
 def test_a_map_sheet_confirms_a_trail_only_when_it_is_close_enough(hike):

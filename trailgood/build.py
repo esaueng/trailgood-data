@@ -309,6 +309,11 @@ class Build:
         self.places = {f["properties"]["ID"]: f["properties"] for f in json.loads((self.cache / "dnr_places.json").read_text())["features"]}
         everywhere = {"Michigan DNR": self.dnr, "USDA Forest Service": self.usfs}
         everywhere |= {name: _load(self.cache / f"also_{key}.json") for key, (name, *_) in ALSO.items()}
+        self.seasonal = {}  # closures that come back every year, without dates, and the lines they are for
+        for key, (name, *_) in ALSO.items():
+            for f in _load(self.cache / f"also_{key}.json"):
+                if text := " ".join((f["p"].get("SEASONALDESC") or "").split()):
+                    self.seasonal.setdefault(f"{name}: {text}", []).append(f["g"])
         self.sheets = {}  # official maps: who made one, its lines, and what a millimetre on it covers
         for path in sorted((root / "maps").glob("*.geojson")):
             sheet, lines = json.loads(path.read_text()), _load(path)
@@ -411,7 +416,7 @@ class Build:
                         h["_issues"].append(issue)
         for h in built:
             mark = digest(h["geometry"], h["access"], h["_sections"])
-            sources, shown = len(h["sources"]), h["other_source_shows"]
+            sources, shown = len(h["sources"]), h["_shown"]
             h["blind_label"] = label(h["_before_claims"], sources, shown, False)
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
             h["issues"], h["digest"] = h["_issues"], mark
@@ -486,14 +491,14 @@ class Build:
         agencies = ["Michigan DNR"] * bool(dnr) + ["USDA Forest Service"] * bool(usfs)
         shown, conflict = None, False
         if drawn_by_osm:
-            sources, seen = ["OpenStreetMap", *agencies], [f["g"] for f in official]
+            shares = dict.fromkeys(agencies, covered(mapped, [f["g"] for f in official], NEAR)) if official else {}
             for name, tree in self.agencies.items():
                 lines = tree.geometries[np.unique(tree.query(mapped.buffer(NEAR)))]
-                if name not in sources and covered(mapped, lines, NEAR) > 0.1:
-                    sources.append(name)
-                    seen += list(lines)
-            if seen:
-                shown = covered(mapped, seen, NEAR)
+                if name not in shares and (share := covered(mapped, lines, NEAR)) > 0.1:
+                    shares[name] = share
+            # One source must show the trail by itself. Several that each show a part of it do not confirm it.
+            sources = ["OpenStreetMap", *sorted(shares, key=shares.get, reverse=True)]
+            shown = max(shares.values(), default=None)
             for owner, tree, millimetre in self.sheets.values():
                 # Too coarse to confirm the route, but it does say that a trail goes there.
                 if (shown or 0) < AGREE and covered(mapped, tree, millimetre) >= AGREE:
@@ -526,6 +531,7 @@ class Build:
 
         access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, drawn_by_osm)
         access["barred"] = conflict
+        access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
         result = {
             "id": h["id"],
             "name": h["name"],
@@ -551,6 +557,7 @@ class Build:
             "published": [],
             "geometry": shapely.set_precision(to_degrees(whole), 0.000001),
             "_g": whole,
+            "_shown": shown,
             "_sections": sections,
             "_issues": issues,
             "_before_claims": list(issues),

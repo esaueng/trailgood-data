@@ -54,7 +54,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | Label | Meaning |
 |---|---|
 | `checked` | A person reviewed this exact route and access status. Any change to either cancels the review. |
-| `sources_agree` | OpenStreetMap and at least one agency or county show at least 90% of the same route, and nothing disagrees. |
+| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees. One of them alone must show at least 90% of what the other draws. |
 | `unverified` | Nothing disagrees, but no second source confirms it. |
 | `needs_review` | Something disagrees. `issues` says what. |
 
@@ -77,6 +77,8 @@ shows a trail there.
   closure listed for another trail that runs along this one. A detour of another trail does not.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
+- `access.notes`: what an agency says about the closures, in its own words. A closure that comes back every year without
+  dates, such as one for hunting in a wildlife refuge, stands only here and does not change `access.status`.
 - `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
   open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `about`: the DNR's own description of the trail, or `null`.
