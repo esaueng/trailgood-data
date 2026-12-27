@@ -148,6 +148,14 @@ def test_link_does_not_step_onto_a_trail_at_a_bridge():
     assert g.link(trail, b, [meets], [lines([(110, 0), (130, 0), (200, 0)])]).length == pytest.approx(60, abs=0.5)
 
 
+def test_link_makes_no_junction_with_what_passes_over():
+    # The trail ends 5 m from a path, next to where two parts of a bridge meet above it.
+    a, b = lines([(50, -100), (50, -5)]), lines([(50, 80), (50, 300)])
+    path, bridge = lines([(0, 0), (90, 0)]), [lines([(20, 60), (50, 0)]), lines([(50, 0), (50, 80)])]
+    assert g.link(a, b, [path], bridge) is None
+    assert g.route(a, b, [path], bridge, closed=[]) is None
+
+
 def test_link_follows_a_path_that_crosses_both_pieces():
     a, b = lines([(0, 0), (500, 0)]), lines([(0, 60), (500, 60)])
     assert g.link(a, b, [lines([(250, -300), (250, 300)])]).length == pytest.approx(60, abs=0.5)

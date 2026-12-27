@@ -166,13 +166,19 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None) -> tuple[s
                 ends[name] = set(changes(line, x))
             elif tip.geom_type == "Point" and not tip.is_empty:
                 ends[name] = {line.project(tip)}
+        corners = {key(c) for c in line.coords}
+
+        def node(point, n=n, corners=corners) -> tuple:
+            """A place where one leaves the path between two of its points is no junction with what passes over it."""
+            return key(point) if key(point) in corners else (*key(point), n)
+
         for start, end in pairwise(sorted(cuts | ends["a"] | ends["b"])):
             coords = substring(line, start, end).coords[:]
-            first, last = key(coords[0]), key(coords[-1])
+            first, last = node(coords[0]), node(coords[-1])
             ways[first].append((last, end - start, coords, k))
             ways[last].append((first, end - start, coords[::-1], k))
         for name, spots in places.items():
-            spots.update((key(p.coords[0]), p) for p in shapely.line_interpolate_point(line, sorted(ends[name])))
+            spots.update((node(p.coords[0]), p) for p in shapely.line_interpolate_point(line, sorted(ends[name])))
     starts, goals = places["a"], places["b"]
     queue = [(p.distance(a), n, shapely.shortest_line(a, p).coords[:], ()) for n, p in starts.items()]
     heapq.heapify(queue)
