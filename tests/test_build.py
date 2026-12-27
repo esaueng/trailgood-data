@@ -1466,6 +1466,38 @@ def test_a_map_that_shows_both_ways_settles_nothing(hike):
     assert "The agency shows 1.3 mi of this trail where OpenStreetMap does not" in found["issues"]
 
 
+def test_a_branch_that_the_map_shows_is_not_dismissed_on_a_long_trail(hike):
+    """OpenStreetMap has half of the trail and a branch. The map has all of it, and the branch."""
+    main, wide = ((0, 0), (7000, 0)), LAKE | {"draw": "agency", "near": [-83.43, 45.06, 9]}
+
+    def built(*branches, on_map, half=3500):
+        osm = [way(1, (0, 0), (half, 0), name="A")] + [way(i, *b, name="A") for i, b in enumerate(branches, 2)]
+        return hike(wide, [dnr("A", *main)], osm, picture=[("Lake Trail", line(*w)) for w in (main, *on_map)])
+
+    branch, short = ((3000, 0), (3000, 500)), [((x, 0), (x, 300)) for x in (1000, 2000)]
+    assert "This follows the agency" in built(branch, on_map=[])["remarks"][-1]
+    assert built(branch, on_map=[branch])["issues"] == ["OpenStreetMap shows 0.3 mi of this trail where the agency does not"]
+    # Two short ones are as much, and more than a tenth of what OpenStreetMap has.
+    assert built(*short, on_map=short)["issues"] == ["OpenStreetMap shows 0.3 mi of this trail where the agency does not"]
+    # One stretch is enough, however little it is of all that the two differ by.
+    far = ((3000, 0), (3000, -1500), (6000, -1500))
+    assert built(far, branch, on_map=[branch], half=7000)["issues"] and not built(far, branch, on_map=[], half=7000)["issues"]
+
+
+def test_a_map_does_not_vouch_for_a_hole_that_openstreetmap_filled(hike):
+    trails = [dnr("A", (0, 0), (1000, 0), number=1), dnr("A", (1500, 0), (3000, 0), number=2)]
+    osm, map_of = [way(1, (0, 0), (3000, 0), name="A")], [("Lake Trail", line((0, 0), (1000, 0))), ("Lake Trail", line((1500, 0), (3000, 0)))]
+    found = hike(LAKE | {"draw": "agency"}, trails, osm, picture=map_of)
+    assert found["issues"] == ["OpenStreetMap shows 0.3 mi of this trail where the agency does not"]
+
+
+@pytest.mark.parametrize("draw", [{}, {"draw": "OpenStreetMap"}, {"draw": "agency"}])
+def test_a_trail_that_is_not_on_the_map_stops_the_build(hike, draw):
+    """A wrong name must not leave a hike without the map's check."""
+    with pytest.raises(ValueError, match="the map p has no Lake Trial"):
+        hike(LAKE | {"trail": "Lake Trial"} | draw, [dnr("A", *WEST)], [way(1, *EAST, name="A")], picture=[("Lake Trail", line(*WEST))])
+
+
 def test_a_map_that_chose_the_lines_does_not_vouch_for_them(hike):
     found = hike(LAKE, [dnr("A", *WEST)], [way(1, *EAST, name="A")], picture=[("Lake Trail", line(*WEST))])
     assert "OpenStreetMap shows 1.3 mi of this trail where the agency does not" in found["issues"]

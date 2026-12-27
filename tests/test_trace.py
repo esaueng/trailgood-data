@@ -234,7 +234,7 @@ def test_a_map_that_was_fitted_to_a_page_takes_twice_as_many_crossings(count, sq
 
 
 def test_a_crossing_that_the_map_draws_elsewhere_is_measured_and_not_used():
-    more = {("C", str(i)): (150 + 100 * i, 290) for i in range(4)}
+    more = {("C", str(i)): (150 + 100 * i, 290) for i in range(9 - len(CORNERS))}  # nine good ones and one other are ten
     points = plan()["points"] + [{"at": list(at), "roads": list(names)} for names, at in more.items()]
     found = roads() | {frozenset(names): [shapely.Point(ground(*at))] for names, at in more.items()}
     found |= {frozenset(("D", str(i))): [shapely.Point(ground(600, 200 + i))] for i in range(2)}

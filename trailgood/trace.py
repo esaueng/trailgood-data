@@ -315,7 +315,8 @@ def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tupl
     """The trails of a picture in longitude and latitude, by name, and how good they are."""
     fit, without, miss, known = fitted(plan["points"], found)
     metres, most = scale(fit)
-    if len(misplaced := off(plan.get("misplaced", []), fit, found)) > MISPLACED * len(plan["points"]):
+    misplaced = off(plan.get("misplaced", []), fit, found)
+    if len(misplaced) > MISPLACED * (len(plan["points"]) + len(misplaced)):
         raise ValueError(f"The map draws {len(misplaced)} crossings somewhere else, which is too many to trust the others")
     lines, shares, rest = [], [], 0.0
     colours = {name: plan["ink"] if "colour" in plan["ink"] else plan["ink"][name] for name in plan["trails"]}

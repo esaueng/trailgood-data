@@ -816,12 +816,15 @@ class Build:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.
 
         The map is `drawing`, good to within `reach`. Where the two are so close that it shows both, that speaks against it.
+        What is left may be no more than the two could differ by without a map, and no stretch of the other one is on it.
         """
         theirs, ours = _lines(shapely.difference(other, mapped.buffer(NEAR))), _lines(shapely.difference(mapped, other.buffer(NEAR)))
         around = drawing.buffer(reach)
-        against = sum(miles(p) for g in theirs for p in _lines(shapely.intersection(g, around)))
+        shown = shapely.line_merge(shapely.union_all([p for g in theirs for p in _lines(shapely.intersection(g, around))]))
+        against = [miles(p) for p in _lines(shown)]
         missing = sum(miles(p) for g in ours for p in _lines(shapely.difference(g, around)))
-        return max(against, missing) <= max(0.2, (1 - AGREE) * miles(mapped))
+        few = max(0.2, (1 - AGREE) * min(miles(mapped), miles(other)))
+        return max(against, default=0) <= 0.2 and max(sum(against), missing) <= few
 
     def _hike(self, h: dict) -> dict:
         wanted, left_out = set(h.get("dnr", [])), {i for x in h.get("leave_out", []) for i in _numbers(x)}
@@ -856,7 +859,8 @@ class Build:
         chosen = "picture" in h and "draw" not in h  # out of the agency's lines with this name, which stands for more
         if "picture" in h:
             printed_on, trails = self.pictures[h["picture"]]
-            drawing = [f["g"] for f in trails if f["p"]["name"] == h["trail"]]
+            if not (drawing := [f["g"] for f in trails if f["p"]["name"] == h["trail"]]):
+                raise ValueError(f"{h['id']}: the map {h['picture']} has no {h['trail']}")
             if h.get("draw") != "OpenStreetMap" and not official:
                 lines = []  # what OpenStreetMap has under this name is another trail
         if chosen and lines:
@@ -964,11 +968,13 @@ class Build:
                     stray = 1 - covered(close, known, NEAR)
             # The ends of a filled hole are near the agency's line, but all of it is OpenStreetMap's.
             filled = 0 if extra else sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
-            differ = [x for share, x in ((stray, stray * miles(close)), (filled / total, filled)) if share > 1 - AGREE and x > 0.2]
-            if differ:
+            differ = [x if share > 1 - AGREE and x > 0.2 else 0 for share, x in ((stray, stray * miles(close)), (filled / total, filled))]
+            if any(differ):
                 has, lacks = ("the agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
                 shows = f"{has[0].upper()}{has[1:]} shows {max(differ):.1f} mi of this trail where {lacks} does not"
-                if drawing and not chosen and self._settled(shapely.union_all(drawing), mapped, close, max(NEAR, printed_on["accuracy"])):
+                reach = drawing and max(NEAR, printed_on["accuracy"])
+                # No map says that a trail follows the agency where a hole in the agency's line was filled.
+                if drawing and not chosen and not differ[1] and self._settled(shapely.union_all(drawing), mapped, close, reach):
                     remarks.append(f"{shows}. This follows {lacks}, as {their_map} does")
                 else:
                     issues.append(shows)
