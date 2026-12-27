@@ -245,8 +245,9 @@ def test_no_link_steps_onto_a_bridge_from_below(hike, drawn, tags):
     assert len(found["links"]) == (0 if tags else 1)
 
 
-def test_a_bridge_over_the_agency_trail_is_no_junction(hike):
-    osm = [way(1, (1000, -800), (1000, -80), name="Oak"), way(2, (1000, -80), (1000, 80), name="Oak", bridge="yes"), way(3, (1000, 80), (1000, 800), name="Oak")]
+@pytest.mark.parametrize(("south", "north"), [(-80, 80), (-0.6, 25.9), (-10, 200)])
+def test_a_bridge_over_the_agency_trail_is_no_junction(hike, south, north):
+    osm = [way(1, (1000, -800), (1000, south), name="Oak"), way(2, (1000, south), (1000, north), name="Oak", bridge="yes"), way(3, (1000, north), (1000, 800), name="Oak")]
     found = hike(BOTH, [dnr("A", (0, 0), (2000, 0))], osm)
     assert found["shape"] == "one_way" and "OpenStreetMap shows 1.0 mi" in found["issues"][0]
 
@@ -266,6 +267,20 @@ def test_a_link_leaves_a_bridge_of_the_trail_at_its_end(hike, highway):
     osm += [way(5, (-20, 0), (0, 0), name="Oak", bridge="yes")]
     found = hike({"osm": ["Oak"]}, osm=osm, beside=[way(4, (1003, 0), (1060, 0), highway=highway)])
     assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [60]
+
+
+def test_a_road_over_the_end_of_a_trail_at_a_small_angle_does_not_matter(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1160, 0), (4000, 0), number=2)]
+    osm, above = [way(1, (0, 0), (1160, 0), name="Oak")], [way(2, (950, -1), (1050, 1), highway="residential", bridge="yes")]
+    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm, beside=above)
+    assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [160]
+
+
+@pytest.mark.parametrize("metres", [22, 30])
+def test_a_short_bridge_is_not_entered_in_the_middle(hike, metres):
+    # Below the middle of it another trail passes, more than SNAP from either end.
+    osm = [way(1, (0, -40), (0, 0), name="Oak"), way(2, (0, 0), (0, metres), name="Oak", bridge="yes"), way(3, (60, metres / 2), (600, metres / 2), name="Oak")]
+    assert not hike({"osm": ["Oak"]}, [dnr("B", (-20, metres / 2), (60, metres / 2))], osm)["links"]
 
 
 @pytest.mark.parametrize("drawn", [None, "OpenStreetMap"])

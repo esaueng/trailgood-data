@@ -473,10 +473,11 @@ class Build:
         """
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
-        # The bridges that the trail itself is on, and not those over it.
+        # The bridges that the trail itself is on. It runs along them from one of their ends, and not across them.
         every, sealed = self.paths["road"]
         decks = every.geometries[[k for k in np.unique(every.query(parts, predicate="dwithin", distance=GRID)[1]) if sealed[k]]]
-        decks = decks[shapely.length(shapely.intersection(whole, shapely.buffer(decks, GRID))) > STEP]
+        decks = decks[shapely.distance(shapely.boundary(decks), whole) <= GRID]
+        decks = decks[shapely.length(shapely.intersection(whole, shapely.buffer(decks, GRID))) > TOUCH]
 
         def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, **about) -> None:
             way = link(parts[i], parts[j], paths[~bridges], paths[bridges], longest, decks)
@@ -548,7 +549,10 @@ class Build:
         """
         twice = self._drawn_twice(whole, own)
         own = _without(self._for_walkers(own), twice)
-        rest = _stretches(shapely.union_all(_without(own, [whole.buffer(NEAR - TOUCH)])[0]))
+        paths, bridges = _without(own, [whole.buffer(NEAR - TOUCH)])
+        # A bridge that crosses the trail anywhere but at its own ends does not meet it.
+        over = shapely.intersects(whole, shapely.difference(paths, shapely.buffer(shapely.boundary(paths), TOUCH)))
+        rest = _stretches(shapely.union_all(paths[~(bridges & over)]))
         # The bits that are left where such a stretch begins mean nothing.
         rest = [p for p in rest if p.length > (LINK if p.dwithin(shapely.union_all(twice), 2 * TOUCH) else STUB)]
         while rest:
