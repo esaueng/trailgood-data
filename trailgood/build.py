@@ -251,6 +251,12 @@ def _meets_only_at_ends(way, trail, sealed=()) -> bool:
     return all(part.distance(ends) < 0.01 for part in shapely.get_parts(shared))
 
 
+def _joins_only_at_ends(way, trail) -> bool:
+    """Whether only the ends of `way` become part of `trail` where `dissolve` puts the two together, however near they are."""
+    ends, meet = shapely.boundary(way), shapely.intersection(way, trail, grid_size=GRID)
+    return all(part.distance(ends) <= GRID for part in shapely.get_parts(meet))
+
+
 def _load(path: Path) -> list[dict]:
     """Features with their lines in metres."""
     features = [f for f in json.loads(path.read_text())["features"] if _is_drawn(f)]
@@ -728,19 +734,23 @@ class Build:
             near = parts[i], parts[j]
             if i == j or any(part.distance(end) > good for part, end in zip(near, ends, strict=True)):
                 continue
-            found = [(way, source) for source in ("agency", "OpenStreetMap") if (way := mapped(near, line.buffer(good), source))]
-            if not found:
+            around = line.buffer(good)
+            inside = around if area is None else shapely.intersection(around, area)
+            found = ((mapped(near, inside, source), source) for source in ("agency", "OpenStreetMap"))
+            way, source = next((x for x in found if x[0] is not None), (None, None))
+            if way is None:
+                # Where open data has a way, but one that leaves the region, the drawing would be a wrong one inside.
+                if area is not None and any(mapped(near, around, source) is not None for source in ("agency", "OpenStreetMap")):
+                    continue
                 drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
                 way = link(*near, [drawing], longest=inf, decks=self._decks(whole))
-                # One that comes back to the trail before its end is no way over a hole. Nor is one that crosses a third
-                # part, as nobody can tell whether they meet there or one passes over the other.
-                if way is None or drawing.length - way.length > SNAP or not _meets_only_at_ends(way, whole):
+                # One that comes back to the trail before its end is no way over a hole.
+                if way is None or drawing.length - way.length > SNAP or self._follows(way, self.shut, good, careful=True):
                     continue
-                if self._follows(way, self.shut, good, careful=True):
+                if area is not None and shapely.difference(way, area).length > SNAP:
                     continue
-                found = [(way, None)]
-            way, source = next((x for x in found if area is None or shapely.difference(x[0], area).length <= SNAP), (None, None))
-            if way is None:
+            # Nor is one that crosses a third part, as nobody can tell whether they meet there or one passes over the other.
+            if not _joins_only_at_ends(way, whole):
                 continue
             if source is None:
                 sketched.append((way, good))
@@ -1233,9 +1243,10 @@ class Build:
         if theirs is not None:
             exact = shapely.buffer(loose, 5.0, cap_style="flat")
             nearby = shapely.union_all([*exact, shapely.intersection(nearby, shapely.union_all(shapely.buffer(theirs, TOUCH)))])
-        # On a stretch that goes where a map shows the trail, it is as far from it as the map is good.
-        merged = shapely.union_all(_stretches(shapely.union_all(loose)))
-        unsure = [shapely.intersection(merged.buffer(good, cap_style="flat"), x.buffer(TOUCH)) for x, good in by_map]
+        # On a stretch that goes where a map shows the trail, only that: it is as far from a closure as the map is good.
+        merged, there = shapely.union_all(_stretches(shapely.union_all(loose))), [x.buffer(TOUCH) for x, _ in by_map]
+        nearby = shapely.difference(nearby, shapely.union_all(there))
+        unsure = [shapely.intersection(merged.buffer(good, cap_style="flat"), x) for x, (_, good) in zip(there, by_map, strict=True)]
         band = shapely.union_all([nearby, *unsure, *shapely.buffer(on, TOUCH, cap_style="flat")])
         closed = shapely.intersection(whole, band).length / whole.length * total
         seasons = {f["p"].get("hiker_pedestrian_managed") for f in usfs} - {None, "01/01-12/31"}

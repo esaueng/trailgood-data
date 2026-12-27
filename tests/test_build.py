@@ -1827,6 +1827,10 @@ def test_a_path_that_leaves_the_region_does_not_hide_one_that_does_not(hike):
     # On its own it is the way, and that leaves the region. So nothing is drawn beside it.
     found = hike(here, [*BROKEN, beyond], picture=picture, notch=EDGE)
     assert found["shape"] == "disconnected" and not found["links"] and not found["from_map"]
+    # The one that stays in the region can also be the longer one of the same agency.
+    longer = dnr("B", (1500, 0), (1450, 105), (1350, 0), (1250, 105), (1150, 0), (1050, 105), (1000, 0), number=10)
+    found = hike(here, [*BROKEN, beyond, longer], picture=over(*FLAT, off=0, accuracy=110), notch=EDGE)
+    assert [x["source"] for x in found["links"]] == ["agency"] and found["trail_miles"] == 2.06  # 2500 m and 813 m
 
 
 @pytest.mark.parametrize("notch", [(), EDGE])
@@ -1836,6 +1840,15 @@ def test_a_closure_beside_a_drawn_stretch_closes_what_it_runs_along(hike, notch,
     shut = dnr("B", (1100, 135), (1300, 135), number=9, OpenClosedStatusNonmotor="Temporarily Closed")
     access = hike(OVER | {"within_region": True}, BROKEN, closures=[shut], picture=over(*FLAT, accuracy=accuracy), notch=notch)["access"]
     assert access["status"] == "partly_closed" and access["closed_miles"] == 0.12
+
+
+def test_a_closure_beside_a_drawn_stretch_of_openstreetmaps_trail_closes_no_more(hike):
+    here = OVER | {"dnr": [], "osm": ["A"], "near": [-83.43, 45.06, 9], "draw": "OpenStreetMap"}
+    sides = [way(1, (0, 0), (1000, 0), name="A"), way(2, (1500, 0), (3000, 0), name="A")]
+    # It goes round something, so it is nowhere placed as a section of the trail.
+    shut = dnr("B", (1100, 15), (1200, 15), (1250, 45), (1300, 15), (1400, 15), number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    access = hike(here, osm=sides, closures=[shut], picture=over((1000, 0), (1500, 0), accuracy=55))["access"]
+    assert access["sections_placed"] is False and access["closed_miles"] == 0.19
 
 
 def test_a_closure_in_two_pieces_closes_as_much_of_a_drawn_stretch_as_in_one(hike):
@@ -1855,6 +1868,15 @@ def test_a_drawing_does_not_cross_a_third_part_of_the_trail(hike, tags):
     trails = [*BROKEN, dnr("A", (1250, 100), (1250, 900), number=3)]
     third = [way(1, (1250, 100), (1250, 250)), way(2, (1250, 250), (1250, 350), **tags), way(3, (1250, 350), (1250, 900))]
     found = hike(OVER, trails, third, picture=over(*DETOUR))
+    assert found["shape"] == "disconnected" and not found["from_map"]
+
+
+def test_a_drawing_does_not_join_a_bridge_that_begins_beside_the_trail(hike):
+    """The bridge is 0.4 m from the trail there, and the drawing goes from one to the other."""
+    bridge = (950, 200), (950, 0.4), (1200, 0.4), (1200, 100)
+    trails = [dnr("A", (0, 0), (1100, 0), number=1), dnr("A", (1500, 0), (3000, 0), number=2), dnr("A", *bridge, number=3)]
+    fill = (900, 0), (960, 0.2), (1000, 0.4), (1050, 30), (1250, 300), (1500, 0)
+    found = hike(OVER, trails, [way(1, *bridge, bridge="yes")], picture=over(*fill, off=0))
     assert found["shape"] == "disconnected" and not found["from_map"]
 
 
