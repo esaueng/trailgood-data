@@ -342,6 +342,28 @@ def test_no_way_between_parts_follows_a_closure(hike, listed):
     assert round_it == ["The trail is in 2 separate parts. Between them: 800 m along roads"]
 
 
+@pytest.mark.parametrize("shut", [((1200, 0), (1209, 0)), ((1000, 0), (1009, 0))])
+def test_a_short_closure_between_parts_counts(hike, shut):
+    osm = [way(1, (0, 0), (1000, 0), name="Oak"), way(2, (1400, 0), (2400, 0), name="Oak"), way(3, (1009, 0), (1400, 0), name="Elm")]
+    assert not hike({"osm": ["Oak"]}, osm=osm)["issues"]
+    assert "2 separate pieces" in hike({"osm": ["Oak"]}, osm=osm, closures=[dnr("Elm", *shut, **CLOSED)])["issues"][0]
+
+
+def test_a_closed_bridge_still_has_no_way_down(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="Oak", bridge="yes"), way(2, (0, 400), (1000, 400), name="Oak"), way(3, (500, 0), (500, 400), name="Elm")]
+    assert "2 separate pieces" in hike({"osm": ["Oak"]}, osm=osm)["issues"][0]
+    closed = dnr("Oak", (0, 0), (100, 0), **CLOSED)
+    assert "2 separate pieces" in hike({"osm": ["Oak"]}, osm=osm, closures=[closed])["issues"][0]
+
+
+@pytest.mark.parametrize("end", [1300, 4500])
+def test_a_path_beside_a_part_counts_only_between_parts(hike, end):
+    oak = [((0, 0), (1000, 0)), ((1101, 0), (end, 0)), ((end + 101, 0), (end + 1000, 0))]
+    osm = [*(way(k, *p, name="Oak") for k, p in enumerate(oak)), way(3, (1000, 0), (end + 101, 0), name="Elm")]
+    found = hike({"osm": ["Oak"]}, osm=osm)["remarks"]
+    assert found == ["The trail is in 3 separate parts. Between them: 101 m along Elm; 101 m along Elm"]
+
+
 def test_a_way_between_parts_on_or_under_a_bridge(hike):
     osm = [way(1, (0, 0), (1000, 0), name="Oak"), way(2, (1400, 0), (2400, 0), name="Oak")]
     bridge = way(3, (1000, 0), (1400, 0), name="Elm", bridge="yes")

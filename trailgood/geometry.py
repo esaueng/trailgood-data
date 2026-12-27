@@ -115,12 +115,16 @@ def link(a, b, paths, sealed=(), longest: float = LINK) -> shapely.LineString | 
     return found and found[0]
 
 
-def route(a, b, paths, sealed=(), longest: float = LINK) -> tuple[shapely.LineString, tuple] | None:
+def route(a, b, paths, sealed=(), longest: float = LINK, closed=None) -> tuple[shapely.LineString, tuple] | None:
     """The shortest way from `a` to `b`, and the paths it takes: their place in `paths` and then `sealed`, and the metres.
 
     Two paths meet only where they share a point: one may pass over the other on a bridge. For the same reason
     `sealed` paths, which are bridges and tunnels, can be entered only from another path, or where a line of `a` or
-    `b` ends at the very point where they begin. And nobody steps onto a trail in the middle of a bridge, or where it passes under one.
+    `b` ends at the very point where they begin. And nobody steps onto a trail in the middle of a bridge, or where it
+    passes under one.
+
+    With a list of `closed` bridges, which lead nowhere, the length is what counts. The way then also changes between a
+    trail and a path at either end of where they run side by side, and not only where they are closest.
     """
     lines = [(k, p) for k, g in enumerate([*paths, *sealed]) for p in shapely.get_parts(g)]
     lines = [(k, p) for k, p in lines if p.geom_type == "LineString" and p.length > 0]
@@ -132,13 +136,19 @@ def route(a, b, paths, sealed=(), longest: float = LINK) -> tuple[shapely.LineSt
 
     def changes(line, x):
         """Where one can go from `line` onto `x`: at the closest point, wherever they come close."""
-        for part in (x, *shapely.get_parts(shapely.intersection(x, line.buffer(SNAP)))):
-            if not part.is_empty:
-                point, foot = map(shapely.Point, shapely.shortest_line(line, part).coords)
-                if not foot.distance(bridges) <= GRID < foot.distance(ramps):
-                    yield line.project(point)
+        near = [p for p in shapely.get_parts(shapely.intersection(x, line.buffer(SNAP))) if not p.is_empty]
+        spots = [x, *near]
+        if closed is not None:
+            spots += [p for p in shapely.get_parts(shapely.boundary(x)) if p.distance(line) <= SNAP]
+            beside = [shapely.intersection(p, line.buffer(line.distance(p) + 1)) for p in near]
+            spots += [shapely.Point(p.coords[k]) for p in shapely.get_parts(beside) if p.length > 0 for k in (0, -1)]
+        for spot in spots:
+            point, foot = map(shapely.Point, shapely.shortest_line(line, spot).coords)
+            if not foot.distance(bridges) <= GRID < foot.distance(ramps):
+                yield line.project(point)
 
-    bridges = shapely.MultiLineString([p for k, p in lines if k >= len(paths)])
+    bridges = [p for g in (closed if closed is not None else ()) for p in shapely.get_parts(g)]
+    bridges = shapely.MultiLineString([*bridges, *(p for k, p in lines if k >= len(paths))])
     ground = {key(c) for k, p in lines if k < len(paths) for c in p.coords}
     ramps = shapely.MultiPoint([*shapely.boundary(bridges).geoms, *(c for p in bridges.geoms for c in p.coords if key(c) in ground)])
     uses = Counter(n for _, line in lines for n in {key(c) for c in line.coords})

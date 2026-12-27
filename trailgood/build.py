@@ -370,11 +370,11 @@ class Build:
         # The paths and roads along which the DNR lists a closure. Without a line, one may be anywhere on its trail.
         unsure = set().union(*(self._trails(p) for p in self.undrawn))
         shut = [f["g"] for f in self.closures if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
-        shut = shapely.STRtree([*shut, *(f["g"] for f in self.dnr if self._trails(f["p"]) & unsure)])
+        self.listed_shut = shapely.STRtree([*shut, *(f["g"] for f in self.dnr if self._trails(f["p"]) & unsure)])
         ways = self.paths["road"][0]
         self.listed_closed = np.zeros(len(ways.geometries), dtype=bool)
-        for k in np.unique(ways.query(shut.geometries, predicate="dwithin", distance=NEAR)[1]):
-            self.listed_closed[k] = any(self._follows(p, shut, NEAR) for p in shapely.get_parts(ways.geometries[k]))
+        for k in np.unique(ways.query(self.listed_shut.geometries, predicate="dwithin", distance=NEAR)[1]):
+            self.listed_closed[k] = any(self._follows(p, self.listed_shut, NEAR) for p in shapely.get_parts(ways.geometries[k]))
         self.retrieved = {name: d["retrieved"] for name, d in downloads.items()}
         self.listed = {name: len(d["features"]) for name, d in downloads.items()}
 
@@ -411,6 +411,7 @@ class Build:
         """Whether `way` runs along one of the `closed` lines, and does not only cross it."""
         near, metres = way.buffer(reach, cap_style="flat"), 0.0
         for line in closed.geometries[closed.query(near, predicate="intersects")]:
+            before = metres
             for part in _lines(shapely.intersection(line, near)):
                 points = shapely.points(shapely.get_coordinates(shapely.segmentize(part, 1.0)))
                 at = shapely.line_locate_point(way, points)
@@ -418,6 +419,8 @@ class Build:
                 along, walked = abs(np.diff(at)), shapely.distance(points[1:], points[:-1])
                 whole, direct = abs(at[-1] - at[0]), points[0].distance(points[-1])
                 metres += max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0)
+            if metres - before > line.length / 2:
+                return True  # however short it is
         return metres > min(SNAP, way.length / 2)
 
     def _open(self, way, source: str) -> bool:
@@ -473,10 +476,10 @@ class Build:
 
         def way(i: int, j: int, longest: float) -> tuple | None:
             close = np.intersect1d(*(tree.query(parts[k], predicate="dwithin", distance=longest) for k in (i, j)))
-            close = close[~self.listed_closed[close]]
+            shut, close = close[self.listed_closed[close]], close[~self.listed_closed[close]]
             close = [close[~sealed[close]], close[sealed[close]]]
-            shortest = route(parts[i], parts[j], *(tree.geometries[k] for k in close), longest)
-            if shortest is None or not self._open(shortest[0], "OpenStreetMap"):
+            shortest = route(parts[i], parts[j], *(tree.geometries[k] for k in close), longest, tree.geometries[shut[sealed[shut]]])
+            if shortest is None or not self._open(shortest[0], "OpenStreetMap") or self._follows(shortest[0], self.listed_shut, NEAR):
                 return None
             along = Counter()
             for k, metres in shortest[1]:
