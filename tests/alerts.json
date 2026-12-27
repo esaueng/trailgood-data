@@ -1,0 +1,233 @@
+{
+ "type": "FeatureCollection",
+ "updated": "2026-12-25T15:00:00+00:00",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -83.7,
+       43.58
+      ],
+      [
+       -83.2,
+       44.03
+      ],
+      [
+       -82.99,
+       44.07
+      ],
+      [
+       -82.74,
+       44.02
+      ],
+      [
+       -82.6,
+       43.79
+      ],
+      [
+       -82.55,
+       43.46
+      ],
+      [
+       -82.41,
+       42.98
+      ],
+      [
+       -82.47,
+       42.89
+      ],
+      [
+       -82.48,
+       42.81
+      ],
+      [
+       -82.47,
+       42.76
+      ],
+      [
+       -82.54,
+       42.6
+      ],
+      [
+       -82.71,
+       42.67
+      ],
+      [
+       -82.74,
+       42.9
+      ],
+      [
+       -83.66,
+       42.87
+      ],
+      [
+       -83.7,
+       43.58
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "urn:oid:2.49.0.1.840.0.c7c4cffed7256a2abc5bf2083edd95cfb1ea051d.001.1",
+    "areaDesc": "Huron; Tuscola; Sanilac; Genesee; Lapeer; St. Clair",
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/MIZ049",
+     "https://api.weather.gov/zones/forecast/MIZ054",
+     "https://api.weather.gov/zones/forecast/MIZ055",
+     "https://api.weather.gov/zones/forecast/MIZ061",
+     "https://api.weather.gov/zones/forecast/MIZ062",
+     "https://api.weather.gov/zones/forecast/MIZ063"
+    ],
+    "sent": "2026-12-24T02:01:00-05:00",
+    "effective": "2026-12-24T02:01:00-05:00",
+    "onset": "2026-12-24T02:01:00-05:00",
+    "expires": "2026-12-24T03:00:00-05:00",
+    "ends": null,
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Moderate",
+    "certainty": "Observed",
+    "urgency": "Expected",
+    "event": "Special Weather Statement",
+    "senderName": "NWS Detroit/Pontiac MI",
+    "headline": "Special Weather Statement issued December 24 at 2:01AM EST by NWS Detroit/Pontiac MI",
+    "description": "At 201 AM EST, Doppler radar was tracking a line of showers extending\nfrom over Pinconning to over Hartland, moving northeast at 55 mph.\n\nHAZARD...Wind gusts up to 40 mph.\n\nSOURCE...Radar indicated.\n\nIMPACT...Gusty winds could knock down tree limbs and blow around\nunsecured objects.\n\nThe shower will be near...\nFlint and Burton around 205 AM EST.\nReese around 210 AM EST.\nGrand Blanc and Crossroads Village around 215 AM EST.\nQuanicassee and Vassar around 220 AM EST.\nDavison, Goodrich and Millington around 225 AM EST.\nFairgrove, Otisville, Akron and Hadley around 230 AM EST.\nOtter Lake and Lapeer around 235 AM EST.\nColumbiaville and Unionville around 240 AM EST.\n\nOther locations impacted by this shower include Richville, Tuscola,\nThetford Township, Gilford, Genesee, Atlas, Bay Park, Watrousville,\nWisner and Elba.",
+    "instruction": "Monitor the weather situation closely and be alert for threatening\nweather conditions.",
+    "parameters": {
+     "NWSheadline": [
+      "A LINE OF SHOWERS WILL IMPACT SANILAC...TUSCOLA...ST. CLAIR... HURON...LAPEER AND NORTHEASTERN GENESEE COUNTIES UNTIL 3 AM EST"
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "id": "urn:oid:2.49.0.1.840.0.3cf5807d7c509200fd048e392558222050b11154.001.1",
+    "areaDesc": "Mason; Lake; Oceana; Newaygo; Muskegon; Ottawa; Kent; Allegan; Barry; Van Buren",
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/MIZ037",
+     "https://api.weather.gov/zones/forecast/MIZ038",
+     "https://api.weather.gov/zones/forecast/MIZ043",
+     "https://api.weather.gov/zones/forecast/MIZ044",
+     "https://api.weather.gov/zones/forecast/MIZ050",
+     "https://api.weather.gov/zones/forecast/MIZ056",
+     "https://api.weather.gov/zones/forecast/MIZ057",
+     "https://api.weather.gov/zones/forecast/MIZ064",
+     "https://api.weather.gov/zones/forecast/MIZ065",
+     "https://api.weather.gov/zones/forecast/MIZ071"
+    ],
+    "sent": "2026-12-24T14:17:00-05:00",
+    "effective": "2026-12-24T14:17:00-05:00",
+    "onset": "2026-12-24T14:17:00-05:00",
+    "expires": "2026-12-25T10:00:00-05:00",
+    "ends": "2026-12-25T10:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Severe",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Winter Storm Warning",
+    "senderName": "NWS Grand Rapids MI",
+    "headline": "Winter Storm Warning issued December 24 at 2:17PM EST until December 25 at 10:00AM EST by NWS Grand Rapids MI",
+    "description": "* WHAT...Heavy snow. Additional snow accumulations between 2 and 4\ninches. Winds gusting as high as 45 mph will produce blowing snow\nand rapidly changing visibilities.\n\n* WHERE...Portions of southwest and west central Michigan.\n\n* WHEN...Until 10 AM EST Friday.\n\n* IMPACTS...Plan on slippery road conditions. The hazardous\nconditions will impact the Thursday evening and Friday morning\ncommutes. Gusty winds could bring down tree branches. Whiteout\nconditions are expected and will make travel treacherous and\npotentially life-threatening.",
+    "instruction": "If you must travel, keep an extra flashlight, food, and water in your\nvehicle in case of an emergency.",
+    "parameters": {
+     "NWSheadline": [
+      "WINTER STORM WARNING REMAINS IN EFFECT UNTIL 10 AM EST FRIDAY"
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "id": "urn:oid:2.49.0.1.840.0.5eabc84f7c3fd50b9d06ff5f18c7833c7a36f912.001.1",
+    "areaDesc": "Mason; Lake; Oceana; Newaygo; Muskegon; Ottawa; Kent; Allegan; Barry; Van Buren",
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/MIZ037",
+     "https://api.weather.gov/zones/forecast/MIZ038",
+     "https://api.weather.gov/zones/forecast/MIZ043",
+     "https://api.weather.gov/zones/forecast/MIZ044",
+     "https://api.weather.gov/zones/forecast/MIZ050",
+     "https://api.weather.gov/zones/forecast/MIZ056",
+     "https://api.weather.gov/zones/forecast/MIZ057",
+     "https://api.weather.gov/zones/forecast/MIZ064",
+     "https://api.weather.gov/zones/forecast/MIZ065",
+     "https://api.weather.gov/zones/forecast/MIZ071"
+    ],
+    "sent": "2026-12-25T03:42:00-05:00",
+    "effective": "2026-12-25T03:42:00-05:00",
+    "onset": "2026-12-25T03:42:00-05:00",
+    "expires": "2026-12-25T03:57:42-05:00",
+    "ends": "2026-12-25T10:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Cancel",
+    "severity": "Minor",
+    "certainty": "Observed",
+    "urgency": "Past",
+    "event": "Winter Storm Warning",
+    "senderName": "NWS Grand Rapids MI",
+    "headline": "The Winter Storm Warning has been cancelled.",
+    "description": "The Winter Storm Warning has been cancelled and is no longer in effect.",
+    "instruction": null,
+    "parameters": {
+     "NWSheadline": [
+      "WINTER STORM WARNING IS CANCELLED"
+     ]
+    }
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "id": "urn:oid:2.49.0.1.840.0.f40636b74860ccb1bb5e18f563587ec6de9f1964.001.1",
+    "areaDesc": "Emmet; Cheboygan; Leelanau; Antrim; Otsego; Benzie; Grand Traverse; Kalkaska; Crawford; Manistee; Wexford; Missaukee; Mackinac Island/Bois Blanc Island; Beaver Island and surrounding islands; Charlevoix",
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/MIZ016",
+     "https://api.weather.gov/zones/forecast/MIZ017",
+     "https://api.weather.gov/zones/forecast/MIZ020",
+     "https://api.weather.gov/zones/forecast/MIZ021",
+     "https://api.weather.gov/zones/forecast/MIZ022",
+     "https://api.weather.gov/zones/forecast/MIZ025",
+     "https://api.weather.gov/zones/forecast/MIZ026",
+     "https://api.weather.gov/zones/forecast/MIZ027",
+     "https://api.weather.gov/zones/forecast/MIZ028",
+     "https://api.weather.gov/zones/forecast/MIZ031",
+     "https://api.weather.gov/zones/forecast/MIZ032",
+     "https://api.weather.gov/zones/forecast/MIZ033",
+     "https://api.weather.gov/zones/forecast/MIZ097",
+     "https://api.weather.gov/zones/forecast/MIZ098",
+     "https://api.weather.gov/zones/forecast/MIZ099"
+    ],
+    "sent": "2026-12-25T09:59:00-05:00",
+    "effective": "2026-12-25T09:59:00-05:00",
+    "onset": "2026-12-25T09:59:00-05:00",
+    "expires": "2026-12-25T18:00:00-05:00",
+    "ends": null,
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Moderate",
+    "certainty": "Observed",
+    "urgency": "Expected",
+    "event": "Special Weather Statement",
+    "senderName": "NWS Gaylord MI",
+    "headline": "Special Weather Statement issued December 25 at 9:59AM EST by NWS Gaylord MI",
+    "description": "The threat for heavy snow has ended across northern Michigan, but\nsnow showers and flurries will continue through the rest of the\nday. With winds still gusting as high as 35mph at times, reduced\nvisibility from blowing snow in addition to snowfall will persist\nthrough evening. In particular, open areas prone to blowing and\ndrifting snow will be most susceptible for the onset of wintry\ntravel conditions. As far as additional snowfall, accumulations\nwill remain an inch or less. Be cognizant of road conditions, and\nremember to take it slow in ice and snow!",
+    "instruction": null,
+    "parameters": {
+     "NWSheadline": [
+      "Occasional Reduced Visibility through this Evening"
+     ]
+    }
+   }
+  }
+ ]
+}
