@@ -54,16 +54,19 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | Label | Meaning |
 |---|---|
 | `checked` | A person reviewed this exact route and access status. Any change to either cancels the review. |
-| `sources_agree` | An agency and OpenStreetMap show at least 90% of the same route, and nothing disagrees. |
+| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees. One of them alone must show at least 90% of what the other draws. |
 | `unverified` | Nothing disagrees, but no second source confirms it. |
 | `needs_review` | Something disagrees. `issues` says what. |
+
+A printed map counts like any other source, within the same 25 m. One too coarse for that can only add a remark that it
+shows a trail there.
 
 `sources_agree` is not proof. OpenStreetMap volunteers sometimes trace agency maps, so the two can share a mistake.
 
 ## Fields worth knowing
 
-- `shape`: every shape except `disconnected` can be walked from a single start. The paths of a park need not meet, so
-  there `disconnected` is only a remark. For any other trail it is an issue.
+- `shape`: every shape except `disconnected` can be walked from a single start. The paths of a park or of
+  a place on a map sheet, and several trails with one name, need not meet, so there `disconnected` is only a remark. For any other trail it is an issue.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
 - `walk_miles`: the full walk for a `loop`, `near_loop` or `lollipop`; one direction only for `one_way`.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.
@@ -74,6 +77,8 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
   closure listed for another trail that runs along this one. A detour of another trail does not.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
+- `access.notes`: what an agency says about the closures, in its own words. A closure that comes back every year without
+  dates, such as one for hunting in a wildlife refuge, stands only here and does not change `access.status`.
 - `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
   open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `about`: the DNR's own description of the trail, or `null`.
@@ -95,7 +100,8 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow OpenStreetMap where the agency draws only a part, and `leave_out` names a stray line. `near` picks one of several trails with the same name, `park` stands for all paths of a park, and `within_region` keeps only this region's part of a long trail |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow OpenStreetMap where the agency draws only a part, and `leave_out` names a stray line. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, and `within_region` keeps only this region's part of a long trail |
+| `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
@@ -109,6 +115,10 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 |---|---|---|
 | [Michigan DNR open trail data](https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer) | Routes, surfaces, closures, reroutes, descriptions | Public record, no restriction on use or redistribution; provided as is, and users agree to cover the State against claims from their use |
 | [USDA Forest Service trails](https://data.fs.usda.gov/geodata/edw/datasets.php) | Routes and seasons in the national forests | US government data |
+| [U.S. Fish and Wildlife Service trails](https://www.arcgis.com/home/item.html?id=a0120cfde3dd4082bbee9deb280f2cfa) | Confirming mapped trails in wildlife refuges | US government data |
+| [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |
+| [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
+| [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines | ODbL |
 | [Protomaps](https://protomaps.com/) | Offline base map | ODbL |
 | [Mapterhorn](https://mapterhorn.com/attribution) | Elevation | See its attribution page |

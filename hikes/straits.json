@@ -89,7 +89,7 @@
     {"id": "kirks-kanyon", "name": "Kirk's Kanyon", "place": "Charlevoix County", "osm": ["Kirk's Kanyon"], "near": [-84.9573, 45.1739, 0.1]},
     {"id": "koss-crossing", "name": "Koss Crossing", "place": "Charlevoix County", "osm": ["Koss Crossing"], "near": [-84.9475, 45.1702, 0.1]},
     {"id": "lake-to-lake-trail", "name": "Lake to Lake Trail", "place": "Charlevoix County", "osm": ["Lake to Lake Trail"], "near": [-85.2697, 45.2983, 0.6]},
-    {"id": "leegrande-ranch-hunter-walking-trails-gem-15-straits", "name": "LeeGrande Ranch Hunter Walking Trails (GEM 15) (Straits and Little Traverse Bay part)", "place": "Long-distance trail", "within_region": true, "dnr": ["GEM 15 LeeGrande Ranch"]},
+    {"id": "leegrande-ranch-hunter-walking-trails-gem-15-straits", "name": "LeeGrande Ranch Hunter Walking Trails (GEM 15) (Straits and Little Traverse Bay part)", "place": "Long-distance trail", "several": true, "within_region": true, "dnr": ["GEM 15 LeeGrande Ranch"]},
     {"id": "lillehammer", "name": "Lillehammer", "place": "Charlevoix County", "osm": ["Lillehammer"], "near": [-84.9468, 45.1717, 0.1]},
     {"id": "little-traverse-wheelway", "name": "Little Traverse Wheelway", "place": "Emmet County", "dnr": ["Little Traverse Wheelway"], "osm": ["Little Traverse Wheelway"], "near": [-84.9693, 45.375, 2.3]},
     {"id": "loop-1-charlevoix-county", "name": "Loop 1", "place": "Charlevoix County", "osm": ["Loop 1"], "near": [-85.0158, 45.2609, 0.1]},

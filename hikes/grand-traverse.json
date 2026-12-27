@@ -109,7 +109,7 @@
     {"id": "leelanau-state-park-trails", "name": "Leelanau State Park trails", "place": "Leelanau County", "park": "relation/3008946"},
     {"id": "leelanau-trail-tart", "name": "Leelanau Trail TART", "place": "Leelanau County", "dnr": ["Leelanau Trail TART"]},
     {"id": "lighthouse-west-natural-area-trails", "name": "Lighthouse West Natural Area trails", "place": "Leelanau County", "park": "way/914924922"},
-    {"id": "little-betsie-hunter-walking-trails-gem-13", "name": "Little Betsie Hunter Walking Trails (GEM 13)", "place": "Pere Marquette State Forest - Traverse City Unit", "dnr": ["GEM 13 Little Betsie"]},
+    {"id": "little-betsie-hunter-walking-trails-gem-13", "name": "Little Betsie Hunter Walking Trails (GEM 13)", "place": "Pere Marquette State Forest - Traverse City Unit", "several": true, "dnr": ["GEM 13 Little Betsie"]},
     {"id": "loggers-run", "name": "Logger's Run", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Logger's Run"], "near": [-85.4748, 44.7121, 0.1]},
     {"id": "lost-lake-pathway", "name": "Lost Lake Pathway", "place": "State forest, Grand Traverse County", "dnr": ["Lost Lake Pathway"], "osm": ["Lost Lake Pathway"], "near": [-85.8068, 44.6872, 3.4], "about": "9cdf5f78-ce79-479f-807b-69088983b99c"},
     {"id": "lower-woodcock-lake-nature-preserve-trails", "name": "Lower Woodcock Lake Nature Preserve trails", "place": "Benzie County", "park": "way/875935297"},
@@ -130,9 +130,7 @@
     {"id": "music-camp-trail", "name": "Music Camp Trail", "place": "Interlochen State Park", "dnr": ["Interlochen Music Camp Trail"]},
     {"id": "no-name-trail", "name": "No Name Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["No Name Trail"], "near": [-86.0751, 44.7953, 0.7]},
     {"id": "north-country-trail-grand-traverse", "name": "North Country Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail"]},
-    {"id": "north-manitou-island-main-trails", "name": "North Manitou Island Main Trails", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["North Manitou Island Main Trails"], "near": [-85.9775, 45.1284, 0.8]},
-    {"id": "north-manitou-island-main-trails-sleeping-bear-dunes-national-lakeshore", "name": "North Manitou Island Main Trails", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["North Manitou Island Main Trails"], "near": [-86.0522, 45.1132, 0.3]},
-    {"id": "north-manitou-island-main-trails-sleeping-bear-dunes-national-lakeshore-2", "name": "North Manitou Island Main Trails", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["North Manitou Island Main Trails"], "near": [-85.9848, 45.0772, 0.2]},
+    {"id": "north-manitou-island-trails", "name": "North Manitou Island trails", "place": "Sleeping Bear Dunes National Lakeshore", "sheet": "sleeping-bear", "near": [-86.02, 45.115, 7]},
     {"id": "north-point-park-trails", "name": "North Point Park trails", "place": "Manistee County", "park": "way/493786879"},
     {"id": "not-so-holy-grail", "name": "Not-So Holy Grail", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Not-So Holy Grail"], "near": [-85.417, 44.7184, 0.1]},
     {"id": "old-indian-trail", "name": "Old Indian Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Old Indian Trail"], "near": [-86.192, 44.7072, 0.8]},
@@ -140,7 +138,7 @@
     {"id": "old-mission-state-park-trails", "name": "Old Mission State Park trails", "place": "Grand Traverse County", "park": "way/895765149"},
     {"id": "old-school", "name": "Old School", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Old School"], "near": [-85.4413, 44.7269, 0.1]},
     {"id": "optimist-youth-foundation-cabin-property-trails", "name": "Optimist Youth Foundation Cabin Property trails", "place": "Grand Traverse County", "park": "way/899911349"},
-    {"id": "orchard-beach-nature-trails", "name": "Orchard Beach Nature Trails", "place": "Orchard Beach State Park", "dnr": ["Orchard Beach Nature Trails"], "about": "fcdd6659-bb73-429c-8166-61483c509f35"},
+    {"id": "orchard-beach-nature-trails", "name": "Orchard Beach Nature Trails", "place": "Orchard Beach State Park", "several": true, "dnr": ["Orchard Beach Nature Trails"], "about": "fcdd6659-bb73-429c-8166-61483c509f35"},
     {"id": "otter-creek-loop-platte-plains", "name": "Otter Creek Loop (Platte Plains)", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Otter Creek Loop (Platte Plains)"], "near": [-86.0679, 44.7488, 1.6]},
     {"id": "otter-creek-trail", "name": "Otter Creek Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Otter Creek Trail"], "near": [-86.058, 44.7502, 0.9]},
     {"id": "outer-fat-bike-loop", "name": "Outer Fat Bike Loop", "place": "Manistee Non-Motorized Trail Park", "osm": ["Outer Fat Bike Loop"], "near": [-86.259, 44.2362, 0.1]},
@@ -239,7 +237,8 @@
   "skipped": {
     "osm": {
       "North Country National Scenic Trail (MI)": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
-      "North Country Trail": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line."
+      "North Country Trail": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
+      "North Manitou Island Main Trails": "Part of North Manitou Island trails."
     },
     "dnr": {
       "LP 3": "The name is a route number or a code."

@@ -22,7 +22,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), sheet=None, form=FORMAT):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -32,9 +32,15 @@ def hike(tmp_path, monkeypatch):
         write("claims/r.json", {"claims": []})
         write("reviews/r.json", {"reviews": []})
         layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
-        layers |= {"dnr_partner": partner, "dnr_hunter": hunter}
+        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
+        (tmp_path / "maps").mkdir(exist_ok=True)
+        for old in (tmp_path / "maps").iterdir():
+            old.unlink()
+        if sheet:
+            features = [{"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": sheet}}]
+            write("maps/p.geojson", {"owner": "Park Service", "scale": 100000, "features": features})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "routes": [], "parking": parking}
@@ -466,3 +472,77 @@ def test_an_informal_stretch_belongs_to_a_named_trail_but_not_to_a_park(hike):
     park = {"id": "way/9", "tags": {"name": "P"}, "area": shapely.Polygon(line((-50, -500), (3050, -500), (3050, 500), (-50, 500))).wkt}
     paths = [way(1, (0, 0), (2000, 0)), way(2, (0, 100), (0, 400), (900, 400), informal="yes")]
     assert hike({"park": "way/9"}, osm=paths, parks=[park])["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
+
+
+def county(length, start=0, **properties):
+    shape = {"type": "LineString", "coordinates": line((start, 9), (length, 9))}
+    return [{"type": "Feature", "properties": properties, "geometry": shape}]
+
+
+def test_a_county_can_confirm_a_trail_that_only_openstreetmap_has(hike):
+    osm = [way(1, (0, 0), (2000, 0), name="A")]
+
+    alone = hike({"osm": ["A"]}, osm=osm)
+    assert (alone["confidence"], alone["sources"], alone["other_source_shows"]) == ("unverified", ["OpenStreetMap"], None)
+    whole = hike({"osm": ["A"]}, osm=osm, oakland=county(2000))
+    assert (whole["confidence"], whole["sources"]) == ("sources_agree", ["OpenStreetMap", "Oakland County"])
+    assert whole["digest"] == alone["digest"]  # it says how far to trust the route, and does not change it
+    half = hike({"osm": ["A"]}, osm=osm, oakland=county(1000))
+    assert half["confidence"] == "unverified" and half["other_source_shows"] == pytest.approx(0.5, abs=0.03)
+    assert hike({"osm": ["A"]}, osm=osm, oakland=county(100))["sources"] == ["OpenStreetMap"]
+
+
+def test_one_source_must_confirm_a_trail_by_itself(hike):
+    osm = [way(1, (0, 0), (2000, 0), name="A")]
+    parts = hike({"osm": ["A"]}, osm=osm, oakland=county(800), sheet=line((800, 9), (2000, 9)))
+    assert parts["confidence"] == "unverified" and parts["other_source_shows"] == pytest.approx(0.61, abs=0.02)
+    assert parts["sources"] == ["OpenStreetMap", "Park Service", "Oakland County"]
+
+
+def test_almost_enough_is_not_enough(hike):
+    found = hike({"osm": ["A"]}, osm=[way(1, (0, 0), (5225, 0), name="A")], oakland=county(4675))  # 188 of 209 points
+    assert found["_shown"] == pytest.approx(188 / 209) and found["other_source_shows"] == 0.9
+    assert found["confidence"] == "unverified"
+
+
+def test_a_closure_that_comes_back_every_year_is_told(hike):
+    osm, text = [way(1, (0, 0), (2000, 0), name="A")], "Closed in the fall."
+    found, far = (hike({"osm": ["A"]}, osm=osm, usfws=county(end, start, SEASONALDESC=text)) for start, end in ((0, 2000), (3000, 5000)))
+    assert found["access"]["notes"] == [f"U.S. Fish and Wildlife Service: {text}"] and not far["access"]["notes"]
+    assert found["digest"] != hike({"osm": ["A"]}, osm=osm, usfws=county(2000))["digest"]
+
+
+def test_a_map_sheet_confirms_a_trail_only_when_it_is_close_enough(hike):
+    osm = [way(1, (0, 0), (2000, 0), name="A")]
+    close = hike({"osm": ["A"]}, osm=osm, sheet=line((0, 20), (2000, 20)))
+    assert (close["confidence"], close["sources"], close["remarks"]) == ("sources_agree", ["OpenStreetMap", "Park Service"], [])
+    coarse = hike({"osm": ["A"]}, osm=osm, sheet=line((0, 80), (2000, 80)))
+    assert (coarse["confidence"], coarse["sources"]) == ("unverified", ["OpenStreetMap"])
+    assert coarse["remarks"] == ["The Park Service's map shows a trail along this one, within 100 m (a millimetre on the map)"]
+    assert not hike({"osm": ["A"]}, osm=osm, sheet=line((0, 120), (2000, 120)))["remarks"]
+
+
+def test_one_name_for_several_trails_of_a_place(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (0, 700), (1000, 700))]
+    for definition in ({}, {"several": False}):
+        assert hike({"dnr": ["A"], **definition}, trails)["confidence"] == "needs_review"
+    found = hike({"dnr": ["A"], "several": True}, trails)
+    assert found["shape"] == "disconnected" and found["circuit_miles"] is None  # the app relies on it
+    assert found["confidence"] == "unverified" and not found["issues"]
+    assert found["remarks"] == ["The trails of this place form 2 separate parts, up to 700 m apart"]
+
+
+def test_the_paths_that_a_map_sheet_shows_around_a_place(hike):
+    osm = [
+        way(1, (0, 0), (2000, 0)),
+        way(2, (2000, 0), (2000, 900), highway="track", name="Old Road"),
+        way(3, (0, 0), (0, 900)),  # not on the map
+        way(4, (0, 9), (900, 9), access="private"),
+        way(5, (0, 12), (900, 12), highway="residential"),
+    ]
+    here = {"sheet": "p", "near": [-83.43, 45.06, 3]}
+    found = hike(here, osm=osm, sheet=line((0, 0), (2000, 0), (2000, 900)))
+    assert found["trail_miles"] == pytest.approx(2900 / 1609.344, abs=0.01)
+    assert found["confidence"] == "sources_agree" and found["shape"] == "one_way"
+    longer = hike(here, osm=osm, sheet=line((0, 0), (2000, 0), (2000, 2500)))
+    assert "The agency shows 1.0 mi of this trail where OpenStreetMap does not" in longer["issues"]

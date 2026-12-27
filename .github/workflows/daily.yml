@@ -16,7 +16,7 @@ on:
         default: false
   # Builds with real data, and publishes nothing.
   pull_request:
-    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "regions/**", "pyproject.toml"]
+    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "maps/**", "regions/**", "pyproject.toml"]
 
 permissions: {}
 
@@ -30,6 +30,7 @@ env:
     .cache/*/basemap.pmtiles
     .cache/*/terrain.pmtiles
     .cache/dnr_places.json
+    .cache/also_*.json
 
 jobs:
   build:
@@ -63,8 +64,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.SLOW }}
-          key: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py') }}-${{ steps.week.outputs.week }}
-          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py') }}-
+          key: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-${{ steps.week.outputs.week }}
+          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-
       # When one of them is down, last week's copy will do: closures must not wait for a base map.
       - id: refresh
         if: steps.slow.outputs.cache-hit != 'true'
@@ -150,7 +151,7 @@ jobs:
         with:
           path: ${{ env.SLOW }}
           key: ${{ needs.build.outputs.slow }}
-          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py') }}-
+          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-
           fail-on-cache-miss: true
       # The packs need only Python's standard library, so this job still installs nothing.
       - name: Publish

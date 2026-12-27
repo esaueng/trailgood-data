@@ -25,6 +25,7 @@ from .geometry import (
     to_metres,
 )
 from .osm import FORMAT, informal, on_foot, road, walkable
+from .sources import ALSO
 
 NEAR = 25.0  # m: two sources show the same trail when their lines are this close
 AGREE = 0.90  # share of a trail another source must show
@@ -32,6 +33,7 @@ OFFICIAL_SLACK = 0.05  # allowed gap between an agency's stated and drawn length
 CLAIM_SLACK = 0.15  # published lengths are rounded
 PARKING = 200.0  # m
 TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding shows
+PLACES = {"park": "paths of this park", "sheet": "paths of this place", "several": "trails of this place"}  # hikes that are many paths
 STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
@@ -306,10 +308,25 @@ class Build:
         shapely.prepare(self.area)
         self.parks = {p["id"]: p for p in osm["parks"]}
         self.places = {f["properties"]["ID"]: f["properties"] for f in json.loads((self.cache / "dnr_places.json").read_text())["features"]}
+        everywhere = {"Michigan DNR": self.dnr, "USDA Forest Service": self.usfs}
+        everywhere |= {name: _load(self.cache / f"also_{key}.json") for key, (name, *_) in ALSO.items()}
+        self.seasonal = {}  # closures that come back every year, without dates, and the lines they are for
+        for key, (name, *_) in ALSO.items():
+            for f in _load(self.cache / f"also_{key}.json"):
+                if text := " ".join((f["p"].get("SEASONALDESC") or "").split()):
+                    self.seasonal.setdefault(f"{name}: {text}", []).append(f["g"])
+        self.sheets = {}  # official maps: who made one, its lines, and what a millimetre on it covers
+        for path in sorted((root / "maps").glob("*.geojson")):
+            sheet, lines = json.loads(path.read_text()), _load(path)
+            everywhere[sheet["owner"]] = everywhere.get(sheet["owner"], []) + lines
+            self.sheets[path.stem] = sheet["owner"], shapely.STRtree([f["g"] for f in lines]), sheet["scale"] / 1000
+        # Every agency's lines here, whatever it calls them.
+        self.agencies = {name: [f["g"] for f in fs if self.area.intersects(f["g"])] for name, fs in everywhere.items()}
+        self.agencies = {name: shapely.STRtree(lines) for name, lines in self.agencies.items() if lines}
         self.terrain = Terrain(local / "terrain.pmtiles")
         downloads = {
             name: json.loads((self.cache / f"{name}.json").read_text())
-            for name in (*DNR_LAYERS, "dnr_closures", "dnr_reroutes", "usfs_trails")
+            for name in (*DNR_LAYERS, "dnr_closures", "dnr_reroutes", "usfs_trails", *(f"also_{key}" for key in ALSO))
         }
         self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
         named = [f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]] + self.undrawn
@@ -400,7 +417,7 @@ class Build:
                         h["_issues"].append(issue)
         for h in built:
             mark = digest(h["geometry"], h["access"], h["_sections"])
-            sources, shown = len(h["sources"]), h["other_source_shows"]
+            sources, shown = len(h["sources"]), h["_shown"]
             h["blind_label"] = label(h["_before_claims"], sources, shown, False)
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
             h["issues"], h["digest"] = h["_issues"], mark
@@ -438,6 +455,10 @@ class Build:
             lon, lat, km = h["near"]
             middle = to_metres(shapely.Point(lon, lat))
             named = [i for i in named if self.osm_lines[i].distance(middle) <= km * 1000]
+            if "sheet" in h:
+                printed = self.sheets[h["sheet"]][1]
+                printed = printed.geometries[printed.query(middle, predicate="dwithin", distance=km * 1000)]
+                named = self._printed(shapely.STRtree(printed), middle, km * 1000)
         drawn_by_osm = not official or h.get("draw") == "OpenStreetMap"
         if not drawn_by_osm:
             lines = [f["g"] for f in official]
@@ -457,9 +478,10 @@ class Build:
         mapped, issues, remarks = whole, [], []
         whole, links, added = self._linked(mapped)
         form, total = shape_of(whole), miles(whole)
-        if "park" in h and form.kind == "disconnected":
-            # All the paths of one park, which need not meet.
-            remarks.append(f"The paths of this park form {form.pieces} separate parts")
+        place = next((words for key, words in PLACES.items() if h.get(key)), None)
+        if place and form.kind == "disconnected":
+            # Several paths of one place, which need not meet.
+            remarks.append(f"The {place} form {form.pieces} separate parts, up to {form.gap_m:.0f} m apart")
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
 
@@ -471,9 +493,18 @@ class Build:
         agencies = ["Michigan DNR"] * bool(dnr) + ["USDA Forest Service"] * bool(usfs)
         shown, conflict = None, False
         if drawn_by_osm:
-            sources = ["OpenStreetMap", *agencies]
-            if official:
-                shown = covered(mapped, [f["g"] for f in official], NEAR)
+            shares = dict.fromkeys(agencies, covered(mapped, [f["g"] for f in official], NEAR)) if official else {}
+            for name, tree in self.agencies.items():
+                lines = tree.geometries[np.unique(tree.query(mapped.buffer(NEAR)))]
+                if name not in shares and (share := covered(mapped, lines, NEAR)) > 0.1:
+                    shares[name] = share
+            # One source must show the trail by itself. Several that each show a part of it do not confirm it.
+            sources = ["OpenStreetMap", *sorted(shares, key=shares.get, reverse=True)]
+            shown = max(shares.values(), default=None)
+            for owner, tree, millimetre in self.sheets.values():
+                # Too coarse to confirm the route, but it does say that a trail goes there.
+                if (shown or 0) < AGREE and covered(mapped, tree, millimetre) >= AGREE:
+                    remarks.append(f"The {owner}'s map shows a trail along this one, within {millimetre:.0f} m (a millimetre on the map)")
         else:
             sources = agencies
             nearby = np.unique(self.osm_tree.query(mapped.buffer(NEAR)))
@@ -484,6 +515,8 @@ class Build:
             if shown > 0.1:
                 sources.append("OpenStreetMap")
         others = [f["g"] for f in official] if drawn_by_osm else [self.osm_lines[i] for i in named]
+        if "sheet" in h:
+            others = list(printed)
         close = [g for g in others if g.distance(mapped) < 2000]
         if close and not h.get("within_region"):
             close = shapely.multilinestrings([p for g in close for p in shapely.get_parts(g)])
@@ -500,6 +533,7 @@ class Build:
 
         access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, drawn_by_osm)
         access["barred"] = conflict
+        access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
         result = {
             "id": h["id"],
             "name": h["name"],
@@ -525,6 +559,7 @@ class Build:
             "published": [],
             "geometry": shapely.set_precision(to_degrees(whole), 0.000001),
             "_g": whole,
+            "_shown": shown,
             "_sections": sections,
             "_issues": issues,
             "_before_claims": list(issues),
@@ -618,6 +653,12 @@ class Build:
             "as_of": self.retrieved["dnr_closures"] if dnr or sections or lost else None,
         }
         return access, sections
+
+    def _printed(self, printed, middle, reach: float) -> list[int]:
+        """OpenStreetMap's paths around a place that an official map shows too, whatever their names."""
+        near = self.osm_tree.query(middle, predicate="dwithin", distance=reach)
+        lines = {i: self.osm_lines[i] for i in near if on_foot(self.osm[i]["tags"]) and not road(self.osm[i]["tags"])}
+        return [i for i, line in lines.items() if covered(line, printed, NEAR) >= AGREE]
 
     def _park_paths(self, park: str) -> list:
         """The paths of a park, without scraps that lead nowhere."""

@@ -15,7 +15,7 @@
     {"id": "clear-lake-jackson-lake-pathway", "name": "Clear Lake-Jackson Lake Pathway", "place": "Clear Lake State Park", "dnr": ["Clear Lake Jackson Lake Pathway"]},
     {"id": "clear-lake-state-park-trails", "name": "Clear Lake State Park trails", "place": "Montmorency County", "park": "way/424471493"},
     {"id": "forty-mile-point-lighthouse-park-trails", "name": "Forty Mile Point Lighthouse Park trails", "place": "Presque Isle County", "park": "way/1194039321"},
-    {"id": "greasy-creek-hunter-walking-trails-gem-17", "name": "Greasy Creek Hunter Walking Trails (GEM 17)", "place": "Mackinac State Forest - Atlanta Unit", "dnr": ["GEM 17 Greasy Creek"]},
+    {"id": "greasy-creek-hunter-walking-trails-gem-17", "name": "Greasy Creek Hunter Walking Trails (GEM 17)", "place": "Mackinac State Forest - Atlanta Unit", "several": true, "dnr": ["GEM 17 Greasy Creek"]},
     {"id": "great-lakes-maritime-heritage-trail", "name": "Great Lakes Maritime Heritage Trail", "place": "Alpena County", "osm": ["Great Lakes Maritime Heritage Trail"], "near": [-83.4344, 45.0672, 0.1]},
     {"id": "greenwood-trail", "name": "Greenwood Trail", "place": "Montmorency County", "osm": ["Greenwood Trail"], "near": [-84.1764, 45.0807, 0.1]},
     {"id": "hemlock-way", "name": "Hemlock Way", "place": "Herman Vogler Conservation Area", "osm": ["Hemlock Way"], "near": [-83.8539, 45.4285, 0.7]},

@@ -7,6 +7,11 @@ from pathlib import Path
 
 import shapely
 
+CREDIT = (
+    "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service; National Park Service; Oakland County; "
+    "U.S. Fish and Wildlife Service; data provided by Ottawa County, Michigan (Geospatial Insights & Solutions), "
+    "changed: only its lines were compared with other maps"
+)
 ORDER = ["needs_review", "unverified", "sources_agree", "checked"]
 TITLES = {
     "needs_review": "Needs review: something disagrees",
@@ -26,7 +31,7 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
         "region": region["id"],
         "built": date.today().isoformat(),
         "license": "ODbL-1.0",
-        "attribution": "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service",
+        "attribution": CREDIT,
         "retrieved": retrieved,
         "listed": listed,
         "unassigned": unassigned,
@@ -83,10 +88,11 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> s
             continue
         text += ["", f"## {TITLES[level]}", ""]
         for h in group:
-            other = "the DNR" if h["sources"][0] == "OpenStreetMap" else "OpenStreetMap"
-            shown = "" if h["other_source_shows"] is None else f", {other} shows {h['other_source_shows']:.0%}"
+            best, *more = h["sources"][1:] or ["OpenStreetMap"]
+            shown = "" if h["other_source_shows"] is None else f", {h['other_source_shows']:.0%} also in {best}"
+            shown += f", in whole or in part also in {' and '.join(more)}" if more else ""
             text.append(f"- **{h['name']}** ({h['place']}): {h['trail_miles']} mi, {h['shape'].replace('_', ' ')}{shown}")
-            text += [f"  - {i}" for i in [*h["issues"], *h["remarks"]]]
+            text += [f"  - {i}" for i in [*h["issues"], *h["remarks"], *(h["access"]["notes"] if h not in limited else [])]]
             if h["links"]:
                 text.append(f"  - {len(h['links'])} small gaps closed along other mapped paths, {sum(x['metres'] for x in h['links'])} m in all")
             if level in ("needs_review", "unverified"):
