@@ -186,7 +186,8 @@ def test_short_answer_from_a_source_is_an_error():
         sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda _: b'{"error": {"code": 500}}')
 
 
-def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch):
+@pytest.mark.parametrize("quick", [True, False])
+def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch, quick):
     answers = {}
 
     def answer(url, params, oid):
@@ -199,25 +200,29 @@ def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch):
         return json.loads((tmp_path / f"{name}.json").read_text())["features"]
 
     monkeypatch.setattr(sources, "arcgis_features", answer)
-    def places(count, field="Description2"):
-        return [{"properties": {"ID": str(i), field: "Flat."}} for i in range(count)]
+    monkeypatch.setattr(sources, "download", lambda *_: None)
+    def places(count, field="Description2", text="Flat."):
+        return [{"properties": {"ID": str(i), field: text}} for i in range(count)]
 
     broken = [OSError("timed out"), IncompleteRead(b"{"), sources.SourceError("error 500"), ValueError("no JSON"), KeyError("count")]
-    broken += [[], places(10, "Description3")]
+    broken += [[], places(10, "Description3"), places(10, text=None), places(10, text="<p>&nbsp;</p>")]
     for failure in broken:  # with no earlier copy there is nothing to go on with
         answers.update(places=failure, other=[])
         with pytest.raises((OSError, IncompleteRead, sources.SourceError, ValueError, KeyError)):
-            sources.fetch_all(tmp_path, quick=True)
+            sources.fetch_all(tmp_path, quick)
     answers.update(places=places(10), other=[])
-    sources.fetch_all(tmp_path, quick=True)
-    for i, failure in enumerate([*broken, places(5)]):
+    sources.fetch_all(tmp_path, quick)
+    for i, failure in enumerate([*broken, places(5)] if quick else broken):
         answers.update(places=failure, other=[i])
-        sources.fetch_all(tmp_path, quick=True)
+        sources.fetch_all(tmp_path, quick)
         assert (read("dnr_places"), read("dnr_closures")) == (places(10), [i])
     answers.update(places=places(6), other=OSError("timed out"))
     with pytest.raises(OSError, match="timed out"):
-        sources.fetch_all(tmp_path, quick=True)
+        sources.fetch_all(tmp_path, quick)
     assert read("dnr_places") == places(6)
+    answers.update(places=places(2), other=[])
+    sources.fetch_all(tmp_path, quick)
+    assert len(read("dnr_places")) == (6 if quick else 2)  # the full download believes a real drop
 
 
 def test_an_answer_that_breaks_off_is_asked_for_again(monkeypatch):

@@ -116,14 +116,17 @@ def save(path: Path, url: str, features: list[dict]) -> None:
 
 
 def described(features: list[dict]) -> int:
-    """How many places have a description."""
-    return sum(bool(f["properties"].get("ID") and f["properties"].get("Description2")) for f in features)
+    """How many places have a description with any text in it."""
+    from .claims import description  # which needs this module
+
+    return sum(bool(f["properties"].get("ID") and f["properties"].get("Description2") and description(f["properties"])) for f in features)
 
 
 def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from.
 
-    The closures must not wait for the descriptions, which come from another server. Then `quick` keeps the last ones.
+    The closures must not wait for the descriptions, which come from another server. When that has a problem, the last ones
+    are kept. Far fewer of them is a problem for `quick`, but the full download, once a week, believes it.
     """
     cache.mkdir(parents=True, exist_ok=True)
     forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
@@ -157,7 +160,7 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
                 if (now := described(features)) <= before / 2:
                     raise SourceError(f"{url}: {now} descriptions, {before} before")
         except Exception as error:  # whatever is wrong with that server
-            if not (quick and name == "dnr_places" and path.exists()):
+            if name != "dnr_places" or not path.exists():
                 raise
             print(f"Keeping the descriptions of {json.loads(path.read_text())['retrieved']}: {error}")
             return
