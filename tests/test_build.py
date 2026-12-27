@@ -256,6 +256,29 @@ def test_a_hole_is_not_filled_from_a_bridge_onto_the_path_below(hike):
     assert hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["shape"] == "one_way"
 
 
+@pytest.mark.parametrize("tags", [{"bridge": "yes"}, {"tunnel": "yes"}])
+def test_a_long_bridge_of_the_trail_itself_fills_a_hole(hike, tags):
+    trails = [dnr("A", (0, 0), (3000, 0)), dnr("A", (3400, 0), (9000, 0))]
+    osm = [way(1, (0, 0), (3000, 0), name="Oak"), way(2, (3000, 0), (3400, 0), name="Oak", **tags)]
+    (link,) = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["links"]
+    assert link == {"source": "OpenStreetMap", "metres": 400, "own": True}
+
+
+@pytest.mark.parametrize("part", [{}, {"within_region": True}])
+def test_all_of_a_filled_hole_counts_as_a_difference(hike, part):
+    # Eight holes of 150 m. The first and last 25 m of each are near the agency's line.
+    trails = [dnr("A", (1100 * n, 0), (1100 * n + 950, 0), number=n + 1) for n in range(9)]
+    found = hike({"dnr": ["A"], "osm": ["Oak"], **part}, trails, [way(1, (0, 0), (9750, 0), name="Oak")])
+    assert [x["metres"] for x in found["links"]] == [150] * 8 and found["shape"] == "one_way"
+    assert found["issues"] == ["OpenStreetMap shows 0.7 mi of this trail where the agency does not"]
+
+
+def test_a_way_that_comes_near_only_outside_the_region_is_not_compared(hike):
+    # The region ends at 9 km. The way comes back into it 6 km to the north.
+    oak = way(1, (9500, 0), (9500, 6000), (0, 6000), name="Oak")
+    assert not hike({"dnr": ["A"], "osm": ["Oak"], "within_region": True}, [dnr("A", (0, 0), (9400, 0))], [oak])["issues"]
+
+
 @pytest.mark.parametrize("part", [{}, {"within_region": True}])
 def test_more_of_a_trail_in_openstreetmap_is_an_issue(hike, part):
     found = hike({"dnr": ["A"], "osm": ["Oak"], **part}, [dnr("A", (0, 0), (2000, 0))], [way(1, (0, 0), (3000, 0), name="Oak")])

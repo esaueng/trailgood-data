@@ -444,8 +444,9 @@ class Build:
                     about = {"road": True} if on_road else {}  # or a sidewalk
                     close_gap(i, j, paths, sealed[found], "OpenStreetMap" if on_road else source, **about)
         if own and len(set(group)) > 1:
-            # Only where it leaves the agency's line, so that no stretch counts twice.
-            paths, sealed = shapely.difference(own[0], whole.buffer(SNAP - TOUCH)), own[1]
+            # Only where it leaves the agency's line, so that no stretch counts twice. A bridge keeps its ends.
+            sealed = own[1]
+            paths = np.where(sealed, own[0], shapely.difference(own[0], whole.buffer(SNAP - TOUCH)))
             for _, i, j in sorted((parts[i].distance(parts[j]), i, j) for i, j in combinations(range(len(parts)), 2)):
                 if group[i] != group[j]:
                     close_gap(i, j, paths, sealed, "OpenStreetMap", inf, own=True)
@@ -581,10 +582,9 @@ class Build:
         others = [f["g"] for f in official] if drawn_by_osm else [self.osm_lines[i] for i in named]
         if "sheet" in h:
             others = list(printed)
-        close = [g for g in others if g.distance(mapped) < 2000]
         if h.get("within_region"):
-            close = [p for g in close for p in _lines(shapely.intersection(g, self.area))]
-        if close:
+            others = [p for g in others for p in _lines(shapely.intersection(g, self.area))]
+        if close := [g for g in others if g.distance(mapped) < 2000]:
             close = shapely.multilinestrings([p for g in close for p in shapely.get_parts(g)])
             stray = 1 - covered(close, shapely.get_parts(mapped), NEAR)
             if dnr and not drawn_by_osm:
@@ -593,7 +593,9 @@ class Build:
                 if (snow := (stray - hiking) * miles(close)) > 0.2:
                     remarks.append(f"The DNR lists {snow:.1f} mi more of this trail for snowmobiles only. It is left out")
                 stray = hiking
-            if stray > 1 - AGREE and (away := stray * miles(close)) > 0.2:
+            # The ends of a filled hole are near the agency's line, but all of it is OpenStreetMap's.
+            filled = sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
+            if max(stray, filled / total) > 1 - AGREE and (away := max(stray * miles(close), filled)) > 0.2:
                 has, lacks = ("The agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
                 issues.append(f"{has} shows {away:.1f} mi of this trail where {lacks} does not")
 
