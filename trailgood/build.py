@@ -580,7 +580,7 @@ class Build:
     def _closest_to(self, deck, part) -> list:
         """`part` of a trail, or if other paths and bridges are closer to most of it than `deck`, only what is left.
 
-        They have to head the same way, within 18 degrees.
+        They have to head the same way, within 18 degrees. Where a path runs right below the bridge, the trail is on the bridge.
         """
         tree, corners = self.paths["road"][0], shapely.get_coordinates(shapely.segmentize(part, 1.0))
         steps = shapely.linestrings(np.stack([corners[:-1], corners[1:]], axis=1))
@@ -588,7 +588,7 @@ class Build:
         off, closer = shapely.distance(middle, deck), np.zeros(len(steps), dtype=bool)
         for other in tree.geometries[tree.query(part, predicate="dwithin", distance=off.max())]:
             along = abs(np.diff(shapely.line_locate_point(other, points)))
-            closer |= (along > 0.95 * walked) & (shapely.distance(middle, other) < off)
+            closer |= (along > 0.95 * walked) & (shapely.distance(middle, other) < off - 0.01)
         return _stretches(shapely.multilinestrings(steps[~closer])) if walked[closer].sum() > part.length / 2 else [part]
 
     def _decks(self, whole) -> list[tuple]:
@@ -722,7 +722,17 @@ class Build:
             found = found[~sealed[found] | shapely.covered_by(tree.geometries[found], around)]
             paths, bridges = (tree.geometries[found[on]] for on in (~sealed[found], sealed[found]))
             way = link(*near, shapely.intersection(paths, around), bridges, inf, self._decks(whole))
-            return way if way is not None and _meets_only_at_ends(way, whole, bridges) and self._open(way, source) else None
+            fits = way is not None and _meets_only_at_ends(way, whole, bridges) and self._open(way, source)
+            return parted(near, way) if fits else None
+
+        def parted(near, way):
+            """`way` without what it shares with the trail. None if the two part in the middle of a bridge, or more than once."""
+            way, *others = _stretches(shapely.difference(way, whole, grid_size=GRID)) or [None]
+            if way is None or others or not _touches_only_at_ends(way, whole):
+                return None
+            direct = link(*near, [way], longest=inf, decks=self._decks(whole))
+            # One that comes back to the trail before its end is no way over a hole.
+            return direct if direct is not None and way.length - direct.length <= SNAP else None
 
         def foot(part, end, good: float):
             """Where the drawing goes on: where this part of the trail ends, or else where it is closest."""
@@ -748,13 +758,8 @@ class Build:
                 if area is not None and any(mapped(near, around, source) is not None for source in ("agency", "OpenStreetMap")):
                     continue
                 drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
-                # Without what it shares with the trail, so that it is asked for a bridge where the two really part.
-                drawing, *others = _stretches(shapely.difference(drawing, whole, grid_size=GRID)) or [None]
-                if drawing is None or others or not _touches_only_at_ends(drawing, whole):
-                    continue
-                way = link(*near, [drawing], longest=inf, decks=self._decks(whole))
-                # One that comes back to the trail before its end is no way over a hole.
-                if way is None or drawing.length - way.length > SNAP or not stays(way) or self._follows(way, self.shut, good, careful=True):
+                way = parted(near, drawing)
+                if way is None or not stays(way) or self._follows(way, self.shut, good, careful=True):
                     continue
             # It has to join the two parts and nothing else, not even a third part that ends beside it. Nobody can tell
             # whether that one meets it or is on a bridge there.

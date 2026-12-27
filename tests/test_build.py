@@ -1727,6 +1727,23 @@ def test_a_mapped_path_goes_before_a_drawing(hike):
         assert drawn_as(hike(OVER, BROKEN, osm, beside=beside, picture=picture), (0, 0), *DETOUR, (3000, 0)) < 1
 
 
+def test_a_mapped_path_does_not_leave_the_trail_in_the_middle_of_a_bridge(hike):
+    """It runs below the bridge first, where two lines of the trail meet. On the ground, it is the trail up to where it leaves it."""
+    trails = [dnr("A", (0, 0), (1050, 0), number=1), dnr("A", (1050, 0), (1200, 0), number=3), BROKEN[1]]
+    path = (950, 0), (1100, 0), (1250, -100), (1500, 0)
+    ground = way(2, *path)
+    for start in (985, 990, 995, 1000, 1005):  # rounding does not decide which of the two the trail is on
+        found = hike(OVER, trails, [way(1, (start, 0), (1200, 0), bridge="yes"), ground], picture=over(*path, off=0))
+        assert found["shape"] == "disconnected" and not found["links"] and not found["from_map"]
+    found = hike(OVER, trails, [ground], picture=over(*path, off=0))
+    assert found["shape"] == "network" and [x["metres"] for x in found["links"]] == [pytest.approx(449.5, abs=1)]
+    # One that comes back and passes below the bridge that it ran along.
+    again = (860, 0), (950, 0), (1300, 0), (1350, 300), (1250, -20), (1500, 0)
+    trails = [dnr("A", (0, 0), (900, 0), (950, 0), (1300, 0), number=1), BROKEN[1]]
+    found = hike(OVER, trails, [way(1, (1210, 0), (1300, 0), bridge="yes"), way(2, *again)], picture=over(*again, off=0))
+    assert found["shape"] == "disconnected" and not found["links"] and not found["from_map"]
+
+
 def test_a_bridge_on_the_way_has_to_be_where_the_map_shows_it(hike):
     path, picture = [(1000, 0), (1250, 290), (1500, 0)], over(*DETOUR)
     near = [way(1, *path[:2]), way(2, *path[1:], bridge="yes")]
