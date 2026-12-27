@@ -266,15 +266,14 @@ def test_a_long_bridge_of_the_trail_itself_fills_a_hole(hike, tags):
 
 @pytest.mark.parametrize("tags", [{"bridge": "yes"}, {"tunnel": "yes"}])
 def test_a_bridge_has_no_end_where_the_region_ends(hike, tags):
-    # The region ends at 9 km. The bridge passes over both ends of the trail there, and comes down outside.
-    trails = [dnr("A", (0, 0), (9100, 0)), dnr("A", (0, 720), (9100, 720), number=2)]
-
-    def shape(*points):
+    def shape(end, *points):
+        trails = [dnr("A", (0, 0), (end, 0)), dnr("A", (0, 720), (end, 720), number=2)]
         return hike({"dnr": ["A"], "osm": ["Oak"], "within_region": True}, trails, [way(1, *points, name="Oak", **tags)])["shape"]
 
-    assert shape((9300, 200), (9000, 0), (8700, 360), (9000, 720), (9300, 500)) == "disconnected"
-    assert shape((9000, 0), (9100, 360), (9000, 720)) == "disconnected"  # leaves the region and comes back
-    assert shape((9000, 0), (8700, 360), (9000, 720)) == "one_way"
+    # The region ends at 9 km. The bridge passes over both ends of the trail there, and comes down outside.
+    assert shape(9100, (9300, 200), (9000, 0), (8700, 360), (9000, 720), (9300, 500)) == "disconnected"
+    assert shape(8900, (8900, 0), (9100, 360), (8900, 720)) == "disconnected"  # leaves the region and comes back
+    assert shape(8900, (8900, 0), (8700, 360), (8900, 720)) == "one_way"
 
 
 @pytest.mark.parametrize("tags", [{"bridge": "yes"}, {"tunnel": "yes"}])
