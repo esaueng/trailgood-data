@@ -39,7 +39,8 @@ for every region. `--region northeast-michigan` limits a step to one region and 
 ## Daily check
 
 Twice a day GitHub reads the closures again, runs the tests on the real data, and replaces the files in the
-release of each region, such as `northeast-michigan`. The base map, elevation and OpenStreetMap are refreshed once a week.
+release of each region, such as `northeast-michigan`. The second time it stops after reading when no source says
+anything new since the first. The base map, elevation and OpenStreetMap are refreshed once a week.
 
 - An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
 - Nothing is published when a test fails, a source sends too little, or the DNR suddenly lists less than half as many
