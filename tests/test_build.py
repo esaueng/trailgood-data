@@ -155,6 +155,19 @@ def test_a_link_does_not_cross_the_trail_beside_its_end(hike):
     assert not hike({"dnr": ["A"]}, trails, osm)["links"]
 
 
+def test_a_link_may_share_the_trail_before_it_leaves(hike):
+    # The same ground, drawn a few centimetres to either side.
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0))]
+    path = way(1, *((984 + 2 * i, 0.05 * (-1) ** i) for i in range(9)), (1020, 5), (1040, 0))
+    assert hike({"dnr": ["A"]}, trails, [path])["shape"] == "one_way"
+
+
+def test_where_a_link_may_meet_the_trail():
+    trail = shapely.LineString([(0, 0), (1000, 0)])
+    assert module._meets_only_at_ends(shapely.LineString([(995, 0), (1000, 0), (1020, 5), (1040, 0)]), trail)
+    assert not module._meets_only_at_ends(shapely.LineString([(960, 0), (960, 5), (964, 5), (964, -30)]), trail)
+
+
 def test_an_extract_from_another_version_is_refused(hike):
     with pytest.raises(RuntimeError, match="trailgood fetch"):
         hike({"dnr": ["A"]}, [dnr("A", (0, 0), (1000, 0))], [way(1, (0, 0), (1000, 0))], form=None)

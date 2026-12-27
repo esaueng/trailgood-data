@@ -19,7 +19,7 @@ AGREE = 0.90  # share of a trail another source must show
 OFFICIAL_SLACK = 0.05  # allowed gap between an agency's stated and drawn length
 CLAIM_SLACK = 0.15  # published lengths are rounded
 PARKING = 200.0  # m
-TOUCH = 0.5  # m: rounding, where a link meets the trail
+TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding shows
 BLANK = {None, "", "-1", "Unspecified", "No"}
 
 
@@ -128,6 +128,15 @@ def undrawn(features: list[dict]) -> list[dict]:
     return found
 
 
+def _meets_only_at_ends(way, trail) -> bool:
+    """Whether `way` leaves `trail` once, maybe after a stretch they share, and does not come back before its end.
+
+    Where the two cross in between, one may be a bridge over the other.
+    """
+    shared = shapely.intersection(way, shapely.intersection(trail, way.buffer(2 * TOUCH)).buffer(TOUCH))
+    return all(part.distance(shapely.boundary(way)) < 0.01 for part in shapely.get_parts(shared))
+
+
 def _load(path: Path) -> list[dict]:
     """Features with their lines in metres."""
     features = [f for f in json.loads(path.read_text())["features"] if _is_drawn(f)]
@@ -224,8 +233,7 @@ class Build:
                 found = tree.query(around, predicate="intersects")
                 close = shapely.intersection(tree.geometries[found], around)
                 way = link(parts[i], parts[j], close[~sealed[found]], close[sealed[found]])
-                # Where it meets the trail before its ends, one may be a bridge over the other.
-                if way is not None and way.intersection(whole).difference(shapely.boundary(way).buffer(TOUCH)).is_empty:
+                if way is not None and _meets_only_at_ends(way, whole):
                     links.append({"source": source, "metres": round(way.length)})
                     added.append(way)
                     group = [group[i] if g == group[j] else g for g in group]
