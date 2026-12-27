@@ -13,6 +13,9 @@ listed does not mean being right: most of those are `unverified`, and the label 
 
 > Not a substitute for posted signs or official notices. Trails change and close.
 
+Found a mistake in a trail? [Open an issue](https://github.com/esaueng/trailgood-data/issues/new). Anyone can read an issue, so
+leave out personal details. Pull requests are only open to collaborators.
+
 ## Run it
 
 Needs Python 3.12 and the [`pmtiles`](https://github.com/protomaps/go-pmtiles/releases) command, on your `PATH` or in
