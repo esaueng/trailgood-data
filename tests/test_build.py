@@ -219,6 +219,32 @@ def test_a_bridge_to_a_stretch_for_riders_stays(hike, end):
     assert found["trail_miles"] == pytest.approx(end / 1609.344, abs=0.01) and not found["issues"]
 
 
+def test_a_bridge_where_the_agency_ends_is_added_whole(hike):
+    osm = [way(1, (0, 0), (4300, 0), name="Oak"), way(2, (4300, 0), (4340, 0), name="Oak", bridge="yes"), way(3, (4340, 0), (5200, 0), name="Oak")]
+    found = hike(BOTH, [dnr("A", (0, 0), (4300, 0))], osm, biking=[ridden((4340, 0), (5200, 0))])
+    assert found["trail_miles"] == pytest.approx(4340 / 1609.344, abs=0.01) and found["shape"] == "one_way"
+    assert not any("0.0 mi" in x for x in found["remarks"])
+
+
+@pytest.mark.parametrize("east", [4340, 4360])
+def test_a_link_enters_an_added_bridge_at_its_end(hike, east):
+    # Another agency trail goes on below the deck.
+    trails = [dnr("A", (0, 0), (4280, 0)), dnr("B", (4280, 0), (4309, 0), number=2)]
+    osm = [way(1, (0, 0), (4300, 0), name="Oak"), way(2, (4300, 0), (4300, 4), (east, 4), name="Oak", bridge="yes"), way(3, (east, 4), (5200, 4), name="Oak")]
+    found = hike(BOTH, trails, osm)
+    assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [20]
+
+
+@pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
+@pytest.mark.parametrize("drawn", ["both", "OpenStreetMap"])
+def test_no_link_steps_onto_a_bridge_from_below(hike, drawn, tags):
+    trails = [dnr("A", (0, 0), (4240, 0)), dnr("B", (4240, 0), (4400, 0), number=2)]
+    osm = [way(1, (4300, 60), (4300, -300), name="Oak", **tags), way(2, (4300, -300), (4300, -900), name="Oak")]
+    osm += [way(3, (0, 0), (4240, 0), name="Oak")] if drawn == "OpenStreetMap" else []
+    found = hike(BOTH | {"draw": drawn}, trails, osm)
+    assert len(found["links"]) == (0 if tags else 1)
+
+
 def test_a_filled_hole_is_not_left_out(hike):
     # The DNR lists the hole for bikes, and OpenStreetMap has the trail there for everyone.
     trails = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4500, 0), (9000, 0), number=2)]
@@ -256,10 +282,17 @@ def test_a_link_is_not_shown_by_both(hike):
 @pytest.mark.parametrize("end", [380, 300])
 def test_a_link_along_another_trail_can_be_shown_by_both(hike, end):
     trails = [dnr("A", (0, 0), (300, 0)), dnr("A", (380, 0), (680, 0), number=2), dnr("B", (300, 0), (380, 0), number=3)]
-    found = hike({"dnr": ["A"]}, trails, [way(1, (0, 0), (end, 0)), way(2, (380, 0), (680, 0))])
+    osm, crossing = [way(1, (0, 0), (300, 0)), way(2, (380, 0), (680, 0))], [way(3, (300, 0), (380, 0), footway="crossing")]
+    found = hike({"dnr": ["A"]}, trails, osm, crossing if end == 380 else [])
     assert [x["source"] for x in found["links"]] == ["agency"]
     # OpenStreetMap's paths reach NEAR beyond their ends.
     assert found["other_source_shows"] == pytest.approx(1 if end == 380 else 650 / 680, abs=0.01)
+
+
+def test_a_source_that_shows_only_the_links_is_named(hike):
+    trails = [dnr("A", (0, 0), (40, 0)), dnr("A", (138, 0), (178, 0), number=2), dnr("B", (40, 0), (138, 0), number=3)]
+    found = hike({"dnr": ["A"]}, trails, [way(1, (66, 0), (112, 0))])
+    assert found["other_source_shows"] > 0.5 and found["sources"] == ["Michigan DNR", "OpenStreetMap"]
 
 
 def test_the_step_onto_a_path_may_cross_the_edge_of_the_region(hike):
