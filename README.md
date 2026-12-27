@@ -13,6 +13,9 @@ listed does not mean being right: most of those are `unverified`, and the label 
 
 > Not a substitute for posted signs or official notices. Trails change and close.
 
+Found a mistake in a trail? [Open an issue](https://github.com/esaueng/trailgood-data/issues/new). Anyone can read an issue, so
+leave out personal details. Pull requests are only open to collaborators.
+
 ## Run it
 
 Needs Python 3.12 and the [`pmtiles`](https://github.com/protomaps/go-pmtiles/releases) command, on your `PATH` or in
@@ -20,6 +23,7 @@ Needs Python 3.12 and the [`pmtiles`](https://github.com/protomaps/go-pmtiles/re
 
 ```sh
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
+.venv/bin/python -m trailgood.appfiles overview    # the map of all Michigan, only for an app
 .venv/bin/python -m trailgood all      # download, check claims, build
 .venv/bin/python -m pytest
 ```
@@ -32,14 +36,14 @@ for every region. `--region northeast-michigan` limits a step to one region and 
 | `fetch` | Downloads the sources. Stops if a source sends less than it says it has. |
 | `propose` | Adds trails that no hike uses yet to `hikes/`, and changes nothing else there. Read the difference before you commit it. |
 | `claims` | Checks that every published length we test against is still quoted on its page. |
-| `build` | Writes `out/<region>/`: the data, `report.md` and the offline pack. Fails if an official trail is not accounted for, if a hike has lost its source, or if a result contradicts itself. |
+| `build` | Writes `out/<region>/`: the data, `report.md` and the offline pack, and `out/app/`: the [files for an app](#files-for-an-app). Fails if two hikes have one id, if an official trail is not accounted for, if a hike has lost its source, or if a result contradicts itself. |
 
 `fetch --quick` reads only the agencies' trails, closures and descriptions, in a few seconds.
 
 ## Daily check
 
 Twice a day GitHub reads the closures and descriptions again, runs the tests on the real data, and replaces the files in the
-release of each region, such as `northeast-michigan`. The base map, elevation and OpenStreetMap are refreshed once a week.
+release of each region, such as `northeast-michigan`, and those [for an app](#files-for-an-app). The base map, elevation and OpenStreetMap are refreshed once a week.
 
 - An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
 - Nothing is published when a test fails, a source sends too little, or the DNR suddenly lists less than half as many
@@ -49,8 +53,101 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
   used too when their server is down. When any copy gets 10 days old, the issue about changes says so.
 - A closure without a usable place still goes out: the hike is `partly_closed` and `sections_placed` is `false`.
 - An official trail that no hike uses is named in the issue: run `propose`. It fails `build` on your computer, but not here.
+- What is only for the app can fail without holding up the regions. Then an issue labelled `app-files-failing` is open, and the app keeps its
+  last edition.
 - An issue labelled `check-failing` stays open while the check does not work, as closures may then be out of date. It cannot open when GitHub starts no
   run at all, so an app should also say how old its data is.
+
+## Files for an app
+
+The release `app-files` has the same data in the form an app needs: it can list every hike of the state before any map is
+there, then download and update one region at a time. All of it comes from one build. The releases of the regions stay as they are.
+
+[`index-1.json`](https://github.com/esaueng/trailgood-data/releases/download/app-files/index-1.json) names everything else, and
+is the only file that is ever replaced. The name of every other file has the first 16 digits of its SHA-256, so a file with
+that name never changes. `.gz` files are gzip.
+
+| File | What's in it | Changes |
+|---|---|---|
+| `index-1.json` | `payload`, the base64 of a JSON text, and `signatures` over exactly the bytes of that text | with every run |
+| `catalog-*.json.gz` | Every hike of the state, with a simplified line | with a hike |
+| `closures-*.json.gz` | What is known about closures, for the whole state | twice a day |
+| `trails-<region>-*.json.gz` | `hikes.geojson` of the region without `access`, `digest` and dates | with a hike of that region |
+| `basemap-<region>-*.pmtiles`, `terrain-<region>-*.pmtiles` | The maps of the pack | once a week |
+| `overview-*.pmtiles` | One base map of all Michigan, zoom 0 to 9 | once a week |
+| `attribution-*.txt` | Who to credit. An app has to show it | seldom |
+
+**The payload** has `format` (1), `edition` (when the data was built, as Unix seconds: never
+go back to a lower one), `published` (when it went out, which can be later), the files
+`catalog`, `closures`, `attribution` and `overview`, and `regions`, each with `id`, `name`, `counties`, `bbox`, the number of
+`hikes` and the files `trails`, `basemap` and `terrain`. A file is `{"name", "bytes", "sha256"}`, of the file as downloaded.
+Check the signature before reading the payload, and the size and SHA-256 of every file before using it. The signature is
+Ed25519, with a key whose public half is in `keys/<key>.pub`: 32 bytes as base64. Ignore signatures with a key you don't know.
+
+**An update** never breaks one that is under way: new files go up first, then the index is replaced, and a file is deleted only
+when no index of the last 14 days names it. Replaced indexes stay that long too, as `index-1-*.json`. `index-1-next.json` is an index that is not in use yet: never read it. While the names change,
+`index-1.json` can be missing for a moment: keep what you have and try again. A run that is started again never replaces the data of a
+newer one: publishing refuses anything built before what is out.
+
+**The catalog** is `{"hikes": [...]}`. Its fields mean the same as [below](#fields-worth-knowing). In addition:
+
+- `point`: `[lon, lat]` of a point of the trail itself: the one nearest to the nearest mapped parking, or without parking within
+  200 m, nearest to the middle of the trail's `bbox`. It can lie between two corners of the line. It is not a trailhead, and nobody says that one may enter there.
+- `bbox`: `[west, south, east, north]` of the full route.
+- `line`: the route with fewer points, for a small drawing or a map of the state. No part of it is more than about 10 m from the full
+  route, and pieces shorter than about a metre are left out. Never measure, navigate or place a closure with it. The parts come in no particular order or direction.
+- It has nothing about closures, so an app must show them from the closures file, or say that it does not know.
+
+Each part of `line` is a text in the [Encoded Polyline Algorithm Format](https://developers.google.com/maps/documentation/utilities/polylinealgorithm)
+with 5 decimals. **The latitude comes first there**, unlike everywhere else in this data. For example, `"line": ["_atqGnb~{Ng^n}@f^nK"]` is one line through
+`[[-83.39, 45.0], [-83.4, 45.005], [-83.402, 45.0]]` as `[lon, lat]`:
+
+1. Take 63 from the code of each character: `_atqG` becomes 32, 34, 53, 50, 8.
+2. A value of 32 or more says that the number goes on. Without that bit, each value holds 5 bits, the lowest first:
+   0 + 2·32 + 21·32² + 18·32³ + 8·32⁴ = 9,000,000.
+3. Halve it. If it was odd, the result is −(half, rounded down) − 1. Here: 4,500,000, so the latitude is 45.00000.
+4. `nb~{N` is the longitude, −8,339,000 or −83.39000. Every later pair is the difference to the point before:
+   `g^` and `n}@` are +500 and −1,000, `f^` and `nK` are −500 and −200.
+
+**The closures** are `{"read", "hikes"}`. `read` says when each source was last read: show how old that is. `hikes` has, by the id of a
+hike, `access` as [below](#fields-worth-knowing), and `sections` with `kind`, `status`, `note`, `on_route` and `lines`, which are
+lists of `[lon, lat]`, like [`closures.geojson`](#closed-and-rerouted-sections). Every hike is in it. One that is missing all the same is
+`unknown`. **`unknown` never means open**, and neither does `no_closure_listed`.
+
+**The overview** has tiles inside the outline around all regions, and none in the corners outside it.
+
+**A region's trails** change only with a route or a fact. One label can still change with a closure: `checked` ends, as the review was
+also about closures.
+
+### Trying it, and putting an edition into an app
+
+`python -m trailgood build` of all regions also makes these files, in `out/app`. Then:
+
+```sh
+.venv/bin/python -m trailgood.appfiles lay-out out/edition    # a complete edition, as in the release
+python3 -m http.server --directory out/edition                 # the same names, under http://localhost:8000/
+.venv/bin/python -m trailgood.appfiles bundle out/app-data     # what an app is delivered with, from the release
+.venv/bin/python -m trailgood.appfiles bundle out/app-data --from out/edition
+```
+
+`lay-out` signs with a key that it makes once and keeps in `.cache/`, and puts the public half next to the index as `throwaway.pub`. Run
+it again after another build to try an update. An app that others get must never trust that key. `bundle` takes everything but the
+maps of the regions, and checks the signature and every file. Without `--from` it needs the `gh` command.
+
+### The key
+
+The job that publishes the files for the app runs in the GitHub environment `publish` and reads the secret `INDEX_SIGNING_KEY`, the 32 bytes of the private key as
+base64, and the variable `INDEX_SIGNING_KEY_ID`, such as `app-1`. Without the secret it publishes everything but the index, and fails. A
+key that does not belong to `keys/<id>.pub` stops it. To make one, outside of this folder:
+
+```sh
+(umask 077; openssl rand -base64 32 > ~/index-signing-key)
+python3 -m trailgood.ed25519 < ~/index-signing-key > keys/app-1.pub
+gh secret set INDEX_SIGNING_KEY --env publish < ~/index-signing-key
+gh variable set INDEX_SIGNING_KEY_ID --env publish --body app-1
+```
+
+Keep the private key somewhere safe and delete the file. An app trusts only the keys it was delivered with.
 
 ## Confidence
 
@@ -124,6 +221,7 @@ shows a trail there.
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
+| `keys/` | The public keys that the index for the app can be signed with |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
 | `tools/commit_privacy.py` | Looks through every commit for private email addresses, key files and tokens |
