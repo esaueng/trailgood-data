@@ -1,10 +1,12 @@
+import io
 import json
+from http.client import IncompleteRead
 
 import pytest
 import shapely
 
 from trailgood import claims, sources
-from trailgood.build import along, claim_issue, closure_kind, digest, label, undrawn
+from trailgood.build import along, claim_issue, closure_kind, digest, label, told_closed, undrawn
 from trailgood.elevation import climb
 from trailgood.pack import pack, verify
 
@@ -22,6 +24,43 @@ from trailgood.pack import pack, verify
 )
 def test_unknown_status_wording_counts_as_closed(status, kind):
     assert closure_kind(status) == kind
+
+
+@pytest.mark.parametrize(
+    ("text", "closed"),
+    [
+        ("The trail is closed until May.", True),
+        ("A portion of the pathway remains temporarily closed due to storm damage.", True),
+        ("The bridge on the north loop is closed!", True),
+        ("This area is closed to all visitors in winter.", True),
+        ("The trail is closed to hunting.", False),
+        ("The trail is closed to all motor vehicles.", False),
+        ("The trail is closed to snowmobiles but open to hikers.", False),
+        ("The loop is closed to all use.", True),
+        ("The park office is closed on Mondays.", False),
+        ("Trail closed: the dam broke.", True),
+        ("The trail passes a closed campground.", False),
+        ("The trail is close to the road.", False),
+        ("The trail closes immediately due to flooding.", True),
+        ("The trail is closed due to flooding, but the park inspects the bridge annually.", True),
+        ("The trail closes each winter, and is closed now because of a storm.", True),
+        ("The trail is closed in winter.", True),
+        ("Due to flooding, the trail closes at 5 PM today.", True),
+        ("The trail closes annually, but is also closed this week for bridge repairs.", True),
+        ("The trail is closed for repairs and closes each winter.", True),
+        ("The trail closes each winter for deer.", True),
+        ("The path comes close to the river.", False),
+        ("The trail has direct access to town and close proximity to the lake.", False),
+        ("The trail is closed, and every visitor must turn back close to the dam.", True),
+    ],
+)
+def test_what_a_description_says_about_a_closure(text, closed):
+    assert told_closed(f"A flat walk. {text} Bring water.") == ([text] if closed else [], [])
+
+
+@pytest.mark.parametrize("text", ["For safety, this trail closes each winter season.", "The path is closed every spring.", "The north loops close annually."])
+def test_what_a_description_says_about_a_closure_every_year(text):
+    assert told_closed(f"A flat walk. {text} Bring water.") == ([], [text])
 
 
 def test_a_closure_without_a_line_is_noticed():
@@ -147,6 +186,85 @@ def test_short_answer_from_a_source_is_an_error():
         sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda _: b'{"error": {"code": 500}}')
 
 
+@pytest.mark.parametrize("quick", [True, False])
+def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch, quick):
+    answers = {}
+
+    def answer(url, params, oid):
+        found = answers["places" if "Points" in url else "other"]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def read(name):
+        return json.loads((tmp_path / f"{name}.json").read_text())["features"]
+
+    monkeypatch.setattr(sources, "arcgis_features", answer)
+    monkeypatch.setattr(sources, "download", lambda *_: None)
+    def places(count, field="Description2", text="Flat."):
+        return [{"properties": {"ID": str(i), field: text}} for i in range(count)]
+
+    broken = [OSError("timed out"), IncompleteRead(b"{"), sources.SourceError("error 500"), ValueError("no JSON"), KeyError("count")]
+    broken += [[], places(10, "Description3"), places(10, text=None), places(10, text="<p>&nbsp;</p>"), places(10, text="<p>&#8203;-</p>")]
+    for failure in broken:  # with no earlier copy there is nothing to go on with
+        answers.update(places=failure, other=[])
+        with pytest.raises((OSError, IncompleteRead, sources.SourceError, ValueError, KeyError)):
+            sources.fetch_all(tmp_path, quick)
+    answers.update(places=places(10), other=[])
+    sources.fetch_all(tmp_path, quick)
+    for i, failure in enumerate([*broken, places(5)] if quick else broken):
+        answers.update(places=failure, other=[i])
+        sources.fetch_all(tmp_path, quick)
+        assert (read("dnr_places"), read("dnr_closures")) == (places(10), [i])
+    answers.update(places=places(6), other=OSError("timed out"))
+    with pytest.raises(OSError, match="timed out"):
+        sources.fetch_all(tmp_path, quick)
+    assert read("dnr_places") == places(6)
+    answers.update(places=places(2), other=[])
+    sources.fetch_all(tmp_path, quick)
+    assert len(read("dnr_places")) == (6 if quick else 2)  # the full download believes a real drop
+
+
+@pytest.mark.parametrize("quick", [True, False])
+def test_closures_do_not_wait_for_the_map_of_a_whole_route(tmp_path, monkeypatch, quick):
+    down = set()
+
+    def answer(url, params, oid):
+        if url in down:
+            raise OSError("timed out")
+        return [{"properties": {"ID": "a", "Description2": "Flat."}}]
+
+    monkeypatch.setattr(sources, "arcgis_features", answer)
+    monkeypatch.setattr(sources, "download", lambda *_: None)
+    route = tmp_path / "dnr_iron_belle.json"
+    down.add(f"{sources.DNR}/7")
+    sources.fetch_all(tmp_path, quick)
+    assert (tmp_path / "dnr_closures.json").exists() and not route.exists()
+    down.clear()
+    sources.fetch_all(tmp_path, quick)
+    before = route.read_text()
+    down.add(f"{sources.DNR}/7")
+    sources.fetch_all(tmp_path, quick)
+    assert route.read_text() == before
+    down.add(f"{sources.DNR}/0")
+    with pytest.raises(OSError, match="timed out"):
+        sources.fetch_all(tmp_path, quick)
+
+
+def test_an_answer_that_breaks_off_is_asked_for_again(monkeypatch):
+    class Reply(io.BytesIO):
+        def read(self):
+            return replies.pop(0)() if len(replies) > 1 else b"all"
+
+    def broken():
+        raise IncompleteRead(b"a")
+
+    replies = [broken, None]
+    monkeypatch.setattr(sources.urllib.request, "urlopen", lambda *_, **__: Reply())
+    monkeypatch.setattr(sources.time, "sleep", lambda _: None)
+    assert sources.get("https://example.org") == b"all"
+
+
 def test_claims_need_their_exact_quote():
     page = b"<script>10 miles</script><p>has 10&nbsp;miles of <b>trail</b></p>"
     good = {"miles": 10, "url": "u", "quote": "has 10 miles of trail"}
@@ -190,8 +308,6 @@ def test_damaged_pack_is_caught(tmp_path):
 
 
 def test_a_download_that_breaks_off_is_tried_again(tmp_path, monkeypatch):
-    import io
-
     class Reply(io.BytesIO):
         headers = {"Content-Length": "6"}
 

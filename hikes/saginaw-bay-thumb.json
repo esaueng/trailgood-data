@@ -69,7 +69,7 @@
     {"id": "imerman-memorial-park-trails", "name": "Imerman Memorial Park trails", "place": "Saginaw County", "park": "way/485397001"},
     {"id": "indianfields-township-park-trails", "name": "Indianfields Township Park trails", "place": "Tuscola County", "park": "way/757910681"},
     {"id": "interpretive-hiking-trail", "name": "Interpretive hiking trail", "place": "Sanilac Petroglyphs State Park", "dnr": ["Sanilac Petroglyphs Interpretive hiking trail "], "about": "fcda4dce-2ee2-4e93-afb1-0ff716455ec9"},
-    {"id": "iron-belle-trail-saginaw-bay-thumb", "name": "Iron Belle Trail (Saginaw Bay and the Thumb part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-saginaw-bay-thumb", "name": "Iron Belle Trail (Saginaw Bay and the Thumb part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
     {"id": "island-park-trails", "name": "Island Park trails", "place": "Isabella County", "park": "way/353523141"},
     {"id": "jailhouse-trail-4-5mi", "name": "Jailhouse Trail 4.5mi", "place": "McNabb Park", "osm": ["Jailhouse Trail 4.5mi"], "near": [-84.6134, 43.277, 0.1]},
     {"id": "james-and-alice-brennan-memorial-nature-sanctuary-trails", "name": "James and Alice Brennan Memorial Nature Sanctuary trails", "place": "Saint Clair County", "park": "way/899866678"},

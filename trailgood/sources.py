@@ -6,6 +6,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from http.client import HTTPException
 from pathlib import Path
 
 DNR = "https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer"
@@ -50,7 +51,7 @@ def get(url: str, timeout: float = 90, tries: int = 3) -> bytes:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=timeout) as r:
                 return r.read()
-        except OSError:
+        except (OSError, HTTPException):  # the second when an answer breaks off
             if attempt == tries - 1:
                 raise
             time.sleep(2**attempt)
@@ -114,8 +115,21 @@ def save(path: Path, url: str, features: list[dict]) -> None:
     part.replace(path)
 
 
+def described(features: list[dict]) -> int:
+    """How many places have a description with any letters in it."""
+    from .claims import description  # which needs this module
+
+    places = [f["properties"] for f in features if f["properties"].get("ID") and f["properties"].get("Description2")]
+    return sum(any(c.isalpha() for c in description(p)) for p in places)
+
+
 def fetch_all(cache: Path, quick: bool = False) -> None:
-    """Everything, or with `quick` only what the agencies say, which is what closures come from."""
+    """Everything, or with `quick` only what the agencies say, which is what closures come from.
+
+    The closures must not wait for the descriptions, which come from another server, or for the map of a whole route. When
+    there is a problem with one of these, the last copy is kept. Far fewer descriptions are a problem for `quick`, but the
+    full download, once a week, believes it. A build works without that map.
+    """
     cache.mkdir(parents=True, exist_ok=True)
     forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
     jobs = [
@@ -127,11 +141,12 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
         ("dnr_rail", f"{DNR}/16", {}, "OBJECTID"),  # says for each stretch whether hiking is allowed
         ("dnr_biking", f"{DNR}/3", {}, "OBJECTID"),  # these two also have what is not for walkers
         ("dnr_equestrian", f"{DNR}/4", {}, "OBJECTID"),
+        ("dnr_iron_belle", f"{DNR}/7", {}, "OBJECTID"),  # all of its route, also what is not built yet
+        ("dnr_places", f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0", {}, "OBJECTID"),  # a description can tell a closure
         ("usfs_trails", USFS, forests, "objectid"),
     ]
     if not quick:
         jobs += [
-            ("dnr_places", f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0", {}, "OBJECTID"),
             ("dnr_parks", f"{PLACES}/DNRManagementBoundariesOPENDATA/FeatureServer/8", {}, "OBJECTID"),
             *((f"dnr_{name}", f"{DNR}/{n}", {}, "OBJECTID") for name, n in MOTOR.items()),
             *((f"also_{name}", url, {"where": where}, oid) for name, (_, url, where, oid) in ALSO.items()),
@@ -139,7 +154,22 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
 
     def run(job):
         name, url, params, oid = job
-        save(cache / f"{name}.json", url, arcgis_features(url, params, oid))
+        path = cache / f"{name}.json"
+        try:
+            features = arcgis_features(url, params, oid)
+            if name == "dnr_places":
+                before = described(json.loads(path.read_text())["features"]) if quick and path.exists() else 0
+                if (now := described(features)) <= before / 2:
+                    raise SourceError(f"{url}: {now} descriptions, {before} before")
+        except Exception as error:  # whatever is wrong with that server
+            if name in ("dnr_places", "dnr_iron_belle") and path.exists():
+                print(f"Keeping {name} of {json.loads(path.read_text())['retrieved']}: {error}")
+            elif name == "dnr_iron_belle":
+                print(f"Going on without {name}: {error}")
+            else:
+                raise
+            return
+        save(path, url, features)
 
     def osm():
         target = cache / "osm.pbf"

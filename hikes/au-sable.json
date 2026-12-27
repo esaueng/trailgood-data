@@ -36,7 +36,7 @@
     {"id": "highbanks-trail", "name": "Highbanks Trail", "place": "Huron National Forest", "usfs": ["HIGHBANKS TRAIL*"]},
     {"id": "horse-tracks", "name": "Horse Tracks", "place": "Iosco County", "osm": ["Horse Tracks"], "near": [-83.7913, 44.3047, 0.1]},
     {"id": "iosco-exploration-trail", "name": "Iosco Exploration Trail", "place": "Iosco County", "osm": ["Iosco Exploration Trail"], "near": [-83.4074, 44.4253, 6.3]},
-    {"id": "iron-belle-trail-au-sable", "name": "Iron Belle Trail (Au Sable and Houghton Lake part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-au-sable", "name": "Iron Belle Trail (Au Sable and Houghton Lake part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
     {"id": "island-lake-loop-trail", "name": "Island Lake Loop Trail", "place": "Huron National Forest", "usfs": ["ISLAND LAKE LOOP TRAIL", "ISLAND - *"], "osm": ["Island Lake Loop Trail"], "near": [-84.1385, 44.5098, 2.1]},
     {"id": "lakeside-trail", "name": "Lakeside Trail", "place": "Crawford County", "osm": ["Lakeside Trail"], "near": [-84.6841, 44.6507, 0.6]},
     {"id": "lame-duck-foot-access-area-hunter-walking-trails-gem-16", "name": "Lame Duck Foot Access Area Hunter Walking Trails (GEM 16)", "place": "Au Sable State Forest - Gladwin Unit", "several": true, "dnr": ["GEM 16 Lame Duck Foot Access Area"]},
