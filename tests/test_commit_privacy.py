@@ -119,17 +119,18 @@ class WorkflowTests(unittest.TestCase):
         self.git("update-ref", f"refs/heads/{branch}", made)
         return made
 
-    def check(self, head, base=""):
+    def check(self, head, base="", fetched=None):
+        """Whether the check passes, and all it prints. `fetched` stands in for the base in the fetch step only."""
         text = (ROOT / ".github/workflows/commit-privacy.yml").read_text()
         steps = [part.split("\n      - ")[0] for part in text.split("        run: |\n")[1:]]
-        self.assertEqual(len(steps), 2)
+        self.assertEqual(len(steps), 3)
         work = Path(tempfile.mkdtemp(dir=self.folder))
-        env = os.environ | {"BASE": base, "HEAD_SHA": head, "RUNNER_TEMP": str(self.folder), "GITHUB_REPOSITORY":
+        env = os.environ | {"HEAD_SHA": head, "RUNNER_TEMP": str(self.folder), "GITHUB_REPOSITORY":
                             "owner/repo", "GITHUB_SERVER_URL": self.folder.as_uri()}
         printed = ""
-        for step in steps:
-            done = subprocess.run(["bash", "-e", "-c", textwrap.dedent(step)], cwd=work, env=env, text=True,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        for step, known in ((steps[0], base if fetched is None else fetched), (steps[1], base)):
+            done = subprocess.run(["bash", "-e", "-c", textwrap.dedent(step)], cwd=work, env=env | {"BASE": known},
+                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
             printed += done.stdout
             if done.returncode:
                 return False, printed
@@ -151,6 +152,13 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(printed, f"Privacy check failed at {head[:12]} (commit metadata or message). "
                                       "Details redacted.\n")
 
+    def test_a_file_name_that_cannot_be_written_is_not_printed(self):
+        files = {"tools/commit_privacy.py": self.SCANNER, "x" * 300 + self.EMAIL: ""}
+        head = self.commit("Add a file", files, self.base)
+        for base in (self.base, ""):
+            self.assertEqual(self.check(head, base), (
+                False, f"Privacy check failed at {head[:12]} (file path). Details redacted.\n"))
+
     def test_a_looser_scanner_still_meets_the_old_rules(self):
         head = self.commit("Loosen", {"tools/commit_privacy.py": "print('fine')", ".env": "made up"}, self.base)
         self.assertTrue(self.check(head)[0])
@@ -159,6 +167,7 @@ class WorkflowTests(unittest.TestCase):
     def test_a_missing_base_fails(self):
         head = self.commit("Loosen", {"tools/commit_privacy.py": "print('fine')"}, self.base)
         self.assertFalse(self.check(head, "1" * 40)[0])
+        self.assertFalse(self.check(head, "1" * 40, fetched="")[0])
 
     def test_the_first_pull_request_has_no_scanner_on_its_base(self):
         base = self.commit("Before", {"note.txt": "hello"})

@@ -17,7 +17,8 @@ jobs:
       BASE: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      # Not actions/checkout: it prints branch names and the last commit message before anything has checked them.
+      # Not actions/checkout: it prints branch names, file names and the last commit message before anything has
+      # checked them. Files are written to disk only after the check has passed.
       - name: Fetch the whole history quietly
         env:
           GH_TOKEN: ${{ github.token }}
@@ -25,18 +26,21 @@ jobs:
           git init -q -b check .
           git -c credential.helper='!gh auth git-credential' fetch -q --no-tags \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$HEAD_SHA" ${BASE:+"$BASE"}
-          git checkout -q --detach "$HEAD_SHA"
       - name: Check commit identities, paths and contents
         run: |
           # The scanner on the base goes first: a pull request which changes the scanner still meets the old rules.
           scanner=tools/commit_privacy.py
+          copy=$RUNNER_TEMP/commit_privacy.py
           if [[ -n "$BASE" ]]; then
             old=$(git ls-tree "$BASE" -- "$scanner")
             if [[ -n "$old" ]]; then
-              git cat-file blob "$BASE:$scanner" > "$RUNNER_TEMP/commit_privacy.py"
-              python3 -I "$RUNNER_TEMP/commit_privacy.py" "$HEAD_SHA"
+              git cat-file blob "$BASE:$scanner" > "$copy"
+              python3 -I "$copy" "$HEAD_SHA"
             fi
           fi
-          python3 -I "$scanner" "$HEAD_SHA"
+          git cat-file blob "$HEAD_SHA:$scanner" > "$copy"
+          python3 -I "$copy" "$HEAD_SHA"
       - name: Test the rules with made-up data
-        run: python3 -I tests/test_commit_privacy.py
+        run: |
+          git checkout -q --detach "$HEAD_SHA"
+          python3 -I tests/test_commit_privacy.py
