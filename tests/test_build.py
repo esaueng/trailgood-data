@@ -156,8 +156,8 @@ def test_the_rest_of_a_trail_comes_from_openstreetmap(hike):
     assert found["shape"] == "one_way" and found["trail_miles"] == pytest.approx(6000 / 1609.344, abs=0.03)
     assert found["sources"] == ["Michigan DNR", "OpenStreetMap"] and not found["issues"]
     assert found["remarks"] == ["Only OpenStreetMap shows 1.2 mi of this trail. The agency leaves that part out"]
-    # Neither of them shows nine tenths of it.
-    assert found["other_source_shows"] == pytest.approx(4000 / 6000, abs=0.01) and found["confidence"] == "unverified"
+    # Both show half of it.
+    assert found["other_source_shows"] == pytest.approx(3000 / 6000, abs=0.01) and found["confidence"] == "unverified"
 
 
 def test_only_what_joins_the_trail_is_added(hike):
@@ -190,11 +190,61 @@ def test_what_the_agency_lists_for_others_is_not_added(hike):
         assert len(found["remarks"]) == 1 and found["remarks"][0].endswith("only. It is left out")
 
 
-def test_a_closure_on_an_added_stretch_counts_all_its_miles(hike):
+def test_nothing_is_added_beyond_a_stretch_for_riders(hike):
+    # The way itself goes on through that stretch, and 1 km further.
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], [way(1, (0, 0), (5500, 0), name="Oak")], biking=[ridden((4000, 0), (4500, 0))])
+    assert found["trail_miles"] == pytest.approx(4000 / 1609.344, abs=0.01) and not found["links"]
+    assert "OpenStreetMap shows 0.6 mi" in found["issues"][0] and "0.3 mi more" in found["remarks"][0]
+    # However far it is.
+    osm = [way(1, (0, 0), (4000, 0), name="Oak"), way(2, (4000, 0), (7000, 0), name="Oak"), way(3, (7000, 0), (8500, 0), name="Oak")]
+    assert "OpenStreetMap shows 0.9 mi" in hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm, biking=[ridden((4000, 0), (7000, 0))])["issues"][0]
+
+
+def test_a_trail_may_cross_one_for_riders(hike):
+    osm, across = [way(1, (0, 0), (6000, 0), name="Oak")], ridden((5000, -900), (5000, 900))
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm, equestrian=[across])
+    assert found["trail_miles"] == pytest.approx(6000 / 1609.344, abs=0.03) and found["shape"] == "one_way" and not found["issues"]
+
+
+def test_a_filled_hole_is_not_left_out(hike):
+    # The DNR lists the hole for bikes, and OpenStreetMap has the trail there for everyone.
+    trails = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4500, 0), (9000, 0), number=2)]
+    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, [way(1, (0, 0), (9000, 0), name="Oak")], biking=[ridden((4000, 0), (4500, 0), BikingName="A")])
+    assert found["shape"] == "one_way" and not found["remarks"] and not found["issues"]
+
+
+def test_a_fork_does_not_hide_that_both_draw_a_stretch(hike):
+    # As above, with a path of the same name that leaves OpenStreetMap's version halfway.
+    osm = [way(1, (0, 0), (1500, 0), (1500, 80), (2000, 80), (2500, 80), (2500, 0), (4000, 0), name="Oak")]
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], [*osm, way(2, (2000, 80), (2000, 500), name="Oak")])
+    assert found["trail_miles"] == pytest.approx(4000 / 1609.344, abs=0.01) and found["shape"] == "one_way" and found["issues"]
+
+
+def test_only_what_both_show_counts_as_shown(hike):
+    # Each lacks 900 m at another end. Neither lacks a tenth of the trail.
+    found = hike(BOTH, [dnr("A", (0, 0), (8900, 0))], [way(1, (850, 0), (9800, 0), name="Oak")])
+    assert found["other_source_shows"] == pytest.approx(8050 / 9800, abs=0.01) and found["confidence"] == "unverified"
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_no_link_leaves_the_region(hike, whole):
+    # The region ends at 9 km, and the path between the two parts goes 10 m beyond.
+    osm = [way(1, (8980, 0), (8980, 1000), name="Oak"), way(2, (8980, 1040), (8980, 3000), name="Oak")]
+    osm.append(way(3, (8980, 1000), (9010, 1000), (9010, 1040), (8980, 1040)))
+    trails = [dnr("A", (8980, 0), (8980, 1000)), dnr("A", (8980, 1040), (8980, 3000), number=2)]
+    found = hike(BOTH | {"within_region": True}, trails if whole else trails[:1], osm)
+    assert not found["links"] and found["trail_miles"] == pytest.approx((2960 if whole else 1000) / 1609.344, abs=0.01)
+
+
+@pytest.mark.parametrize("filled", [False, True])
+def test_a_closure_on_an_added_stretch_counts_all_its_miles(hike, filled):
     # The DNR lists it for another trail, 10 m from where OpenStreetMap has the path.
-    trails, osm = [dnr("A", (0, 0), (4000, 0))], [way(1, (0, 0), (6000, 0), name="Oak")]
-    access = hike(BOTH, trails, osm, closures=[dnr("B", (4500, 10), (5500, 10), number=2, **CLOSED)])["access"]
-    assert access["status"] == "partly_closed" and access["closed_miles"] == pytest.approx(1000 / 1609.344, abs=0.02)
+    trails, osm = [dnr("A", (0, 0), (4000, 0))], [way(1, (0, 0), (9000, 0), name="Oak")]
+    if filled:
+        trails.append(dnr("A", (5000, 0), (9000, 0), number=2))
+    for draw in ("both", None) if filled else ("both",):
+        access = hike(BOTH | {"draw": draw}, trails, osm, closures=[dnr("B", (4300, 10), (4700, 10), number=3, **CLOSED)])["access"]
+        assert access["status"] == "partly_closed" and access["closed_miles"] == pytest.approx(400 / 1609.344, abs=0.02)
 
 
 CLOSED = {"OpenClosedStatusNonmotor": "Temporarily Closed", "PublicComments": "Bridge out"}

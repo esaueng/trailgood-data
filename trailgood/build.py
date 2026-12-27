@@ -250,10 +250,12 @@ def _stretches(geometry) -> list:
     return _lines(shapely.line_merge(shapely.multilinestrings(lines))) if lines else []
 
 
-def _redrawn(stretch, lines) -> bool:
-    """Whether some of `lines` lead from `stretch` back to it, so that both are likely one path drawn in two places."""
-    beside = [x for x in lines if all(shapely.Point(x.coords[k]).distance(stretch) <= LINK for k in (0, -1))]
-    return sum(x.length for x in beside) > stretch.length / 2
+def _without(own, cut) -> tuple:
+    """The lines of a trail, and which are bridges, without the stretches `cut`. A bridge stays whole or goes."""
+    (paths, bridges), cut = own, shapely.union_all(shapely.buffer(cut, TOUCH))
+    kept = ~bridges | (shapely.length(shapely.intersection(paths, cut)) < shapely.length(paths) / 2)
+    paths, bridges = paths[kept], bridges[kept]
+    return np.where(bridges, paths, shapely.difference(paths, cut)), bridges
 
 
 def _named(properties: dict) -> dict:
@@ -322,6 +324,7 @@ class Build:
         rail = [f for f in _load(self.cache / "dnr_rail.json") if f["p"].get("Snowmobile") == "Snowmobile" and not for_walkers(f["p"])]
         ridden = {f["p"]["GlobalID"]: f for layer in RIDDEN for f in _load(self.cache / f"{layer}.json") if f["p"]["GlobalID"] not in walked}
         self.others = {"snowmobiles": [f["g"] for f in rail], "bikes or horses": [f["g"] for f in ridden.values()]}
+        self.others_tree = shapely.STRtree([g for lines in self.others.values() for g in lines])
         self.ridden = [({f["p"].get("BikingName"), f["p"].get("EquestrianName")} - BLANK, f) for f in ridden.values()]
         osm = json.loads((local / "osm.json").read_text())
         if osm.get("format") != FORMAT:
@@ -456,18 +459,21 @@ class Build:
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
         return not any(self._follows(x, self.shut) for x in parts)
 
-    def _linked(self, whole, own=None) -> tuple:
+    def _linked(self, whole, own=None, area=None) -> tuple:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links.
 
         `own` are the lines OpenStreetMap has for this very trail, and which are bridges. They can fill a longer hole
-        in an agency's line. A bridge is never cut, as a cut would look like an end where one can step onto it.
+        in an agency's line. A bridge is never cut, as a cut would look like an end where one can step onto it. No link
+        leaves `area`.
         """
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
 
         def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, **about) -> None:
             way = link(parts[i], parts[j], paths[~bridges], paths[bridges], longest)
-            if way is not None and _meets_only_at_ends(way, whole, paths[bridges]) and self._open(way, source):
+            if way is None or (area is not None and shapely.difference(way, area).length > TOUCH):
+                return
+            if _meets_only_at_ends(way, whole, paths[bridges]) and self._open(way, source):
                 links.append({"source": source, "metres": round(way.length), **about})
                 added.append(way)
                 group[:] = [group[i] if g == group[j] else g for g in group]
@@ -495,20 +501,48 @@ class Build:
                     close_gap(i, j, paths, sealed, "OpenStreetMap", inf, own=True)
         return dissolve([*shapely.get_parts(whole), *added]) if added else whole, links, added
 
-    def _completed(self, whole, own) -> tuple:
+    def _for_walkers(self, own) -> tuple:
+        """OpenStreetMap's lines for a trail without what the DNR lists for others only. Such a trail may still cross one."""
+        paths = own[0]
+        near = self.others_tree.geometries[np.unique(self.others_tree.query(paths, predicate="dwithin", distance=NEAR)[1])]
+        listed = shapely.intersection(shapely.union_all(paths), shapely.union_all(shapely.buffer(near, NEAR)))
+        return _without(own, [p for p in _stretches(listed) if p.length > LINK])
+
+    def _drawn_twice(self, whole, own) -> list:
+        """The stretches of `own`, a trail's lines in OpenStreetMap, that the agency's `whole` has in another place.
+
+        Both lead from and to the same places there, and OpenStreetMap has no path where the agency's line is.
+        """
+        paths, bridges = own
+        mapped, found = shapely.union_all(paths), []
+        near = np.unique(self.osm_tree.query(whole, predicate="dwithin", distance=2 * NEAR))
+        known = self.osm_lines[[i for i in near if walkable(self.osm[i]["tags"])]]
+        apart = _stretches(shapely.difference(whole, mapped.buffer(NEAR)))
+        for part in pieces(shapely.multilinestrings(apart)) if apart else []:
+            ends = Counter(c for p in part.geoms for c in (p.coords[0], p.coords[-1]))
+            ends = [shapely.Point(c) for c, times in ends.items() if times == 1]
+            for pair in combinations([p for p in ends if p.distance(mapped) <= LINK], 2):
+                here = link(*pair, part.geoms, longest=inf)
+                if here is None or here.length <= TOUCH or covered(here, known, NEAR) > 0.5:
+                    continue
+                pair = [shapely.shortest_line(mapped, p).interpolate(0) for p in pair]
+                if there := link(*pair, paths[~bridges], paths[bridges], 2 * here.length):
+                    found.append(there)
+        return found
+
+    def _completed(self, whole, own, area=None) -> tuple:
         """An agency's trail with the rest of it that OpenStreetMap has under the same name, the new links, and that rest.
 
         Only what joins the trail counts, and nothing that the DNR lists for others than walkers. Where both draw the
         same stretch, but in different places, the agency's line stays and the other is not added.
         """
-        near = self.osm_tree.query(whole, predicate="dwithin", distance=2 * NEAR)
-        seen = shapely.union_all(shapely.buffer(self.osm_lines[[i for i in np.unique(near) if walkable(self.osm[i]["tags"])]], NEAR))
-        alone = _stretches(shapely.difference(whole, seen))
-        others = [g for lines in self.others.values() for g in lines if g.distance(whole) < 20000]
-        drawn = shapely.union_all(shapely.buffer([whole, *others], NEAR))
-        rest = [p for p in _stretches(shapely.difference(shapely.union_all(own[0]), drawn)) if p.length > STUB and not _redrawn(p, alone)]
+        twice = self._drawn_twice(whole, own)
+        own = _without(self._for_walkers(own), twice)
+        rest = _stretches(shapely.difference(shapely.union_all(own[0]), whole.buffer(NEAR)))
+        # The bits that are left where such a stretch begins mean nothing.
+        rest = [p for p in rest if p.length > (LINK if p.dwithin(shapely.union_all(twice), 2 * TOUCH) else STUB)]
         while rest:
-            done, links, added = self._linked(dissolve([*shapely.get_parts(whole), *rest]), own)
+            done, links, added = self._linked(dissolve([*shapely.get_parts(whole), *rest]), own, area)
             joined = shapely.union_all([part for part in pieces(done) if part.distance(whole) < TOUCH])
             kept = [p for p in rest if p.distance(joined) < TOUCH]
             if len(kept) == len(rest):
@@ -646,11 +680,11 @@ class Build:
                 kept = ~own[1] | shapely.covered_by(own[0], self.area)
                 paths, bridges = own[0][kept], own[1][kept]
                 own = np.where(bridges, paths, shapely.intersection(paths, self.area)), bridges
-        mapped, issues, remarks = whole, [], []
-        whole, links, added = self._linked(mapped, own)
+        mapped, issues, remarks, area = whole, [], [], self.area if h.get("within_region") else None
+        whole, links, added = self._linked(mapped, own, area)
         extra = []  # what only OpenStreetMap has
         if own and h.get("draw") == "both":
-            whole, new, ways, extra = self._completed(whole, own)
+            whole, new, ways, extra = self._completed(whole, own, area)
             links, added = links + new, added + ways
         for way in [*added, *extra] if roads is not None else []:
             on = shapely.union_all(self.roads.geometries[self.roads.query(way, predicate="intersects")])
@@ -695,29 +729,30 @@ class Build:
             if shown > 0.1:
                 sources.append("OpenStreetMap")
             if extra:
-                # Neither source shows all of the trail, so the one that shows less says how far they agree.
+                # Neither source shows all of the trail. What counts is how much of it both show.
                 alone = sum(miles(p) for p in extra) + sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
-                shown = min(shown, 1 - alone / total)
+                shown *= measured / total
                 remarks.append(f"Only OpenStreetMap shows {alone:.1f} mi of this trail. The agency leaves that part out")
         listed = dict.fromkeys(self.others, 0.0)  # miles of this trail that the DNR lists, but not for walkers
         if same := [p for names, f in self.ridden if names & wanted and inside(f["g"]) for p in shapely.get_parts(f["g"])]:
-            listed["bikes or horses"] = miles(dissolve(same))
+            same = _lines(shapely.difference(dissolve(same), whole.buffer(NEAR)))
+            listed["bikes or horses"] = sum(map(miles, same))
         others = [f["g"] for f in official] if drawn_by_osm else [self.osm_lines[i] for i in named]
         if "sheet" in h:
             others = list(printed)
         if h.get("within_region"):
             others = [p for g in others for p in _lines(shapely.intersection(g, self.area))]
-        if close := [g for g in others if g.distance(mapped) < 2000]:
+        if close := [g for g in others if h.get("draw") == "both" or g.distance(mapped) < 2000]:
             close = shapely.multilinestrings([p for g in close for p in shapely.get_parts(g)])
             stray = 1 - covered(close, [*shapely.get_parts(mapped), *extra], NEAR)
             if dnr and not drawn_by_osm:
                 # The agency knows the rest of the trail, but does not list it for hiking.
-                known = [*shapely.get_parts(mapped), *extra]
+                known, have = [*shapely.get_parts(mapped), *extra], [*shapely.get_parts(whole)]
                 for users, lines in self.others.items():
-                    known += lines
-                    hiking = 1 - covered(close, known, NEAR)
-                    listed[users] = max(listed[users], (stray - hiking) * miles(close))
-                    stray = hiking
+                    before = covered(close, have, NEAR)
+                    known, have = known + lines, have + lines
+                    listed[users] = max(listed[users], (covered(close, have, NEAR) - before) * miles(close))
+                    stray = 1 - covered(close, known, NEAR)
             # The ends of a filled hole are near the agency's line, but all of it is OpenStreetMap's.
             filled = 0 if extra else sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
             differ = [x for share, x in ((stray, stray * miles(close)), (filled / total, filled)) if share > 1 - AGREE and x > 0.2]
@@ -729,7 +764,7 @@ class Build:
             if more > 0.2:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
 
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, drawn_by_osm or bool(extra))
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, drawn_by_osm or bool(added or extra))
         access["barred"] = conflict
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
         result = {

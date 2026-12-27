@@ -128,7 +128,7 @@
     {"id": "muncie-lake-pathway", "name": "Muncie Lake Pathway", "place": "State forest, Grand Traverse County", "dnr": ["Muncie Lake Pathway"], "about": "ab8b28dc-14da-4d7e-86ca-d221e0da3466"},
     {"id": "music-camp-trail", "name": "Music Camp Trail", "place": "Interlochen State Park", "dnr": ["Interlochen Music Camp Trail"]},
     {"id": "no-name-trail", "name": "No Name Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["No Name Trail"], "near": [-86.0751, 44.7953, 0.7]},
-    {"id": "north-country-trail-grand-traverse", "name": "North Country Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail"], "osm": ["NCT", "North Country National Scenic Trail", "North Country National Scenic Trail (MI)", "North Country Trail"], "draw": "both"},
+    {"id": "north-country-trail-grand-traverse", "name": "North Country Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail"], "osm": ["NCT", "North Country National Scenic Trail", "North Country National Scenic Trail (MI)", "North Country Trail"]},
     {"id": "north-manitou-island-trails", "name": "North Manitou Island trails", "place": "Sleeping Bear Dunes National Lakeshore", "sheet": "sleeping-bear", "near": [-86.02, 45.115, 7]},
     {"id": "north-point-park-trails", "name": "North Point Park trails", "place": "Manistee County", "park": "way/493786879"},
     {"id": "not-so-holy-grail", "name": "Not-So Holy Grail", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Not-So Holy Grail"], "near": [-85.417, 44.7184, 0.1]},
