@@ -522,6 +522,14 @@ def test_a_map_sheet_confirms_a_trail_only_when_it_is_close_enough(hike):
     assert not hike({"osm": ["A"]}, osm=osm, sheet=line((0, 120), (2000, 120)))["remarks"]
 
 
+def test_one_name_for_several_trails_of_a_place(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (0, 700), (1000, 700))]
+    assert hike({"dnr": ["A"]}, trails)["confidence"] == "needs_review"
+    found = hike({"dnr": ["A"], "several": True}, trails)
+    assert found["shape"] == "network" and found["confidence"] == "unverified" and not found["issues"]
+    assert found["remarks"] == ["The trails of this place form 2 separate parts, up to 700 m apart"]
+
+
 def test_the_paths_that_a_map_sheet_shows_around_a_place(hike):
     osm = [
         way(1, (0, 0), (2000, 0)),

@@ -33,6 +33,7 @@ OFFICIAL_SLACK = 0.05  # allowed gap between an agency's stated and drawn length
 CLAIM_SLACK = 0.15  # published lengths are rounded
 PARKING = 200.0  # m
 TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding shows
+PLACES = {"park": "paths of this park", "sheet": "paths of this place", "several": "trails of this place"}  # hikes that are many paths
 STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
@@ -477,9 +478,10 @@ class Build:
         mapped, issues, remarks = whole, [], []
         whole, links, added = self._linked(mapped)
         form, total = shape_of(whole), miles(whole)
-        if ("park" in h or "sheet" in h) and form.kind == "disconnected":
-            # All the paths of one place, which need not meet.
-            remarks.append(f"The paths of this {'park' if 'park' in h else 'place'} form {form.pieces} separate parts")
+        place = next((words for key, words in PLACES.items() if h.get(key)), None)
+        if place and form.kind == "disconnected":
+            # Several paths of one place, which need not meet.
+            remarks.append(f"The {place} form {form.pieces} separate parts, up to {form.gap_m:.0f} m apart")
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
 

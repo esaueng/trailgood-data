@@ -2,7 +2,7 @@
   "hikes": [
     {"id": "aspen-trail", "name": "Aspen Trail", "place": "Hartwick Pines State Park", "dnr": ["Hartwick Pines Aspen Trail"]},
     {"id": "au-sable-river-trail", "name": "Au Sable River Trail", "place": "Hartwick Pines State Park", "dnr": ["Hartwick Pines Au Sable River Trail"], "osm": ["Au Sable River Trail"], "near": [-84.6432, 44.7492, 2.5], "about": "090650cb-9a90-4507-92c0-7520eca49af7"},
-    {"id": "backus-creek-hunter-walking-trails-gem-18", "name": "Backus Creek Hunter Walking Trails (GEM 18)", "place": "Backus Creek State Game Area", "dnr": ["GEM 18 Backus Creek"]},
+    {"id": "backus-creek-hunter-walking-trails-gem-18", "name": "Backus Creek Hunter Walking Trails (GEM 18)", "place": "Backus Creek State Game Area", "several": true, "dnr": ["GEM 18 Backus Creek"]},
     {"id": "beach-path", "name": "Beach Path", "place": "South Higgins Lake State Park", "dnr": ["South Higgins Lake Beach Path"]},
     {"id": "beaverton-school-nature-area-1-trails", "name": "Beaverton School Nature Area #1 trails", "place": "Gladwin County", "park": "way/1229729845"},
     {"id": "big-mud-lake-trail", "name": "Big Mud Lake Trail", "place": "Au Sable State Forest - Gladwin Unit", "osm": ["Big Mud Lake Trail"], "near": [-85.0326, 43.9066, 3.0]},
@@ -39,7 +39,7 @@
     {"id": "iron-belle-trail-au-sable", "name": "Iron Belle Trail (Au Sable and Houghton Lake part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"]},
     {"id": "island-lake-loop-trail", "name": "Island Lake Loop Trail", "place": "Huron National Forest", "usfs": ["ISLAND LAKE LOOP TRAIL", "ISLAND - *"], "osm": ["Island Lake Loop Trail"], "near": [-84.1385, 44.5098, 2.1]},
     {"id": "lakeside-trail", "name": "Lakeside Trail", "place": "Crawford County", "osm": ["Lakeside Trail"], "near": [-84.6841, 44.6507, 0.6]},
-    {"id": "lame-duck-foot-access-area-hunter-walking-trails-gem-16", "name": "Lame Duck Foot Access Area Hunter Walking Trails (GEM 16)", "place": "Au Sable State Forest - Gladwin Unit", "dnr": ["GEM 16 Lame Duck Foot Access Area"]},
+    {"id": "lame-duck-foot-access-area-hunter-walking-trails-gem-16", "name": "Lame Duck Foot Access Area Hunter Walking Trails (GEM 16)", "place": "Au Sable State Forest - Gladwin Unit", "several": true, "dnr": ["GEM 16 Lame Duck Foot Access Area"]},
     {"id": "loon-lake-nature-park-trails", "name": "Loon Lake Nature Park trails", "place": "Iosco County", "park": "way/1227157657"},
     {"id": "loop-a", "name": "Loop A", "place": "South Higgins Lake State Park", "dnr": ["South Higgins Lake Loop A"]},
     {"id": "loop-b", "name": "Loop B", "place": "South Higgins Lake State Park", "dnr": ["South Higgins Lake Loop B"]},
