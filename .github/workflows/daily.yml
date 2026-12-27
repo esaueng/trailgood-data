@@ -29,7 +29,7 @@ env:
     .cache/*/osm.json
     .cache/*/basemap.pmtiles
     .cache/*/terrain.pmtiles
-    .cache/dnr_iron_belle.json
+    .cache/dnr_places.json
     .cache/also_*.json
 
 jobs:
@@ -39,7 +39,8 @@ jobs:
     permissions:
       contents: read
     outputs:
-      slow: ${{ steps.slow.outputs.cache-primary-key }}
+      # The one that the data was built with.
+      slow: ${{ steps.refresh.outcome == 'success' && steps.slow.outputs.cache-primary-key || steps.slow.outputs.cache-matched-key }}
       changed: ${{ steps.changes.outputs.changed }}
       hold: ${{ steps.changes.outputs.hold }}
     steps:
@@ -65,14 +66,17 @@ jobs:
         with:
           path: ${{ env.SLOW }}
           key: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-${{ steps.week.outputs.week }}
-          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-
+          # After a change to that code, one from before it: `build` refuses it when it cannot read it.
+          restore-keys: |
+            slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-
+            slow-
       # Descriptions are read every time. The newest copy is for when their server is down.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/dnr_places.json
           key: places-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: places-
-      # When one of them is down, last week's copy will do: closures must not wait for a base map.
+      # When one of them is down, an older copy will do: closures must not wait for a base map.
       - id: refresh
         if: steps.slow.outputs.cache-hit != 'true'
         continue-on-error: ${{ steps.slow.outputs.cache-matched-key != '' }}
