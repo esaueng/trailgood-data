@@ -3,13 +3,16 @@
 A person or an AI says what is on the picture: which roads cross where, what colour the trails are, and roughly where each
 one goes. Everything that is measured comes from the picture and from OpenStreetMap, and is refused when it does not fit:
 
-- `points` are road crossings, by the names of the roads. Where they are on the ground is looked up. Then each one is left
-  out in turn. How far the others miss it, or how far that moves a trail, whichever is worst, is the `accuracy` of the map.
+- `points` are road crossings, by the names of the roads, or by OpenStreetMap's number for one without a name, such as
+  way/123. Where they are on the ground is looked up. Then each one is left out in turn. How far the others miss it, or how
+  far that moves a trail, whichever is worst, is the `accuracy` of the map.
 - `trails` are points along each trail, in the order it is walked. The line between them follows the `ink`, which is one
   colour for all trails or one for each. A map without an embedded picture is drawn first, `wide` pixels across.
 - `misplaced` are crossings that the map draws somewhere else, each with the reason. They are measured, but not used.
 - `quotes` are words of the map, such as the length of a trail. They must be in the text of the PDF. A map that is only
   good for these has no `points`.
+- `pages` is for a map that goes on over several pages. Each one is placed by itself, and has at least its number, as `page`.
+  What it does not say goes for all pages. Each line has the `accuracy` of its page, and the map that of the worst one.
 
 Such a line is only as good as the drawing. The build uses it to tell which mapped paths a trail takes, never as its route.
 A map that its site hands out to people only can be saved by hand as .cache/pictures/<name>, whatever kind of file it is.
@@ -46,25 +49,27 @@ STRAY = 25  # pixels: how far a given point may be from the ink
 
 
 def crossings(extract: Path, box) -> dict[frozenset, list]:
-    """Where in the box roads with two different names meet, in metres."""
+    """Where in the box two different roads meet, in metres. A road goes by its name and by its number, such as way/123."""
     import osmium
     from osmium.filter import KeyFilter
 
     west, south, east, north = box
-    names, places = {}, {}
+    meeting, places = {}, {}
     ways = osmium.FileProcessor(str(extract), osmium.osm.NODE | osmium.osm.WAY).with_locations().with_filter(KeyFilter("highway"))
     for way in ways:
-        if not way.is_way() or "name" not in way.tags:
+        if not way.is_way():
             continue
+        road = way.tags.get("name"), f"way/{way.id}"
         for n in way.nodes:
             if n.location.valid() and west < n.lon < east and south < n.lat < north:
-                names.setdefault(n.ref, set()).add(way.tags["name"])
+                meeting.setdefault(n.ref, set()).add(road)
                 places[n.ref] = (n.lon, n.lat)
     found = {}
-    for ref, roads in names.items():
-        for a in roads:
-            for b in roads - {a}:
-                found.setdefault(frozenset((a, b)), []).append(to_metres(shapely.Point(places[ref])))
+    for ref, roads in meeting.items():
+        # Where one piece of a road goes over into the next, nothing meets.
+        pairs = {frozenset((i, j)) for a, b in combinations(roads, 2) if a[0] is None or a[0] != b[0] for i in a for j in b if i and j}
+        for pair in pairs:
+            found.setdefault(pair, []).append(to_metres(shapely.Point(places[ref])))
     return found
 
 
@@ -351,6 +356,30 @@ def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tupl
     return ground, about
 
 
+def read(path: Path, plan: dict, found: dict[frozenset, list]) -> tuple[list[tuple[dict, object]], dict]:
+    """The trails of a map on all its pages, each with its name, how good they are, and what the map says."""
+    lines, pages = [], []
+    for part in plan.get("pages", [{}]):
+        part, about = plan | part, {}
+        page = part.get("page", 0)
+        if "points" in part:
+            drawn, about = traced(picture_of(path, page, part.get("wide", 0)), part, found)
+            good = {"accuracy": about["accuracy"]} if "pages" in plan else {}
+            lines += [({"name": name} | good, line) for name, line in drawn]
+        if "quotes" in part:
+            about["quotes"] = said(path, part["quotes"], page)
+        pages.append(about)
+    if "pages" not in plan:
+        return lines, pages[0]
+    whole = {}
+    if placed := [about for about in pages if "accuracy" in about]:
+        whole["accuracy"] = max(about["accuracy"] for about in placed)
+        whole["not_traced_miles"] = round(sum(about["not_traced_miles"] for about in placed), 2)
+    if quotes := [q for about in pages for q in about.pop("quotes", [])]:
+        whole["quotes"] = quotes
+    return lines, whole | {"pages": [{"page": part["page"]} | about for part, about in zip(plan["pages"], pages, strict=True)]}
+
+
 def main(names: list[str]) -> None:
     for name in names or sorted(p.stem for p in (ROOT / "pictures").glob("*.json")):
         plan = json.loads((ROOT / "pictures" / f"{name}.json").read_text())
@@ -362,23 +391,19 @@ def main(names: list[str]) -> None:
             checksum = hashlib.sha256(path.read_bytes()).hexdigest()
             if checksum != plan["sha256"]:
                 raise SystemExit(f"{name} is another picture now ({checksum}). Look at it, and mark it again.")
-            page, lines, about = plan.get("page", 0), [], {}
-            if "points" in plan:
-                picture = picture_of(path, page, plan.get("wide", 0))
-                lines, about = traced(picture, plan, crossings(ROOT / ".cache" / "osm.pbf", plan["box"]))
-            if "quotes" in plan:
-                about["quotes"] = said(path, plan["quotes"], page)
+            placed = any("points" in part for part in [plan, *plan.get("pages", [])])
+            lines, about = read(path, plan, crossings(ROOT / ".cache" / "osm.pbf", plan["box"]) if placed else {})
         head = {k: plan[k] for k in ("owner", "title", "dated", "source", "terms")} | about
         head |= {"retrieved": datetime.now(UTC).isoformat(timespec="seconds"), "sha256": checksum}
         body = ",\n".join(
-            json.dumps({"type": "Feature", "properties": {"name": n}, "geometry": shapely.geometry.mapping(g)}) for n, g in lines
+            json.dumps({"type": "Feature", "properties": p, "geometry": shapely.geometry.mapping(g)}) for p, g in lines
         )
         text = json.dumps({"type": "FeatureCollection", **head}, indent=1)[:-2]
         (ROOT / "pictures" / f"{name}.geojson").write_text(f'{text},\n "features": [\n{body}\n]}}\n')
         placed = f"within {about['accuracy']} m, {about['not_traced_miles']} mi of its colour left over" if lines else "not placed"
         print(f"{name}: {placed}, {len(about.get('quotes', []))} quotes")
-        for trail in dict.fromkeys(n for n, _ in lines):
-            print(f"  {trail}: {miles(to_metres(shapely.MultiLineString([g for n, g in lines if n == trail]))):.2f} mi")
+        for trail in dict.fromkeys(p["name"] for p, _ in lines):
+            print(f"  {trail}: {miles(to_metres(shapely.MultiLineString([g for p, g in lines if p['name'] == trail]))):.2f} mi")
 
 
 if __name__ == "__main__":

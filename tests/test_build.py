@@ -48,10 +48,11 @@ def hike(tmp_path, monkeypatch):
             features = [{"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": sheet}}]
             write("maps/p.geojson", {"owner": "Park Service", "scale": 100000, "features": features})
         drawn = [
-            {"type": "Feature", "properties": {"name": name}, "geometry": {"type": "LineString", "coordinates": points}}
-            for name, points in picture
+            {"type": "Feature", "properties": {"name": name, **more}, "geometry": {"type": "LineString", "coordinates": points}}
+            for name, points, *page in picture
+            for more in (page or [{}])
         ]
-        about = {"owner": "Michigan DNR", "dated": "August 2002", "accuracy": 15, "source": "https://example.org/map"}
+        about = {"owner": "Michigan DNR", "dated": "August 2002", "accuracy": 30, "source": "https://example.org/map"}
         write("pictures/p.geojson", about | {"features": drawn})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
@@ -236,6 +237,18 @@ def test_the_rest_of_a_trail_comes_from_openstreetmap(hike):
     assert found["remarks"] == ["Only OpenStreetMap shows 1.2 mi of this trail. The agency leaves that part out"]
     # Both show half of it.
     assert found["other_source_shows"] == pytest.approx(3000 / 6000, abs=0.01) and found["confidence"] == "unverified"
+
+
+def test_a_filled_hole_is_part_of_the_rest_too(hike):
+    # Two holes of 450 m in the agency's line, and 1 km beyond its end.
+    trails = [dnr("A", (1000 * n, 0), (1000 * n + 550, 0), number=n + 1) for n in range(3)]
+    osm = [way(1, (0, 0), (3550, 0), name="Oak")]
+    found = hike(BOTH, trails, osm)
+    assert found["shape"] == "one_way" and found["trail_miles"] == pytest.approx(3550 / 1609.344, abs=0.03)
+    assert found["remarks"] == ["Only OpenStreetMap shows 1.2 mi of this trail. The agency leaves that part out"] and not found["issues"]
+    # Without the rest, or unless a person says that each has a part of the trail, the holes are a difference.
+    assert "OpenStreetMap shows 0.6 mi" in hike(BOTH, trails, [way(1, (0, 0), (2550, 0), name="Oak")])["issues"][0]
+    assert hike(BOTH | {"draw": None}, trails, osm)["issues"]
 
 
 def test_only_what_joins_the_trail_is_added(hike):
@@ -1457,8 +1470,22 @@ def test_a_map_settles_where_two_sources_disagree(hike, draw, drawn, has, lacks)
     straight = ((0, 0), (3000, 0))
     for points in (other, straight):  # it shows the other one, or neither
         assert said in shown(points)["issues"]
-    # A map that is good to within 15 m says nothing about a line 40 m from it. Those within 25 m are the same.
-    assert said in shown(drawn, off=40)["issues"]
+    # A map that is good to within 30 m says nothing about a line 40 m from it. Those within 25 m are the same.
+    assert said in shown(drawn, off=40)["issues"] and not shown(drawn, off=28)["issues"]
+
+
+def test_each_page_of_a_map_is_as_good_as_itself(hike):
+    """The map is good to within 30 m where nothing else is said. The trail is on two pages, and drawn 40 m off on the second."""
+    first = ("Lake Trail", line(*WEST[:3]))
+    for off, page, settled in ((40, {"accuracy": 45}, True), (40, {"accuracy": 35}, False), (40, {}, False), (20, {"accuracy": 5}, True)):
+        second = ("Lake Trail", line(*((x, y + off) for x, y in WEST[2:])), page)
+        found = hike(LAKE | {"draw": "agency"}, [dnr("A", *WEST)], [way(1, *EAST, name="A")], picture=[first, second])
+        assert bool(found["issues"]) is not settled
+    # That the second page is worse does not make the first one so.
+    second = ("Lake Trail", line(*((x, y + 40) for x, y in WEST[2:])), {"accuracy": 45})
+    shifted = ("Lake Trail", line(*((x + 40, y) for x, y in WEST[:3])), {"accuracy": 15})
+    found = hike(LAKE | {"draw": "agency"}, [dnr("A", *WEST)], [way(1, *EAST, name="A")], picture=[shifted, second])
+    assert found["issues"] == ["OpenStreetMap shows 1.3 mi of this trail where the agency does not"]
 
 
 def test_a_map_that_shows_both_ways_settles_nothing(hike):
@@ -1498,7 +1525,7 @@ def test_a_break_of_exactly_100_m_makes_two_places(hike, tmp_path, apart, settle
     branch = [[(n * x, 5000 + n * y), (n * x + 150, 5000 + n * y)] for n in (0, 2, 1)]
     mapped, elsewhere = [(0, 0), (9000, 0)], [(0, 90000), (9000, 90000)]
     drawing, other = shapely.MultiLineString([mapped, *branch]), shapely.MultiLineString([*branch, elsewhere])
-    assert module.Build(tmp_path, "r")._settled(drawing, shapely.LineString(mapped), other, 25) is settled
+    assert module.Build(tmp_path, "r")._settled(drawing.buffer(25), shapely.LineString(mapped), other) is settled
 
 
 def test_a_map_does_not_vouch_for_a_hole_that_openstreetmap_filled(hike):

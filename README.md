@@ -236,10 +236,11 @@ An agency's map can name trails that the open data has only as many lines with o
 AI, or a person, says what is on such a map: which roads cross where, what colour the trails are, and roughly how each one
 goes. The rest is measured:
 
-1. The road crossings are looked up in OpenStreetMap and place the map. Each one is left out in turn, and the worst result is
-   the map's `accuracy`. Above 50 m the map is refused. So is one that is squeezed in one direction by more than a tenth, or
-   by more than a fifth with 12 crossings or more. At most one crossing in ten can be `misplaced`: drawn somewhere else on the
-   map, which is measured and reported.
+1. The road crossings are looked up in OpenStreetMap, by the names of the roads or by their numbers there, and place the map.
+   Each one is left out in turn, and the worst result is the map's `accuracy`. When a map goes on over several `pages`, each
+   page is placed by its own crossings and has its own accuracy. Above 50 m the map is refused. So is one that is squeezed in
+   one direction by more than a tenth, or by more than a fifth with 12 crossings or more. At most one crossing in ten can be
+   `misplaced`: drawn somewhere else on the map, which is measured and reported.
 2. A trail follows its colour from one given point to the next, and is refused where it leaves it.
 3. The build uses the drawing in one of two ways:
    - It looks for the agency's lines that go the way the trail is drawn, out of all those with one name.

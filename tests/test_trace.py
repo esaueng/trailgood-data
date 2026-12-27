@@ -50,17 +50,25 @@ def plan(**changes):
 
 
 def test_where_roads_cross_is_looked_up(tmp_path):
-    nodes = {1: (0, 0), 2: (0.01, 0), 3: (0.01, 0.01), 4: (0.02, 0), 5: (0.5, 0)}
-    ways = [("Main Street", (1, 2, 4, 5)), ("Oak Road", (2, 3)), ("Elm Road", (5, 3)), (None, (4, 3))]
+    nodes = {1: (0, 0), 2: (0.01, 0), 3: (0.01, 0.01), 4: (0.02, 0), 5: (0.5, 0), 6: (0.02, 0.01), 7: (0.02, 0.02)}
+    ways = [("Main Street", (1, 2, 4, 5)), ("Oak Road", (2, 3)), ("Elm Road", (5, 3)), (None, (4, 6)), ("Main Street", (1, 6)), (None, (6, 7))]
     text = "".join(f'<node id="{i}" version="1" lon="{-84 + x}" lat="{45 + y}"/>' for i, (x, y) in nodes.items())
     for i, (name, at) in enumerate(ways, 1):
         tags = '<tag k="highway" v="road"/>' + (f'<tag k="name" v="{name}"/>' if name else "")
         text += f'<way id="{i}" version="1">{"".join(f"<nd ref='{n}'/>" for n in at)}{tags}</way>'
     (tmp_path / "map.osm").write_text(f'<osm version="0.6">{text}</osm>')
     found = trace.crossings(tmp_path / "map.osm", (-84.1, 44.9, -83.9, 45.1))
-    assert set(found) == {frozenset(("Main Street", "Oak Road")), frozenset(("Oak Road", "Elm Road"))}  # the last one is outside
-    ((place, *_),) = (found[k] for k in found if "Main Street" in k)
+    named = {k: v for k, v in found.items() if not any(road.startswith("way/") for road in k)}
+    assert set(named) == {frozenset(("Main Street", "Oak Road")), frozenset(("Oak Road", "Elm Road"))}  # the last one is outside
+    ((place, *_),) = (named[k] for k in named if "Main Street" in k)
     assert place.distance(to_metres(shapely.Point(-83.99, 45))) < 0.1
+    # A road without a name goes by its number, and so may any other. Where a road goes over into its next piece, none meet.
+    places = [to_metres(shapely.Point(-83.98, y)) for y in (45, 45.01)]
+    for road, where in (("Main Street", places), ("way/1", places[:1]), ("way/5", places[1:])):
+        met = found[frozenset((road, "way/4"))]
+        assert len(met) == len(where) and all(min(p.distance(q) for q in met) < 0.1 for p in where)
+    assert {k for k in found if "way/5" in k} == {frozenset(("way/5", "way/4")), frozenset(("way/5", "way/6"))}
+    assert len(found[frozenset(("way/4", "way/6"))]) == 1  # two without a name are not one road
 
 
 def test_a_trail_is_placed_by_the_roads_around_it():
@@ -358,6 +366,45 @@ def test_a_map_can_be_good_for_its_words_only(tmp_path, monkeypatch):
     (tmp_path / "pictures" / "p.json").write_text(json.dumps(about | {"quotes": ["GREEN TRAIL - 3.5 MILES"]}))
     with pytest.raises(ValueError, match="does not say 'GREEN TRAIL - 3.5 MILES'"):
         trace.main([])
+
+
+def test_a_map_can_go_on_over_several_pages(tmp_path, monkeypatch):
+    """The second one has the rest of the trail, with one crossing drawn 4 pixels off. The last one only says how long the trail is."""
+    rest = [(650, 450), (700, 300), (600, 100)]
+    red = Image.fromarray(np.asarray(picture(rest))[..., [1, 0, 2]])
+    sheets, texts = {0: picture(), 2: red}, {2: ["GREEN TRAIL"], 3: ["2.5 MILES"]}
+    monkeypatch.setattr(trace, "picture_of", lambda path, page=0, wide=0: sheets[page])
+    monkeypatch.setattr(trace, "said", lambda path, quotes, page=0: [q for q in quotes if q in texts[page]])
+    monkeypatch.setattr(trace, "crossings", lambda extract, box: roads())
+    monkeypatch.setattr(trace, "ROOT", tmp_path)
+    saved = tmp_path / ".cache" / "pictures" / "p"
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(b"map")
+    first, second = plan(), plan(trails={"Green Trail": [[list(p) for p in rest]]})
+    second["points"][0]["at"][0] += 4
+    common = {"ink": first.pop("ink"), "frame": first.pop("frame")}  # goes for all pages that say nothing else
+    second = {"page": 2, "quotes": ["GREEN TRAIL"], "points": second["points"], "trails": second["trails"]}
+    second["ink"] = {"colour": [GREEN[1], GREEN[0], GREEN[2]], "within": 30}
+    pages = [{"page": 0} | first, second, {"page": 3, "quotes": ["2.5 MILES"]}]
+    about = {"owner": "DNR", "title": "T", "dated": "2002", "source": "https://example.org/map", "terms": "Free", "box": [-84, 45, -83, 46]}
+    about |= {"sha256": hashlib.sha256(b"map").hexdigest(), "pages": pages}
+    (tmp_path / "pictures").mkdir()
+    (tmp_path / "pictures" / "p.json").write_text(json.dumps(about | common))
+    trace.main([])
+    made = json.loads((tmp_path / "pictures" / "p.geojson").read_text())
+    good, worse = (page["accuracy"] for page in made["pages"][:2])
+    assert good < 1 < 4 * METRES <= worse and made["accuracy"] == worse
+    assert [f["properties"] for f in made["features"]] == [{"name": "Green Trail", "accuracy": a} for a in (good, worse)]
+    assert [len(page["points"]) for page in made["pages"][:2]] == [6, 6] and made["pages"][2] == {"page": 3}
+    assert [page["page"] for page in made["pages"]] == [0, 2, 3] and made["quotes"] == ["GREEN TRAIL", "2.5 MILES"]
+    assert made["not_traced_miles"] == sum(page["not_traced_miles"] for page in made["pages"][:2]) > 0
+    on_the_ground = shapely.LineString([ground(*p) for p in rest])
+    assert shapely.hausdorff_distance(to_metres(shapely.geometry.shape(made["features"][1]["geometry"])), on_the_ground) < 6 * METRES
+    # A page that does not fit is refused, however good the others are.
+    second["points"][0]["at"][0] += 40
+    (tmp_path / "pictures" / "p.json").write_text(json.dumps(about | common | {"pages": pages}))
+    with pytest.raises(ValueError, match="from where it is"):
+        trace.main(["p"])
 
 
 def test_a_saved_map_is_read_and_another_one_is_refused(tmp_path, monkeypatch):

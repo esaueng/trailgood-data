@@ -812,14 +812,13 @@ class Build:
 
         return follows
 
-    def _settled(self, drawing, mapped, other, reach: float) -> bool:
+    def _settled(self, around, mapped, other) -> bool:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.
 
-        The map is `drawing`, good to within `reach`. Where the two are so close that it shows both, that speaks against it.
+        `around` is where the map shows it, as good as it is. Where the two are so close that it shows both, that speaks against it.
         What is left may be no more than the two could differ by without a map, and not all in one place.
         """
         theirs, ours = _lines(shapely.difference(other, mapped.buffer(NEAR))), _lines(shapely.difference(mapped, other.buffer(NEAR)))
-        around = drawing.buffer(reach)
         # A branch can have forks of its own, and the map can lose it for a moment. It is one branch all the same.
         places = []
         for p in (p for g in theirs for p in _lines(shapely.intersection(g, around))):
@@ -863,7 +862,8 @@ class Build:
         chosen = "picture" in h and "draw" not in h  # out of the agency's lines with this name, which stands for more
         if "picture" in h:
             printed_on, trails = self.pictures[h["picture"]]
-            if not (drawing := [f["g"] for f in trails if f["p"]["name"] == h["trail"]]):
+            drawn = [f for f in trails if f["p"]["name"] == h["trail"]]
+            if not (drawing := [f["g"] for f in drawn]):
                 raise ValueError(f"{h['id']}: the map {h['picture']} has no {h['trail']}")
             if h.get("draw") != "OpenStreetMap" and not official:
                 lines = []  # what OpenStreetMap has under this name is another trail
@@ -889,6 +889,8 @@ class Build:
             whole, new, ways, extra = self._completed(whole, own, area)
             links, added = links + new, added + ways
         inside = self._inside(h, whole)
+        filled = [way for way, about in zip(added, links, strict=True) if "own" in about]  # holes in the agency's line
+        theirs_alone = [*extra, *filled] if extra else []  # no difference, but the parts that `both` is for
         for way in [*added, *extra] if roads is not None else []:
             on = shapely.union_all(self.roads.geometries[self.roads.query(way, predicate="intersects")])
             roads += _lines(shapely.intersection(way, on.buffer(0.01)))
@@ -947,8 +949,7 @@ class Build:
             shown = (shown * measured + sum(share * miles(way) for way, share in both)) / total
             if shown > 0.1 or extra:
                 sources.append("OpenStreetMap")
-            alone = sum(miles(p) for p in extra) + sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
-            if extra and alone >= 0.05:
+            if (alone := sum(map(miles, theirs_alone))) >= 0.05:
                 remarks.append(f"Only OpenStreetMap shows {alone:.1f} mi of this trail. The agency leaves that part out")
         listed = dict.fromkeys(self.others, 0.0)  # miles of this trail that the DNR lists, but not for walkers
         if same := [p for names, f in self.ridden if names & wanted and not chosen and inside(f["g"]) for p in shapely.get_parts(f["g"])]:
@@ -961,24 +962,27 @@ class Build:
             others = [p for g in others for p in _lines(shapely.intersection(g, self.area))]
         if close := [g for g in others if h.get("draw") == "both" or g.distance(mapped) < 2000]:
             close = shapely.multilinestrings([p for g in close for p in shapely.get_parts(g)])
-            stray = 1 - covered(close, [*shapely.get_parts(mapped), *extra], NEAR)
+            known = [*shapely.get_parts(mapped), *theirs_alone]
+            stray = 1 - covered(close, known, NEAR)
             if dnr and not drawn_by_osm:
                 # The agency knows the rest of the trail, but does not list it for hiking.
-                known, have = [*shapely.get_parts(mapped), *extra], [*shapely.get_parts(whole)]
+                have = [*shapely.get_parts(whole)]
                 for users, lines in self.others.items():
                     before = covered(close, have, NEAR)
                     known, have = known + lines, have + lines
                     listed[users] = max(listed[users], (covered(close, have, NEAR) - before) * miles(close))
                     stray = 1 - covered(close, known, NEAR)
             # The ends of a filled hole are near the agency's line, but all of it is OpenStreetMap's.
-            filled = 0 if extra else sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
-            differ = [x if share > 1 - AGREE and x > 0.2 else 0 for share, x in ((stray, stray * miles(close)), (filled / total, filled))]
+            hole = 0 if extra else sum(map(miles, filled))
+            differ = [x if share > 1 - AGREE and x > 0.2 else 0 for share, x in ((stray, stray * miles(close)), (hole / total, hole))]
             if any(differ):
                 has, lacks = ("the agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
                 shows = f"{has[0].upper()}{has[1:]} shows {max(differ):.1f} mi of this trail where {lacks} does not"
-                reach = drawing and max(NEAR, printed_on["accuracy"])
+                # Each page of a map is as good as its own road crossings.
+                good = [max(NEAR, f["p"].get("accuracy", printed_on["accuracy"])) for f in drawn] if drawing else []
+                around = shapely.union_all(shapely.buffer(drawing, good)) if drawing else None
                 # No map says that a trail follows the agency where a hole in the agency's line was filled.
-                if drawing and not chosen and not differ[1] and self._settled(shapely.union_all(drawing), mapped, close, reach):
+                if drawing and not chosen and not differ[1] and self._settled(around, mapped, close):
                     remarks.append(f"{shows}. This follows {lacks}, as {their_map} does")
                 else:
                     issues.append(shows)
