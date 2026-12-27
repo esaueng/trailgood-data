@@ -259,6 +259,13 @@ def test_a_trail_beside_the_line_of_its_bridge_is_on_it(hike):
     assert not hike({"dnr": ["A"]}, trails, below, beside=osm)["links"]
 
 
+def test_a_trail_that_is_drawn_only_at_the_ends_of_its_bridge_is_on_it(hike):
+    trails = [dnr("A", (0, 0), (954, 0)), dnr("A", (976, 0), (980, 0), (1000, 30), (1000, 1000), number=2)]
+    below = [way(2, (954, -30), (954, 30), (1000, 30))]
+    links = [hike({"dnr": ["A"]}, trails, below, beside=[way(1, (950, 0), (980, 0), highway="residential", **tags)])["links"] for tags in ({}, {"bridge": "yes"})]
+    assert [len(x) for x in links] == [1, 0]
+
+
 @pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
 def test_a_hole_is_not_filled_from_the_middle_of_a_bridge(hike, tags):
     # The agency's line ends on the deck, and the path of that name is below it.
