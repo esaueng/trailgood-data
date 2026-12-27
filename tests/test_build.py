@@ -245,6 +245,43 @@ def test_no_link_steps_onto_a_bridge_from_below(hike, drawn, tags):
     assert len(found["links"]) == (0 if tags else 1)
 
 
+def test_a_bridge_over_the_agency_trail_is_no_junction(hike):
+    osm = [way(1, (1000, -800), (1000, -80), name="Oak"), way(2, (1000, -80), (1000, 80), name="Oak", bridge="yes"), way(3, (1000, 80), (1000, 800), name="Oak")]
+    found = hike(BOTH, [dnr("A", (0, 0), (2000, 0))], osm)
+    assert found["shape"] == "one_way" and "OpenStreetMap shows 1.0 mi" in found["issues"][0]
+
+
+@pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
+def test_a_hole_is_not_filled_from_the_middle_of_a_bridge(hike, tags):
+    # The agency's line ends on the deck, and the path of that name is below it.
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1200, 0), (2000, 0), number=2)]
+    osm = [way(1, (900, 0), (1100, 0), **tags), way(2, (1000, 0), (1200, 0), name="Oak")]
+    assert len(hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["links"]) == (0 if tags else 1)
+
+
+@pytest.mark.parametrize("highway", ["path", "residential"])
+def test_a_link_leaves_a_bridge_of_the_trail_at_its_end(hike, highway):
+    # The trail is on another bridge further back.
+    osm = [way(1, (0, 0), (950, 0), name="Oak"), way(2, (950, 0), (1000, 0), name="Oak", bridge="boardwalk"), way(3, (1060, 0), (2000, 0), name="Oak")]
+    osm += [way(5, (-20, 0), (0, 0), name="Oak", bridge="yes")]
+    found = hike({"osm": ["Oak"]}, osm=osm, beside=[way(4, (1003, 0), (1060, 0), highway=highway)])
+    assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [60]
+
+
+@pytest.mark.parametrize("drawn", [None, "OpenStreetMap"])
+def test_a_bridge_over_the_end_of_a_trail_does_not_matter(hike, drawn):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1095, 0), (2000, 0), number=2), dnr("B", (1000, 0), (1095, 0), number=3)]
+    osm = [way(1, (1000, -50), (1000, 50), bridge="yes"), way(2, (0, 0), (1000, 0), name="Oak"), way(3, (1095, 0), (2000, 0), name="Oak")]
+    found = hike({"dnr": ["A"], "osm": ["Oak"], "draw": drawn}, trails, osm)
+    assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [95]
+
+
+def test_a_short_rest_of_a_trail_is_added(hike):
+    # Longer than STUB, from where it is NEAR the agency's end.
+    found = hike(BOTH, [dnr("A", (0, 0), (1000, 0))], [way(1, (0, 0), (1055.3, 0), name="Oak")])
+    assert found["trail_miles"] == pytest.approx(0.66)
+
+
 def test_a_filled_hole_is_not_left_out(hike):
     # The DNR lists the hole for bikes, and OpenStreetMap has the trail there for everyone.
     trails = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4500, 0), (9000, 0), number=2)]

@@ -17,6 +17,7 @@ from shapely.geometry import shape
 from .claims import description, record_url
 from .elevation import FEET, Terrain, climb
 from .geometry import (
+    GRID,
     LINK,
     SNAP,
     STUB,
@@ -250,15 +251,14 @@ def _stretches(geometry) -> list:
     return _lines(shapely.line_merge(shapely.multilinestrings(lines))) if lines else []
 
 
-def _without(own, cut, most: float = 0) -> tuple:
+def _without(own, cut) -> tuple:
     """The lines of a trail, and which are bridges, without the stretches `cut`.
 
-    A bridge goes altogether when they are on more than the share `most` of it. One that begins where the bridge ends
-    may reach NEAR onto it.
+    A bridge with one of them on it goes altogether. One that begins where the bridge ends may reach NEAR onto it.
     """
     (paths, bridges), cut = own, shapely.union_all(shapely.buffer(cut, TOUCH))
     on, metres = shapely.length(shapely.intersection(paths, cut)), shapely.length(paths)
-    kept = ~bridges | ((on <= np.maximum(NEAR + 2 * TOUCH, most * metres)) & (on < metres - TOUCH))
+    kept = ~bridges | ((on <= NEAR + 2 * TOUCH) & (on < metres - TOUCH))
     paths, bridges = paths[kept], bridges[kept]
     return np.where(bridges, paths, shapely.difference(paths, cut)), bridges
 
@@ -473,8 +473,12 @@ class Build:
         """
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
+        # The bridges that the trail itself is on, and not those over it.
+        every, sealed = self.paths["road"]
+        decks = every.geometries[[k for k in np.unique(every.query(parts, predicate="dwithin", distance=GRID)[1]) if sealed[k]]]
+        decks = decks[shapely.length(shapely.intersection(whole, shapely.buffer(decks, GRID))) > STEP]
 
-        def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, decks=(), **about) -> None:
+        def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, **about) -> None:
             way = link(parts[i], parts[j], paths[~bridges], paths[bridges], longest, decks)
             if way is not None and _meets_only_at_ends(way, whole, paths[bridges]) and self._open(way, source):
                 links.append({"source": source, "metres": round(way.length), **about})
@@ -488,8 +492,6 @@ class Build:
             if group[i] == group[j]:
                 continue
             around = _between(parts[i], parts[j]) if anywhere else shapely.shortest_line(parts[i], parts[j]).buffer(LINK)
-            every, sealed = self.paths["road"]
-            decks = every.geometries[[k for k in every.query(around, predicate="intersects") if sealed[k]]]
             for source in ("road",) if on_road else ("agency", "OpenStreetMap"):
                 tree, sealed = self.paths[source]
                 found = tree.query(around, predicate="intersects")
@@ -499,7 +501,7 @@ class Build:
                 paths = np.where(sealed[found], tree.geometries[found], shapely.intersection(tree.geometries[found], around))
                 if group[i] != group[j]:
                     about = {"road": True} if on_road else {}  # or a sidewalk
-                    close_gap(i, j, paths, sealed[found], "OpenStreetMap" if on_road else source, decks=decks, **about)
+                    close_gap(i, j, paths, sealed[found], "OpenStreetMap" if on_road else source, **about)
         if own and len(set(group)) > 1:
             # Only where it leaves the agency's line, so that no stretch counts twice.
             sealed = own[1]
@@ -546,7 +548,7 @@ class Build:
         """
         twice = self._drawn_twice(whole, own)
         own = _without(self._for_walkers(own), twice)
-        rest = _stretches(shapely.union_all(_without(own, [whole.buffer(NEAR)], 0.5)[0]))
+        rest = _stretches(shapely.union_all(_without(own, [whole.buffer(NEAR - TOUCH)])[0]))
         # The bits that are left where such a stretch begins mean nothing.
         rest = [p for p in rest if p.length > (LINK if p.dwithin(shapely.union_all(twice), 2 * TOUCH) else STUB)]
         while rest:

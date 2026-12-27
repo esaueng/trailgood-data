@@ -148,7 +148,8 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
                 yield line.project(point)
 
     bridges = [p for g in (*(closed if closed is not None else ()), *decks) for p in shapely.get_parts(g)]
-    bridges = shapely.MultiLineString([*bridges, *(p for k, p in lines if k >= len(paths))])
+    # Each of them once, as an end that two of them share is in the middle of a longer bridge.
+    bridges = shapely.MultiLineString(list({p.wkb: p for p in [*bridges, *(p for k, p in lines if k >= len(paths))]}.values()))
     ground = {key(c) for k, p in lines if k < len(paths) for c in p.coords}
     ramps = shapely.MultiPoint([*shapely.boundary(bridges).geoms, *(c for p in bridges.geoms for c in p.coords if key(c) in ground)])
     uses = Counter(n for _, line in lines for n in {key(c) for c in line.coords})
