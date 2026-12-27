@@ -1,0 +1,139 @@
+name: Weather
+
+# Makes the forecast, the rain map and the alerts for the app from the open data of the National Weather Service, about once
+# an hour, and publishes them as the release `weather`. It shares nothing with the daily check but the key.
+
+on:
+  schedule:
+    # The models of the hour before are there at about 25 past. GitHub starts such runs late, by hours when it is busy, or not
+    # at all. So there is a second one, which ends after a few seconds when what is out is new enough.
+    - cron: "28 * * * *"
+    - cron: "53 * * * *"
+  workflow_dispatch:
+    inputs:
+      anyway:
+        description: Make a new edition even though the last one is less than 40 minutes old
+        type: boolean
+        default: false
+  # Builds with real data, and publishes nothing.
+  pull_request:
+    paths:
+      - ".github/workflows/weather.yml"
+      - "weather/**"
+      - "trailgood/weather*.py"
+      - "trailgood/forecast.py"
+      - "trailgood/rain.py"
+      - "trailgood/alerts.py"
+      - "trailgood/areas.py"
+      - "trailgood/grib.py"
+      - "trailgood/grids.py"
+      - "trailgood/noaa.py"
+      - "trailgood/publish.py"
+
+permissions: {}
+
+concurrency:
+  group: weather-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # A red run every hour would be a mail every hour. The job `watch` says once when something stays broken.
+    continue-on-error: ${{ github.event_name != 'pull_request' }}
+    permissions:
+      contents: read
+    outputs:
+      made: ${{ steps.upload.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - id: need
+        env:
+          ANYWAY: ${{ github.event_name == 'pull_request' || inputs.anyway }}
+        run: |
+          if [ "$ANYWAY" = true ]; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            python -m trailgood.weather_publish needed >> "$GITHUB_OUTPUT"
+          fi
+      # Not the whole project: this is all that the weather needs.
+      - if: steps.need.outputs.needed == 'true'
+        run: |
+          pip install --only-binary ":all:" "numpy>=2" "shapely>=2.0" "pillow>=10"
+      # What could be made goes out even when a part could not.
+      - id: make
+        if: steps.need.outputs.needed == 'true'
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        run: python -m trailgood.weather build
+      - id: upload
+        if: steps.need.outputs.needed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weather
+          path: out/weather
+          retention-days: 1
+          if-no-files-found: error
+
+  # Apart from the build, so that nothing downloaded or installed there can write to the repository or see the key.
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.made == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    environment: publish
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: weather
+          path: out/weather
+      # The key is for this step alone. It installs nothing.
+      - name: Publish the weather
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+          INDEX_SIGNING_KEY_ID: ${{ vars.INDEX_SIGNING_KEY_ID }}
+        run: python3 -m trailgood.weather_publish publish out/weather
+
+  # Looks at what phones get, whatever went wrong before. One missed hour is nothing. When something is hours old, there is
+  # one issue and one red run, and the issue is closed when all is well again.
+  watch:
+    needs: [build, publish]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Say once when the weather is out of date
+        run: |
+          late=$(python3 -m trailgood.weather_publish late)
+          open=$(gh issue list --label weather-failing --state open --json number --jq '.[].number')
+          if [ -n "$late" ] && [ -z "$open" ]; then
+            gh label create weather-failing --description "The weather for the app is not renewed" --color B60205 --force
+            gh issue create --title "The app gets no new weather" --label weather-failing \
+              --body "Trails and closures are not affected. Out of date: $late. Run in which this was noticed: $RUN"
+            echo "::error::Out of date: $late" && exit 1
+          elif [ -z "$late" ]; then
+            for number in $open; do gh issue close "$number" --comment "Working again: $RUN"; done
+          fi
