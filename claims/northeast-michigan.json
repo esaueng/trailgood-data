@@ -7,9 +7,15 @@
     {"hikes": ["besser-bell-pathway"], "miles": 1, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "this 1-mile foot trail winds through"},
     {"hikes": ["alpena-bi-path"], "miles": 18.5, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "Approximately 18.5 miles long"},
     {"hikes": ["algonquin-trail-negwegon", "chippewa-trail-negwegon", "potawatomi-trail-negwegon"], "miles": 10, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "a hidden treasure with 10 miles of hiking trails"},
-    {"hikes": ["thompsons-harbor-main-trail", "thompsons-harbor-loop-1", "thompsons-harbor-loop-2", "thompsons-harbor-loop-3"], "miles": 6, "measures": "total", "url": "https://www.visitalpena.com/?p=2373", "quote": "a network of 6 miles of rustic trails"},
+    {"hikes": ["thompsons-harbor-loop-1", "thompsons-harbor-loop-2", "thompsons-harbor-loop-3"], "miles": 6, "measures": "total", "url": "https://www.visitalpena.com/?p=2373", "quote": "a network of 6 miles of rustic trails"},
     {"hikes": ["north-eastern-state-trail"], "miles": 70, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "travels over 70+ miles along a former railroad grade to Cheboygan"},
-    {"hikes": ["hoeft-hardwoods-trail", "hoeft-beach-trail", "hoeft-mountain-bike-trail", "hoeft-nagel-creek-trail", "hoeft-pavilion-trail"], "miles": 4.5, "measures": "total", "url": "https://www.visitalpena.com/?p=2373", "quote": "the park also features 4.5 miles of hiking trails"},
-    {"hikes": ["ocqueoc-falls-pathway"], "miles": 6.3, "measures": "longest_loop", "url": "https://www.michigantrailmaps.com/member-detail/ocqueoc-falls-bicentennial-pathway", "quote": "2.8, 3.5, 4.9 and 6.3 miles"}
+    {"hikes": ["hoeft-hardwoods-trail", "hoeft-beach-trail", "hoeft-nagel-creek-trail", "hoeft-pavilion-trail"], "miles": 4.5, "measures": "total", "url": "https://www.visitalpena.com/?p=2373", "quote": "the park also features 4.5 miles of hiking trails"},
+    {"hikes": ["ocqueoc-falls-pathway"], "miles": 6.3, "measures": "longest_loop", "url": "https://www.michigantrailmaps.com/member-detail/ocqueoc-falls-bicentennial-pathway", "quote": "2.8, 3.5, 4.9 and 6.3 miles"},
+    {"hikes": ["algonquin-trail-negwegon"], "miles": 3.7, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/negwegon-state-park-chippewa-trail/", "quote": "A crossover spur labeled Algonquin Trail shortens the loop to 3.7 miles"},
+    {"hikes": ["chippewa-trail-negwegon"], "miles": 7, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/negwegon-state-park-chippewa-trail/", "quote": "Departing to the north is the Chippewa Trail, a 7-mile loop past all four backcountry campsites"},
+    {"hikes": ["thompsons-harbor-loop-2"], "miles": 1.4, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/thompsons-harbor-state-park", "quote": "1.4 miles (Loop 2) to 2.6 miles (Loop 3)"},
+    {"hikes": ["thompsons-harbor-loop-3"], "miles": 2.6, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/thompsons-harbor-state-park", "quote": "1.4 miles (Loop 2) to 2.6 miles (Loop 3)"},
+    {"hikes": ["thompsons-harbor-loop-1", "thompsons-harbor-loop-2", "thompsons-harbor-loop-3"], "miles": 5.2, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/thompsons-harbor-state-park", "quote": "easily combined for a 5.2-mile hike"},
+    {"hikes": ["huron-sunrise-trail"], "miles": 11, "measures": "total", "url": "https://rogerscity.com/huron-sunrise-trail.html", "quote": "An 11-mile paved system"}
   ]
 }

@@ -81,6 +81,7 @@ def fetch_all(region: dict, cache: Path, quick: bool = False) -> None:
         ("dnr_hiking", f"{DNR}/2", {}, "OBJECTID"),
         ("dnr_closures", f"{DNR}/0", {}, "OBJECTID"),
         ("dnr_reroutes", f"{DNR}/1", {}, "OBJECTID"),
+        ("dnr_motorized", f"{DNR}/16", {"where": "TrailUseCategory='Motorized'"}, "OBJECTID"),
         ("usfs_trails", USFS, box, "objectid"),
     ]
 

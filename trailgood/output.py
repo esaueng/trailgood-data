@@ -91,9 +91,12 @@ def report(hikes: list[dict], unassigned: list[str], region: dict) -> str:
             continue
         text += ["", f"## {TITLES[level]}", ""]
         for h in group:
-            shown = "" if h["other_source_shows"] is None else f", OpenStreetMap shows {h['other_source_shows']:.0%}"
+            other = "the DNR" if h["sources"][0] == "OpenStreetMap" else "OpenStreetMap"
+            shown = "" if h["other_source_shows"] is None else f", {other} shows {h['other_source_shows']:.0%}"
             text.append(f"- **{h['name']}** ({h['place']}): {h['trail_miles']} mi, {h['shape'].replace('_', ' ')}{shown}")
-            text += [f"  - {i}" for i in h["issues"]]
+            text += [f"  - {i}" for i in [*h["issues"], *h["remarks"]]]
+            if h["links"]:
+                text.append(f"  - {len(h['links'])} small gaps closed along other mapped paths, {sum(x['metres'] for x in h['links'])} m in all")
             if level in ("needs_review", "unverified"):
                 text.append(f"  - To approve: `{h['id']}` digest `{h['digest']}`")
     return "\n".join(text) + "\n"

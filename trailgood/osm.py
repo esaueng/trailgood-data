@@ -10,6 +10,15 @@ from osmium.osm import NODE, RELATION, WAY
 
 TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestrian"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
+FORMAT = 2  # raise this whenever what extract() writes changes, so that an old file is not misread
+
+
+def walkable(tags) -> bool:
+    """Whether people on foot may use a way, as far as OpenStreetMap says."""
+    foot = tags.get("foot")
+    if foot in ("yes", "designated", "permissive"):
+        return True
+    return foot not in ("no", "private", "customers") and tags.get("access") not in ("no", "private", "customers")
 
 
 def _way_lines(pbf: Path, ids: set[int]) -> dict[int, list[tuple[float, float]]]:
@@ -46,7 +55,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
     lines = _way_lines(pbf, {w for ways in borders.values() for w in ways})
     route_ways = {w for r in routes for w in r["ways"]}
 
-    trails, parking = [], []
+    trails, parking, crossings = [], [], []
     everything = (
         osmium.FileProcessor(str(pbf), NODE | WAY)
         .with_locations()
@@ -65,9 +74,13 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
             if tags.get("access") not in ("private", "no", "customers"):
                 centre = shapely.centroid(shapely.linestrings(points))
                 parking.append({"id": f"way/{w.id}", "lon": centre.x, "lat": centre.y, "name": tags.get("name")})
-        elif kind and tags.get("footway") not in ("sidewalk", "crossing"):
-            keep = ("highway", "name", "surface", "access", "foot")
-            trails.append({"id": w.id, "tags": {k: tags[k] for k in keep if k in tags}, "line": points})
+            continue
+        keep = ("highway", "name", "surface", "access", "foot", "bridge", "tunnel")
+        kept = {"id": w.id, "tags": {k: tags[k] for k in keep if k in tags}, "line": points}
+        if "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
+            crossings.append(kept)
+        elif kind and tags.get("footway") != "sidewalk":
+            trails.append(kept)
     points_of_interest = osmium.FileProcessor(str(pbf), NODE).with_filter(
         TagFilter(("highway", "trailhead"), ("amenity", "parking"))
     )
@@ -85,7 +98,14 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
         counties[county] = shapely.to_wkt(shapely.union_all(rings), rounding_precision=6)
     kept = {t["id"] for t in trails}
     routes = [{**r, "ways": [w for w in r["ways"] if w in kept]} for r in routes]
-    body = {"trails": trails, "routes": [r for r in routes if r["ways"]], "parking": parking, "counties": counties}
+    body = {
+        "format": FORMAT,
+        "trails": trails,
+        "crossings": crossings,
+        "routes": [r for r in routes if r["ways"]],
+        "parking": parking,
+        "counties": counties,
+    }
     part = out.with_suffix(".part")
     part.write_text(json.dumps(body))
     part.replace(out)
