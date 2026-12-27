@@ -33,6 +33,7 @@ OFFICIAL_SLACK = 0.05  # allowed gap between an agency's stated and drawn length
 CLAIM_SLACK = 0.15  # published lengths are rounded
 PARKING = 200.0  # m
 TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding shows
+STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
 DNR_LAYERS = ("dnr_hiking", "dnr_partner", "dnr_hunter", "dnr_rail")
@@ -338,16 +339,24 @@ class Build:
 
     def _follows_closed(self, way) -> bool:
         """Whether `way` runs along a path that OpenStreetMap closes to walkers, and does not only cross it."""
-        near = way.buffer(SNAP)
-        metres = 0.0
+        near, metres = way.buffer(SNAP, cap_style="flat"), 0.0
         for i in self.osm_tree.query(near, predicate="intersects"):
             if walkable(self.osm[i]["tags"]):
                 continue
             for part in _lines(shapely.intersection(self.osm_lines[i], near)):
-                ends = shapely.points([part.coords[0], part.coords[-1]])
-                along = abs(np.subtract(*shapely.line_locate_point(way, ends)))
-                metres += along if along > 0.8 * ends[0].distance(ends[1]) else 0  # within 37 degrees of its direction
-        return metres > SNAP
+                points = shapely.points(shapely.get_coordinates(shapely.segmentize(part, 1.0)))
+                at = shapely.line_locate_point(way, points)
+                # Every metre of it that heads within 37 degrees of the way, or all of it if it does so as a whole, as a zigzag does.
+                along, walked = abs(np.diff(at)), shapely.distance(points[1:], points[:-1])
+                whole, direct = abs(at[-1] - at[0]), points[0].distance(points[-1])
+                metres += max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0)
+        return metres > min(SNAP, way.length / 2)
+
+    def _open(self, way, source: str) -> bool:
+        """Whether a link avoids the paths that are closed to walkers. OpenStreetMap's open paths do, but not the steps onto them."""
+        steps = [shapely.LineString(way.coords[:2]), shapely.LineString(way.coords[-2:])]
+        parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
+        return not any(self._follows_closed(x) for x in parts)
 
     def _linked(self, whole) -> tuple:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links."""
@@ -363,9 +372,7 @@ class Build:
                 close = shapely.intersection(tree.geometries[found], around)
                 bridges = close[sealed[found]]
                 way = link(parts[i], parts[j], close[~sealed[found]], bridges)
-                # An agency's line can lie on a path that is closed to walkers. An open path beside it is tried next.
-                closed = way is not None and source == "agency" and self._follows_closed(way)
-                if way is not None and not closed and _meets_only_at_ends(way, whole, bridges):
+                if way is not None and _meets_only_at_ends(way, whole, bridges) and self._open(way, source):
                     links.append({"source": source, "metres": round(way.length)})
                     added.append(way)
                     group = [group[i] if g == group[j] else g for g in group]

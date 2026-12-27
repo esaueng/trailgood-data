@@ -377,8 +377,19 @@ def test_a_link_may_cross_a_private_path_but_not_follow_it(hike):
         assert links(way(2, (1020 - end, -300), (1020 + end, 300), access="private")) == ["agency"]
     steps = [way(n + 3, (1000 + 8 * n, 3), (1008 + 8 * n, 3), access="private") for n in range(5)]
     zigzag = way(8, *((1000 + 5 * n, 8 * (-1) ** n) for n in range(9)), access="private")
-    assert not links(*steps) and not links(zigzag)
+    joins = way(8, (1008, -300), (1008, 2), (1032, 2), (1032, 300), access="private")
+    assert not links(*steps) and not links(zigzag) and not links(joins)
     assert links(*steps, way(9, (1000, 0), (1000, -3), (1040, -3), (1040, 0))) == ["OpenStreetMap"]
+
+
+@pytest.mark.parametrize(
+    "start, track, linked",
+    [(1009, [(991, 0), (1009, 0)], False), (1002, [(998, 0), (1002, 0)], True), (1009, [(1004.5, -300), (1004.5, 300)], True)],
+)
+def test_the_step_onto_an_open_path_is_not_along_a_private_one(hike, start, track, linked):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1060, 0), (2000, 0))]
+    osm = [way(1, (0, 400), (900, 400)), way(2, (start, 0), (1060, 0)), way(3, *track, access="private")]
+    assert bool(hike({"dnr": ["A"]}, trails, osm)["links"]) == linked
 
 
 def test_a_narrow_private_park_is_private_too(hike):
