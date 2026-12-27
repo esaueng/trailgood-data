@@ -1,0 +1,195 @@
+"""Publish an edition for the app: python3 -m trailgood.publish APP_DIR MAPS_DIR
+
+All files are in one release. New ones go up first, then the index is replaced, and last of all the files go that no
+index of the last two weeks names. So a phone always finds what its index names, and when anything fails before the index
+is replaced, the last edition stays. Only the standard library and the `gh` command.
+
+The private key comes from INDEX_SIGNING_KEY and is never written anywhere. Without it everything but the index goes up.
+"""
+
+import base64
+import binascii
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from . import ed25519, edition
+
+ROOT = Path(__file__).resolve().parent.parent
+TAG = "app-files"
+KEPT = 14 * 86400  # s: how long a phone can go on with an index it has read
+COPY = re.compile(rf"index-{edition.FORMAT}-[0-9a-f]{{16}}\.json")  # an index that was replaced
+OURS = re.compile(r"[a-z]+(-[a-z]+)*-[0-9a-f]{16}\.(json\.gz|pmtiles|txt)")
+NOTES = (
+    "Files for the TrailGood app, which finds them through index-1.json. Every other name comes from the content of the file. "
+    "Trails change and close: posted signs and official notices come first."
+)
+
+
+class Release:
+    """The release on GitHub."""
+
+    def __init__(self, repo: str, commit: str):
+        self.repo = repo
+        found = self._gh("api", f"repos/{repo}/releases/tags/{TAG}", check=False)
+        if found.returncode and b"HTTP 404" not in found.stderr:  # only one that does not exist yet is made
+            raise RuntimeError(found.stderr.decode())
+        if found.returncode:
+            more = ("--target", commit, "--latest=false", "--title", "Files for the app", "--notes", NOTES)
+            self._gh("release", "create", TAG, "--repo", repo, *more)
+            found = self._gh("api", f"repos/{repo}/releases/tags/{TAG}")
+        self.id = json.loads(found.stdout)["id"]
+
+    def _gh(self, *command: str, check: bool = True):
+        done = subprocess.run(["gh", *command], capture_output=True, check=False)
+        if check and done.returncode:
+            raise RuntimeError(f"gh {' '.join(command[:3])}: {done.stderr.decode()}")
+        return done
+
+    def assets(self) -> dict[str, dict]:
+        pages = self._gh("api", "--paginate", "--slurp", f"repos/{self.repo}/releases/{self.id}/assets?per_page=100")
+        return {a["name"]: a for page in json.loads(pages.stdout) for a in page}
+
+    def read(self, asset: dict) -> bytes:
+        return self._gh("api", "-H", "Accept: application/octet-stream", f"repos/{self.repo}/releases/assets/{asset['id']}").stdout
+
+    def upload(self, files: dict[str, Path]) -> None:
+        with tempfile.TemporaryDirectory() as folder:  # the name on GitHub is the name of the file
+            for name, path in files.items():
+                (Path(folder) / name).symlink_to(path.resolve())
+            self._gh("release", "upload", TAG, "--repo", self.repo, *(str(Path(folder) / name) for name in files))
+
+    def rename(self, asset: dict, name: str) -> None:
+        self._gh("api", "-X", "PATCH", f"repos/{self.repo}/releases/assets/{asset['id']}", "-f", f"name={name}")
+
+    def delete(self, asset: dict) -> None:
+        self._gh("api", "-X", "DELETE", f"repos/{self.repo}/releases/assets/{asset['id']}")
+
+
+def copy_name(signed: bytes) -> str:
+    return f"index-{edition.FORMAT}-{hashlib.sha256(signed).hexdigest()[:16]}.json"
+
+
+def signer(keys: Path) -> tuple[str, bytes, bytes] | None:
+    """The key id, private and public key, or None when there is no key. Taken out of what other commands can see."""
+    secret, key_id = os.environ.pop("INDEX_SIGNING_KEY", "").strip(), os.environ.get("INDEX_SIGNING_KEY_ID", "").strip()
+    if not secret:
+        return None
+    public = edition.public_key(keys, key_id)
+    try:
+        seed = base64.b64decode(secret, validate=True)
+        belongs = ed25519.public_key(seed) == public
+    except (binascii.Error, ValueError):
+        raise ValueError("INDEX_SIGNING_KEY is not the base64 text of 32 bytes") from None
+    if not belongs:
+        raise ValueError(f"INDEX_SIGNING_KEY does not belong to keys/{key_id}.pub")
+    return key_id, seed, public
+
+
+def whole(asset: dict | None, size: int, digest: str) -> bool:
+    """Whether a file is on GitHub as it should be. GitHub does not know the digest of every old file."""
+    if asset is None or asset["state"] != "uploaded" or asset["size"] != size:
+        return False
+    return asset.get("digest") in (None, f"sha256:{digest}")
+
+
+def add(release, files: dict[str, Path], sums: dict[str, tuple[int, str]]) -> None:
+    """Uploads what is not there yet, and makes sure that all of it has arrived."""
+    there = release.assets()
+    missing = {name: path for name, path in files.items() if not whole(there.get(name), *sums[name])}
+    for name in missing.keys() & there.keys():  # an upload that broke off: nobody can use it, and it is in the way
+        release.delete(there[name])
+    if missing:
+        release.upload(missing)
+        there = release.assets()
+    if lost := [name for name in files if not whole(there.get(name), *sums[name])]:
+        raise RuntimeError(f"Not uploaded as they should be: {', '.join(lost)}")
+    print(f"Uploaded {len(missing)} files, {sum(sums[n][0] for n in missing) / 1e6:.1f} MB. {len(files) - len(missing)} were there.")
+
+
+def past(release) -> dict[str, dict]:
+    """The payload of every index in the release, by its name. One whose replacement broke off halfway is put back."""
+    there = release.assets()
+    found = {name: edition.read(release.read(a)) for name, a in there.items() if name == edition.INDEX or COPY.fullmatch(name)}
+    if found and edition.INDEX not in found:
+        newest = max(found, key=lambda name: found[name]["edition"])
+        release.rename(there[newest], edition.INDEX)
+        found[edition.INDEX] = found.pop(newest)
+    return found
+
+
+def replace_index(release, signed: bytes) -> str | None:
+    """GitHub cannot replace a file in one step. So the new one goes up under another name first, and only names change.
+
+    Returns the name that the old one has now.
+    """
+    name = copy_name(signed)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / name
+        path.write_bytes(signed)
+        add(release, {name: path}, {name: (len(signed), hashlib.sha256(signed).hexdigest())})
+    there = release.assets()
+    old = there.get(edition.INDEX)
+    aside = copy_name(release.read(old)) if old else None
+    if old:
+        release.rename(old, aside)
+    try:
+        release.rename(there[name], edition.INDEX)
+    except Exception:
+        if old:
+            release.rename(old, edition.INDEX)
+        raise
+    return aside
+
+
+def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> list[str]:
+    """The files that no index names that was the newest one at any time in the last two weeks."""
+    order = sorted(indexes, key=lambda name: indexes[name]["edition"], reverse=True)
+    recent = [name for name in order if indexes[name]["edition"] >= now - KEPT]
+    kept = {*recent, *order[len(recent) : len(recent) + 1], edition.INDEX}  # the one before was the newest until then
+    named = needed | {f["name"] for name in kept & indexes.keys() for f in edition.files(indexes[name])}
+    return sorted(n for n in names if (COPY.fullmatch(n) and n not in kept) or (OURS.fullmatch(n) and n not in named))
+
+
+def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float) -> None:
+    indexes = past(release)
+    sums = {f["name"]: (f["bytes"], f["sha256"]) for f in edition.files(draft)}
+    add(release, files, sums)
+    if key:
+        key_id, seed, public = key
+        number = max([int(now), *(body["edition"] + 1 for body in indexes.values())])
+        body = edition.payload(draft, areas, number, datetime.fromtimestamp(now, UTC))
+        if aside := replace_index(release, edition.index(body, key_id, seed, public)):
+            indexes[aside] = indexes[edition.INDEX]
+        indexes[edition.INDEX] = json.loads(body)
+        print(f"Edition {number} is out, signed with {key_id}.")
+    else:
+        print("::warning title=No index for the app::INDEX_SIGNING_KEY is not set, so the index was not replaced. Phones keep the edition they have.")
+    there = release.assets()
+    gone = unused(there, indexes, set(files), now)
+    try:
+        for name in gone:
+            release.delete(there[name])
+        print(f"Deleted {len(gone)} files that are no longer used.")
+    except RuntimeError as error:  # everything is out. The next run tries again.
+        print(f"::warning title=Old files were not deleted::{' '.join(str(error).split())}")
+
+
+def main(app: Path, maps: Path) -> None:
+    key = signer(ROOT / "keys")  # first, so that a wrong key stops everything and no other command sees it
+    areas = edition.regions(ROOT)
+    draft = json.loads((app / edition.DRAFT).read_text())
+    files = edition.gather(draft, areas, app, maps)
+    release = Release(os.environ["GH_REPO"], os.environ.get("GITHUB_SHA", "main"))
+    publish(release, draft, files, areas, key, time.time())
+
+
+if __name__ == "__main__":
+    main(*map(Path, sys.argv[1:3]))
