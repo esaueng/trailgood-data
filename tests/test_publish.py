@@ -83,7 +83,10 @@ def made(tmp_path):
             return file
 
         draft = {kind: one(kind, ending) for kind, ending in edition.WHOLE.items()}
-        draft["regions"] = [{"id": "east", "hikes": 1} | {k: one(k, e, "east") for k, e in edition.REGIONAL.items()}]
+        manifest = tmp_path / "east" / "manifest.json"
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_text("{}")
+        draft["regions"] = [{"id": "east", "hikes": 1, "manifest": edition.digest(manifest)} | {k: one(k, e, "east") for k, e in edition.REGIONAL.items()}]
         return draft, edition.gather(draft, AREAS, app, maps)
 
     return make
@@ -333,14 +336,20 @@ def test_an_incomplete_upload_is_never_announced(made):
 
 def test_without_a_key_only_the_index_is_left_out(made, capsys):
     github = GitHub()
-    publish.publish(github, *made(), AREAS, None, START)
+
+    def without(edition, now):
+        with pytest.raises(SystemExit) as end:  # so that the alarm stays
+            publish.publish(github, *edition, AREAS, None, now)
+        assert end.value.code == 1
+
+    without(made(), START)
     assert len(github.files) == 7 and edition.INDEX not in github.files
-    assert "::warning title=No index for the app::" in capsys.readouterr().out
-    publish.publish(github, *made(closures="b"), AREAS, None, START + 60)
+    assert "::error title=No index for the app::" in capsys.readouterr().out
+    without(made(closures="b"), START + 60)
     assert len(github.files) == 7  # what no index ever named does not pile up
     # Nor does a missing key take anything away from phones that have an index, however long it lasts.
     publish.publish(github, *made(closures="c"), AREAS, KEY, START + 120)
-    publish.publish(github, *made(closures="d"), AREAS, None, START + 90 * DAY)
+    without(made(closures="d"), START + 90 * DAY)
     assert current(github)["edition"] == START + 120 and complete(github)
 
 

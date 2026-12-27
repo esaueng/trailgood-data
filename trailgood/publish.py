@@ -4,7 +4,7 @@ All files are in one release. New ones go up first, then the index is replaced, 
 index of the last two weeks names. So a phone always finds what its index names, and when anything fails before the index
 is replaced, the last edition stays. Only the standard library and the `gh` command.
 
-The private key comes from INDEX_SIGNING_KEY and is never written anywhere. Without it everything but the index goes up.
+The private key comes from INDEX_SIGNING_KEY and is never written anywhere. Without it everything but the index goes up, and the job fails.
 """
 
 import base64
@@ -179,7 +179,7 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
         indexes[edition.INDEX] = json.loads(body)
         print(f"Edition {number} is out, signed with {key_id}.")
     else:
-        print("::warning title=No index for the app::INDEX_SIGNING_KEY is not set, so the index was not replaced. Phones keep the edition they have.")
+        print("::error title=No index for the app::INDEX_SIGNING_KEY is not set, so the index was not replaced. Phones keep the edition they have.")
     there = release.assets()
     gone = unused(there, indexes, set(files), now)
     try:
@@ -188,6 +188,8 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
         print(f"Deleted {len(gone)} files that are no longer used.")
     except RuntimeError as error:  # everything is out. The next run tries again.
         print(f"::warning title=Old files were not deleted::{' '.join(str(error).split())}")
+    if not key:  # phones got nothing new, so this must not look as if they had
+        raise SystemExit(1)
 
 
 def main(app: Path, maps: Path) -> None:

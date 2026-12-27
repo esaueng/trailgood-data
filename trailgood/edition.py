@@ -21,11 +21,20 @@ HEX = re.compile(r"[0-9a-f]{64}")
 KEY_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
+def digest(path: Path) -> str:
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def about(path: Path, stem: str, ending: str) -> dict:
     """What the index says about a file. Its name comes from its content, so what has a name never changes."""
-    with path.open("rb") as f:
-        digest = hashlib.file_digest(f, "sha256").hexdigest()
-    return {"name": f"{stem}-{digest[:16]}.{ending}", "bytes": path.stat().st_size, "sha256": digest}
+    found = digest(path)
+    return {"name": f"{stem}-{found[:16]}.{ending}", "bytes": path.stat().st_size, "sha256": found}
+
+
+def manifest(out: Path, region: str) -> dict:
+    """The files of a region, as its build wrote them down."""
+    return json.loads((out / region / "manifest.json").read_text())
 
 
 def stored(maps: Path, kind: str, region: str | None = None) -> Path:
@@ -38,7 +47,10 @@ def regions(root: Path) -> list[dict]:
 
 
 def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, Path]:
-    """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down."""
+    """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down.
+
+    Next to `app` are the regions, which must be of the same build: a manifest changes with the data and with the time it was read.
+    """
 
     def one(file: dict, kind: str, ending: str, region: str | None = None) -> tuple[str, Path]:
         stem = f"{kind}-{region}" if region else kind
@@ -53,6 +65,10 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
 
     if [r["id"] for r in draft["regions"]] != [a["id"] for a in areas]:
         raise ValueError("The build does not have exactly the regions in regions/")
+    for r in draft["regions"]:
+        path = app.parent / r["id"] / "manifest.json"
+        if not path.exists() or digest(path) != r["manifest"]:
+            raise ValueError(f"{r['id']} is of another build than the files for the app. Make these again.")
     found = [one(draft[kind], kind, ending) for kind, ending in WHOLE.items()]
     found += [one(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in REGIONAL.items()]
     return dict(found)

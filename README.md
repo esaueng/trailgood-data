@@ -134,8 +134,8 @@ maps of the regions, and checks the signature and every file. Without `--from` i
 
 ### The key
 
-The job that publishes runs in the GitHub environment `publish` and reads the secret `INDEX_SIGNING_KEY`, the 32 bytes of the private key as
-base64, and the variable `INDEX_SIGNING_KEY_ID`, such as `app-1`. Without the secret it publishes everything but the index, and a warning says so. A
+The job that publishes the files for the app runs in the GitHub environment `publish` and reads the secret `INDEX_SIGNING_KEY`, the 32 bytes of the private key as
+base64, and the variable `INDEX_SIGNING_KEY_ID`, such as `app-1`. Without the secret it publishes everything but the index, and fails. A
 key that does not belong to `keys/<id>.pub` stops it. To make one, outside of this folder:
 
 ```sh

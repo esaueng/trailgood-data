@@ -20,7 +20,6 @@ import struct
 import subprocess
 import time
 import zlib
-from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -99,16 +98,6 @@ def in_catalog(region: str, feature: dict) -> dict:
     return {"id": p["id"], "region": region} | {k: p[k] for k in FACTS} | where
 
 
-def twice(ids) -> list[str]:
-    """The hike ids that are used more than once, over all regions."""
-    return sorted(i for i, n in Counter(ids).items() if n > 1)
-
-
-def doubled_ids(root: Path = ROOT) -> list[str]:
-    """Hike ids that two entries in hikes/ share, in one region or in two."""
-    return twice(h["id"] for p in sorted((root / "hikes").glob("*.json")) for h in json.loads(p.read_text())["hikes"])
-
-
 def overview(cache: Path = CACHE) -> None:
     """Downloads one base map of the whole state. Apart from `fetch`, as closures must never wait for it."""
     tool = shutil.which("pmtiles", path=str(ROOT / ".tools")) or shutil.which("pmtiles")
@@ -127,8 +116,6 @@ def overview(cache: Path = CACHE) -> None:
 
 def after_build() -> str:
     """Only after a build of every region, as the app gets all of them in one edition."""
-    if doubled := doubled_ids():
-        raise RuntimeError(f"More than one hike has the id {', '.join(doubled)}")
     draft = make(edition.regions(ROOT), OUT, CACHE)
     small = sum(f["bytes"] for f in edition.files(draft, maps=False))
     return f"app: {sum(r['hikes'] for r in draft['regions'])} hikes, {small / 1e6:.1f} MB without the maps of the regions"
@@ -161,9 +148,13 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
     catalog, closures, read, built = [], {}, None, []
     for area in areas:
         region = area["id"]
+        manifest = edition.manifest(out, region)
+        if any(edition.digest(out / region / name) != manifest["files"][name]["sha256"] for name in pack.DATA):
+            raise RuntimeError(f"{region}: these are not the files that the build wrote")
         trails, sections = (json.loads((out / region / f"{name}.geojson").read_text()) for name in ("hikes", "closures"))
         if read is None:
             read = trails["retrieved"]
+        # Each region says itself when its sources were read, so this is no fault of its data. The app has one date for all.
         if not trails["retrieved"] == sections["retrieved"] == read:
             raise RuntimeError(f"{region} was built from other downloads than the regions before it. Build all of them at once.")
         catalog += [in_catalog(region, f) for f in trails["features"]]
@@ -176,9 +167,11 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
         head = {"type": "FeatureCollection", "region": region, "license": trails["license"], "attribution": CREDIT}
         files = {"trails": save(f"trails-{region}", head | {"features": lasting})}
         files |= {kind: map_file(kind, region) for kind in ("basemap", "terrain")}
-        built.append({"id": region, "hikes": len(lasting)} | files)
-    if doubled := twice(h["id"] for h in catalog):
-        raise RuntimeError(f"More than one hike has the id {', '.join(doubled)}")
+        if any(files[Path(name).stem]["sha256"] != manifest["files"][name]["sha256"] for name in pack.MAPS):
+            raise RuntimeError(f"{region}: these are not the maps that the build used")
+        built.append({"id": region, "hikes": len(lasting), "manifest": edition.digest(out / region / "manifest.json")} | files)
+    if len(closures) != len(catalog):  # `build` looks for this first
+        raise RuntimeError("More than one hike has the same id")
     draft = {
         "catalog": save("catalog", {"hikes": catalog}),
         "closures": save("closures", {"read": read, "hikes": closures}),

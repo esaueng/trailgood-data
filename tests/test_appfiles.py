@@ -6,13 +6,14 @@ import json
 import math
 import re
 import subprocess
+import zipfile
 from datetime import date
 from pathlib import Path
 
 import pytest
 import shapely
 
-from trailgood import appfiles, edition, output
+from trailgood import appfiles, edition, output, pack
 
 AREAS = [{"id": i, "name": i.upper(), "counties": ["C"], "bbox": [-84, 44, -83, 46]} for i in ("east", "west")]
 READ = {"dnr_closures": "2026-12-27T09:00:00+00:00", "also_ottawa": "2026-12-20T09:00:00+00:00"}
@@ -32,6 +33,13 @@ SHUT = {"kind": "closed", "status": "Temporarily Closed", "note": "Bridge out", 
 SHUT |= {"geometry": shapely.multilinestrings([[(-83.400001, 45.000001), (-83.41, 45.0)]])}
 
 
+def write(hikes, area, read, listed, out, maps):
+    """As a build of one region does."""
+    output.write(hikes, [], area, read, listed, out / area["id"])
+    with zipfile.ZipFile(pack.pack(area["id"], maps / area["id"], out / area["id"])) as z:
+        (out / area["id"] / "manifest.json").write_bytes(z.read("manifest.json"))
+
+
 @pytest.fixture
 def build(tmp_path, monkeypatch):
     out, maps = tmp_path / "out", tmp_path / "maps"
@@ -49,7 +57,7 @@ def build(tmp_path, monkeypatch):
 
         monkeypatch.setattr(output, "date", Clock)
         for area, hikes in zip(AREAS, (east or [hike("pine")], west or [hike("oak")]), strict=True):
-            output.write(hikes, [], area, read, {"dnr_closures": listed}, out / area["id"])
+            write(hikes, area, read, {"dnr_closures": listed}, out, maps)
         return appfiles.make(AREAS, out, maps), out / "app"
 
     return make
@@ -66,7 +74,8 @@ def test_another_day_and_closure_change_only_the_closures(build):
     later = {"dnr_closures": "2026-12-28T17:00:00+00:00", "also_ottawa": "2026-12-28T17:00:00+00:00"}
     shut = hike("pine", "partly_closed", [SHUT], digest="b", as_of=later["dnr_closures"])
     second, app = build("2026-12-28", later, 6, [shut])
-    assert [k for k in first if first[k] != second[k]] == ["closures"]
+    before = edition.files(first)
+    assert [f["name"].rsplit("-", 1)[0] for f in edition.files(second) if f not in before] == ["closures"]
     text = (app / second["regions"][0]["trails"]["name"]).read_bytes()
     assert not re.search(rb"2026-|access|closed|digest|listed|retrieved", gzip.decompress(text))
     again, _ = build("2026-12-28", later, 6, [shut])
@@ -164,19 +173,27 @@ def test_a_line_stays_near_the_route():
 
 def test_builds_that_do_not_belong_together_are_refused(build, tmp_path):
     build()
-    output.write([hike("oak")], [], AREAS[1], READ | {"dnr_closures": "later"}, {}, tmp_path / "out" / "west")
+    out, maps = tmp_path / "out", tmp_path / "maps"
+    write([hike("oak")], AREAS[1], READ | {"dnr_closures": "later"}, {}, out, maps)
     with pytest.raises(RuntimeError, match="other downloads"):
-        appfiles.make(AREAS, tmp_path / "out", tmp_path / "maps")
+        appfiles.make(AREAS, out, maps)
+    build()
+    (maps / "west" / "terrain.pmtiles").write_text("another map")
+    with pytest.raises(RuntimeError, match="west: these are not the maps"):
+        appfiles.make(AREAS, out, maps)
+    build_file = out / "east" / "closures.geojson"
+    build_file.write_text(build_file.read_text() + " ")
+    with pytest.raises(RuntimeError, match="east: these are not the files"):
+        appfiles.make(AREAS, out, maps)
 
 
-def test_an_id_is_used_once_in_the_whole_state(build, tmp_path):
-    with pytest.raises(RuntimeError, match="the id pine"):
-        build(west=[hike("pine")])
-    assert appfiles.doubled_ids() == []
-    (tmp_path / "hikes").mkdir()
-    for name in ("east", "west"):
-        (tmp_path / "hikes" / f"{name}.json").write_text('{"hikes": [{"id": "pine"}]}')
-    assert appfiles.doubled_ids(tmp_path) == ["pine"]
+def test_the_files_of_an_earlier_build_are_refused(build, tmp_path):
+    draft, app = build()
+    maps = tmp_path / "maps"
+    assert edition.gather(draft, AREAS, app, maps)
+    write([hike("oak")], AREAS[1], READ | {"dnr_closures": "2026-12-28T17:00:00+00:00"}, {}, app.parent, maps)
+    with pytest.raises(ValueError, match="west is of another build"):
+        edition.gather(draft, AREAS, app, maps)
 
 
 def test_a_failed_download_keeps_the_last_overview(tmp_path, monkeypatch):

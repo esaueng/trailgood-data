@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from trailgood import __main__ as command
 from trailgood import pack, sources, steps
 
 FILES = ("basemap.pmtiles", "terrain.pmtiles", "osm.json")
@@ -67,3 +68,33 @@ def test_a_pack_is_made_again_only_with_the_same_maps(tmp_path, monkeypatch):
         with pytest.raises(ValueError, match="not the files"):
             publish()
     assert (out / "manifest.json").read_text() == built and not (out / "r.zip").exists()
+
+
+@pytest.fixture
+def building(tmp_path, monkeypatch):
+    """`python -m trailgood build --regions-only`, with an app folder of an earlier build."""
+    monkeypatch.setattr("sys.argv", ["trailgood", "build", "--regions-only"])
+    monkeypatch.setattr(command, "CACHE", tmp_path)
+    monkeypatch.setattr(command, "OUT", tmp_path)
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "files.json").write_text("old")
+    built = []
+    monkeypatch.setattr(command, "spread", lambda _, names: built.extend(names) or [])
+    return built
+
+
+def test_every_build_removes_what_an_earlier_one_made_for_the_app(building, tmp_path):
+    assert command.main() == 0 and building == steps.REGIONS
+    assert not (tmp_path / "app").exists()
+
+
+def test_two_hikes_with_one_id_stop_every_build(building, tmp_path, monkeypatch):
+    (tmp_path / "hikes").mkdir()
+    for name in ("east", "west"):
+        (tmp_path / "hikes" / f"{name}.json").write_text('{"hikes": [{"id": "pine"}]}')
+    found = command.doubled_ids(tmp_path)
+    assert found == ["pine"]
+    monkeypatch.setattr(command, "doubled_ids", lambda: found)
+    with pytest.raises(SystemExit, match="the id pine"):
+        command.main()
+    assert building == []
