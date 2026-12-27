@@ -6,6 +6,8 @@ not used until its owner says yes.
 
 The sources the build already uses are also listed in the [README](README.md#sources).
 
+The web pages and map files on michigan.gov and fs.usda.gov refuse automated requests. A person can download them.
+
 ## Terms allow it
 
 | Source | What it adds | Terms, in its own words |
