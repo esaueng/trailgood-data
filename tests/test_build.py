@@ -155,6 +155,19 @@ def test_a_link_does_not_cross_the_trail_beside_its_end(hike):
     assert not hike({"dnr": ["A"]}, trails, osm)["links"]
 
 
+def test_a_bridge_that_leaves_beside_the_trail_and_crosses_it_is_no_link(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (965, -30), (965, -900))]
+    osm = [way(1, (960, 0), (960, 0.4)), way(2, (960, 0.4), (964, 0.4), (965, -30), bridge="yes")]
+    osm.append(way(3, (965, -30), (970, -30)))
+    assert not hike({"dnr": ["A"]}, trails, osm)["links"]
+
+
+def test_a_bridge_between_two_paths_may_close_a_gap(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0))]
+    osm = [way(1, (990, 5), (1000, 0)), way(2, (1000, 0), (1040, 0), bridge="yes"), way(3, (1040, 0), (1050, 5))]
+    assert hike({"dnr": ["A"]}, trails, osm)["shape"] == "one_way"
+
+
 def test_a_link_may_share_the_trail_before_it_leaves(hike):
     # The same ground, drawn a few centimetres to either side.
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0))]

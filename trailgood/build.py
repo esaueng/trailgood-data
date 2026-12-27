@@ -128,13 +128,18 @@ def undrawn(features: list[dict]) -> list[dict]:
     return found
 
 
-def _meets_only_at_ends(way, trail) -> bool:
+def _meets_only_at_ends(way, trail, sealed=()) -> bool:
     """Whether `way` leaves `trail` once, maybe after a stretch they share, and does not come back before its end.
 
-    Where the two cross in between, one may be a bridge over the other.
+    Where the two cross in between, one may be a bridge over the other. Where one of the `sealed` paths, which
+    are bridges and tunnels, crosses the trail, it is one, however close to the end.
     """
+    ends = shapely.boundary(way)
+    over = shapely.get_parts(shapely.intersection(shapely.union_all(sealed), trail)) if len(sealed) else []
+    if any(part.distance(way) < 0.01 and part.distance(ends) > TOUCH for part in over):
+        return False
     shared = shapely.intersection(way, shapely.intersection(trail, way.buffer(2 * TOUCH)).buffer(TOUCH))
-    return all(part.distance(shapely.boundary(way)) < 0.01 for part in shapely.get_parts(shared))
+    return all(part.distance(ends) < 0.01 for part in shapely.get_parts(shared))
 
 
 def _load(path: Path) -> list[dict]:
@@ -232,8 +237,9 @@ class Build:
             for source, (tree, sealed) in self.paths.items():
                 found = tree.query(around, predicate="intersects")
                 close = shapely.intersection(tree.geometries[found], around)
-                way = link(parts[i], parts[j], close[~sealed[found]], close[sealed[found]])
-                if way is not None and _meets_only_at_ends(way, whole):
+                bridges = close[sealed[found]]
+                way = link(parts[i], parts[j], close[~sealed[found]], bridges)
+                if way is not None and _meets_only_at_ends(way, whole, bridges):
                     links.append({"source": source, "metres": round(way.length)})
                     added.append(way)
                     group = [group[i] if g == group[j] else g for g in group]
