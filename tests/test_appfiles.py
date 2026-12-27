@@ -90,6 +90,17 @@ def test_a_changed_fact_changes_the_trails_of_its_region_only(build):
     assert first["closures"] == second["closures"] and first["catalog"] != second["catalog"]
 
 
+def test_heights_are_next_to_the_hikes_and_change_nothing_else(build, monkeypatch):
+    first, app = build()  # the terrain here is not one, so there are none
+    before = [opened(app, r["trails"]) for r in first["regions"]]
+    assert all("heights" not in trails for trails in before)
+    monkeypatch.setattr(appfiles.heights, "of_region", lambda region, *_: {"pine": "_{B @"} if region == "east" else None)
+    second, app = build()
+    east, west = (opened(app, r["trails"]) for r in second["regions"])
+    assert east.pop("heights") == {"pine": "_{B @"} and [east, west] == before
+    assert first["catalog"] == second["catalog"] and first["closures"] == second["closures"]
+
+
 def test_every_hike_says_what_is_known_about_closures(build):
     draft, app = build(east=[hike("pine", "partly_closed", [SHUT]), hike("elm")])
     found = opened(app, draft["closures"])

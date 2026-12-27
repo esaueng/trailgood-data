@@ -15,6 +15,7 @@ from .geometry import to_degrees
 FEET = 3.28084
 STEP = 20.0  # m between samples
 SMOOTH = 5  # samples averaged, to ride over single-cell noise
+CELLS = 512  # along each side of a tile
 RISE = 2.0  # m: smaller ups and downs are not counted as climbing
 
 
@@ -46,6 +47,29 @@ class Terrain:
         top = tile[j, i] * (1 - fx) + tile[j, i + 1] * fx
         bottom = tile[j + 1, i] * (1 - fx) + tile[j + 1, i + 1] * fx
         return float(top * (1 - fy) + bottom * fy)
+
+    def heights(self, lon, lat) -> np.ndarray:
+        """Of many places at once, NaN where there is no tile. Unlike `height` also right between the middles of two tiles' last cells."""
+        n = 2**self.zoom * CELLS
+        x = (lon + 180) / 360 * n - 0.5
+        y = (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n - 0.5
+        i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+        top, bottom = (self._cells(i, r) * (1 - x + i) + self._cells(i + 1, r) * (x - i) for r in (j, j + 1))
+        return top * (1 - y + j) + bottom * (y - j)
+
+    def _cells(self, i, j) -> np.ndarray:
+        found = np.full(len(i), np.nan)
+        tiles, which = np.unique(np.column_stack([i // CELLS, j // CELLS]), axis=0, return_inverse=True)
+        order = np.argsort(which, kind="stable")
+        for tile, here in zip(tiles, np.split(order, np.cumsum(np.bincount(which))[:-1]) if len(tiles) else [], strict=True):
+            if (cells := self._tile(*tile.tolist())) is not None:
+                if cells.shape != (CELLS, CELLS):
+                    raise ValueError(f"A tile has {cells.shape} cells")
+                found[here] = cells[j[here] % CELLS, i[here] % CELLS]
+        return found
+
+    def close(self) -> None:
+        self._file.close()
 
     def along(self, line) -> list[float] | None:
         points = shapely.line_interpolate_point(line, np.arange(0, line.length + STEP, STEP))

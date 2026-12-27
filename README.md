@@ -72,7 +72,7 @@ that name never changes. `.gz` files are gzip.
 | `index-1.json` | `payload`, the base64 of a JSON text, and `signatures` over exactly the bytes of that text | with every run |
 | `catalog-*.json.gz` | Every hike of the state, with a simplified line | with a hike |
 | `closures-*.json.gz` | What is known about closures, for the whole state | twice a day |
-| `trails-<region>-*.json.gz` | `hikes.geojson` of the region without `access`, `digest` and dates | with a hike of that region |
+| `trails-<region>-*.json.gz` | `hikes.geojson` of the region without `access`, `digest` and dates, and [heights](#heights-along-the-trails) along its trails | with a hike of that region, or the height model |
 | `basemap-<region>-*.pmtiles`, `terrain-<region>-*.pmtiles` | The maps of the pack | once a week |
 | `overview-*.pmtiles` | One base map of all Michigan, zoom 0 to 9 | once a week |
 | `attribution-*.txt` | Who to credit. An app has to show it | seldom |
@@ -116,8 +116,34 @@ lists of `[lon, lat]`, like [`closures.geojson`](#closed-and-rerouted-sections).
 
 **The overview** has tiles inside the outline around all regions, and none in the corners outside it.
 
-**A region's trails** change only with a route or a fact. One label can still change with a closure: `checked` ends, as the review was
+**A region's trails** change only with a route, a fact or a height. One label can still change with a closure: `checked` ends, as the review was
 also about closures.
+
+### Heights along the trails
+
+`heights` in a region's trails file, next to `features`, has **estimated** heights along every line of a hike, by its `id`. They come
+from a height model, and nobody has measured them on the trail. For example, `"heights": {"pine": "cXAE@  iXp@"}` is a hike of three lines, in
+metres above sea level (NAVD 88): `[[201, 201.5, 203, 202.5], [], [202.5, 190]]`.
+
+1. There is one text for each line of the hike, in the order of `geometry.coordinates`, with a single space between two. An empty one
+   means that the heights of that line are **not known**. It never means zero. The same goes for a hike that is not in `heights`, and for a file without `heights`: an app has to say so, or say nothing.
+2. A text has numbers as in the [Encoded Polyline Algorithm Format](#files-for-an-app) above, but one for each place instead of a pair: the difference to the place
+   before in steps of half a metre, and the first the difference to zero. `cXAE@` is 402, 1, 3, −1.
+3. The places are evenly spaced along the line. The first is its first point and the last its last, so a line with `n`
+   heights has them every 1/(n−1) of its length. That is 20 m or less. Between two of them the height goes straight.
+
+How good they are, against 365 surveyed benchmarks of the National Geodetic Survey and 24,000 places along 20 trails in the 1 m model of the USGS: half are within 0.2 m
+and 95 % within 1.1 m. The rest is on cliffs, gorges and dune faces, where a few metres to the side are a different height, up to 8 m. The
+line of a trail can be that far out itself.
+
+- **Climb is a matter of the rule.** Adding up every difference counts noise. `climb_ft` takes a height every 20 m, averages
+  five, and ignores ups and downs under 2 m. Do the same along a whole walk, not for each line. Of the walks with 200 ft or more, nine in ten come out within 4 % of `climb_ft`.
+- On a bridge the heights go straight from one end to the other, or along the ground where that is higher, and in a tunnel the
+  same the other way round. The model only has the ground, so a railway bridge over a gorge would look like a climb. Only bridges and tunnels in OpenStreetMap are known.
+  **`climb_ft`, `low_ft` and `high_ft` don't do that yet**: on a rail trail with high bridges `climb_ft` can be far too much, by up to 200 ft.
+- For a `network` there is no walk to add up. Its lowest and highest place can be told, and never the climb of all its lines as that of a hike.
+
+When the downloads for them are broken, the files are made without heights.
 
 ### Trying it, and putting an edition into an app
 
@@ -177,7 +203,7 @@ shows a trail there.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.
 - `road_miles`: how much of `trail_miles` follows a road, as the DNR or OpenStreetMap says. `null` when that is not known for
   the whole trail: the Forest Service does not say where its trails follow a road.
-- `climb_ft`: estimated from elevation data, in the direction the line is drawn.
+- `climb_ft`: estimated from elevation data, in the direction the line is drawn. A bridge counts as the ground under it.
 - `access.status`: `no_closure_listed` means the DNR lists no closure. It does not promise the trail is open.
   `unknown` means no source reports closures for this trail. A status we don't recognise counts as closed. So does a
   closure listed for another trail that runs along this one. A detour of another trail does not. When only the DNR's
@@ -272,7 +298,7 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines | ODbL |
 | [Protomaps](https://protomaps.com/) | Offline base map | ODbL |
-| [Mapterhorn](https://mapterhorn.com/attribution) | Elevation | See its attribution page |
+| [Mapterhorn](https://mapterhorn.com/attribution) | Elevation: `climb_ft`, `low_ft`, `high_ft` and the heights for an app. In the United States it is made from the elevation models of the USGS | See its attribution page |
 
 [SOURCES.md](SOURCES.md) lists every other source looked at, with its terms.
 
