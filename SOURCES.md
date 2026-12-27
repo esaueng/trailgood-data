@@ -58,6 +58,18 @@ Nothing here is in the data. The terms are missing, unclear, or ask for somethin
 | [Lansing River Trail (separate item)](https://services1.arcgis.com/pNPbgWy7hpfFGWoZ/arcgis/rest/services/Lansing_River_Trail/FeatureServer), City of Lansing | NonCommercial is incompatible with ODbL. | "This work is licensed under a Creative Commons Attribution-NonCommercial 4.0 International License" ([terms](https://www.arcgis.com/sharing/rest/content/items/1e4e732d5ca34294b5545c3ed7705f21?f=json)) |
 | [National Park Service Trails, Esri copy](https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/National_Park_Service_Trails/FeatureServer/0), Esri (Federal User Community) | Take the data from NPS instead. | "This work is licensed under the Esri Master License Agreement." ([terms](https://www.arcgis.com/sharing/rest/content/items/0086120c2bda4f929a931147a4c6f542?f=json)) |
 
+## Weather
+
+Checked on 2026-12-27. The files for the app are described in the [README](README.md#weather-for-an-app). None of this is mixed with the trails.
+
+| Source | Used for | Terms, in its own words |
+|---|---|---|
+| [National Blend of Models](https://registry.opendata.aws/noaa-nbm/), core grids, NOAA | Used: the forecast. A run every hour, there after 45 to 60 minutes, or 100 for those of 1, 7, 13 and 19 UTC. Every hour for two days, then every 3 hours beyond a week, with a list of where each field is | "NOAA data disseminated through NODD are open to the public and can be used as desired. [...] NOAA requests attribution for the use or dissemination of unaltered NOAA data. However, it is not permissible to state or imply endorsement by or affiliation with NOAA. If you modify NOAA data, you may not state or imply that it is original, unaltered NOAA data." ([terms](https://registry.opendata.aws/noaa-nbm/)) |
+| [High-Resolution Rapid Refresh](https://registry.opendata.aws/noaa-hrrr-pds/), NOAA | Used: the hours to come on the rain map. A run every hour, all 18 hours there after 85 minutes | As above ([terms](https://registry.opendata.aws/noaa-hrrr-pds/)) |
+| [Multi-Radar/Multi-Sensor System](https://registry.opendata.aws/noaa-mrms-pds/), NOAA | Used: what the radar saw last. Every 2 minutes, there after about 3 | As above ([terms](https://registry.opendata.aws/noaa-mrms-pds/)) |
+| [Alerts and zones](https://www.weather.gov/documentation/services-web-api), National Weather Service | Used: the alerts in effect, word for word, and the outlines of zones and counties in `weather/areas.json`, with fewer points and a few hundred metres larger | "The information on National Weather Service (NWS) Web pages are in the public domain, unless specifically noted otherwise, and may be used without charge for any lawful purpose so long as you do not: 1) claim it is your own [...], 2) use it in a manner that implies an endorsement or affiliation with NOAA/NWS, or 3) modify its content and then present it as official government material." ([terms](https://www.weather.gov/disclaimer)) |
+| [National Digital Forecast Database](https://registry.opendata.aws/noaa-ndfd/), National Weather Service | Not used, though it is what weather.gov shows. Files have one field each for half a week or more of the whole country, 50 MB for the temperature, without a list of what is where. The amounts of rain and snow and the hourly values end after three days, and the second half of the week was two hours older than the first | As above |
+
 ## Never
 
 AllTrails, Google Maps and other closed services: no routes, lengths, descriptions or ratings.

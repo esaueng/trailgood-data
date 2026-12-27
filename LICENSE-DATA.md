@@ -9,4 +9,7 @@ If you use the data, credit "© OpenStreetMap contributors, TrailGood Data, Mich
 you publish a changed version of the database, share it under the ODbL too. An app or map made with the data can
 have any license.
 
+The weather files and `weather/areas.json` are made from data of NOAA and its National Weather Service, which is in the public domain, and are
+not under the ODbL: use them as you like. Do not call them official, as they were changed.
+
 The code is under the [Apache License 2.0](LICENSE).
