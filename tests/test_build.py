@@ -266,6 +266,87 @@ def test_a_trail_that_is_drawn_only_at_the_ends_of_its_bridge_is_on_it(hike):
     assert [len(x) for x in links] == [1, 0]
 
 
+@pytest.mark.parametrize("off", [0, 3, 8])
+@pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
+def test_a_trail_drawn_beside_its_bridge_is_on_it(hike, tags, off):
+    # A path crosses below the middle, and leads to the other part.
+    trails = [dnr("A", (0, off), (2000, off)), dnr("A", (1000, 60), (1000, 1000), number=2)]
+    osm = [way(1, (0, 0), (950, 0)), way(2, (950, 0), (1050, 0), **tags), way(3, (1050, 0), (2000, 0)), way(4, (1000, -60), (1000, 60))]
+    assert len(hike({"dnr": ["A"]}, trails, osm)["links"]) == (0 if tags else 1)
+
+
+def test_a_trail_drawn_beside_its_bridge_is_left_at_the_end(hike):
+    trails = [dnr("A", (0, 8), (2000, 8)), dnr("A", (950, 60), (950, 1000), number=2)]
+    osm = [way(1, (0, 0), (950, 0)), way(2, (950, 0), (1050, 0), bridge="yes"), way(3, (1050, 0), (2000, 0)), way(4, (950, 0), (950, 60))]
+    assert [x["metres"] for x in hike({"dnr": ["A"]}, trails, osm)["links"]] == [52]
+
+
+@pytest.mark.parametrize(("path", "metres"), [([(957, -60), (957, 60)], []), ([(950, 0), (957, 8), (957, 60)], [52])])
+def test_a_trail_drawn_beside_its_bridge_is_left_only_by_a_path_that_meets_the_bridge(hike, path, metres):
+    # Both cross the agency's line 7 m from the end of the bridge. The first one is below it.
+    trails = [dnr("A", (0, 8), (2000, 8)), dnr("A", (957, 60), (957, 1000), number=2)]
+    osm = [way(1, (0, 0), (950, 0)), way(2, (950, 0), (1050, 0), bridge="yes"), way(3, (1050, 0), (2000, 0)), way(4, *path)]
+    assert [x["metres"] for x in hike({"dnr": ["A"]}, trails, osm)["links"]] == metres
+
+
+@pytest.mark.parametrize(("back", "links"), [(-4, 0), (None, 1)])
+def test_a_path_that_meets_another_leg_of_a_bridge_is_no_way_off_it(hike, back, links):
+    # The path meets the first leg, and passes below the way back, which is closer to the trail.
+    trails = [dnr("A", (950, -9), (1050, -9)), dnr("A", (1000, -60), (1000, -1000), number=2)]
+    legs = [(950, 0), (1000, 0), (1050, 0), *([(1050, back), (950, back)] if back else [])]
+    osm = [way(1, *legs, bridge="yes"), way(2, (1000, 0), (1000, -60))]
+    assert len(hike({"dnr": ["A"]}, trails, osm)["links"]) == links
+
+
+@pytest.mark.parametrize("east", [940, 965, 975])
+def test_a_path_beside_one_end_of_a_bridge_does_not_matter(hike, east):
+    # The agency's line begins beside the bridge, where the path is, and goes on along the bridge.
+    trails = [dnr("A", (930, 5), (960, 5), (963, 0), (990, 0)), dnr("A", (980, 60), (980, 1000), number=2)]
+    osm, road = [way(1, (930, 5), (east, 5)), way(2, (980, -60), (980, 60))], way(3, (930, 0), (1050, 0), highway="residential", bridge="yes")
+    assert not hike({"dnr": ["A"]}, trails, osm, beside=[road])["links"]
+
+
+def test_a_bridge_beside_the_bridge_of_a_trail_does_not_matter(hike):
+    # Its middle is beside the end of the other one.
+    osm = [way(1, (800, 0), (1000, 0), name="Oak", bridge="yes"), way(2, (1000, 60), (1000, 1000), name="Oak"), way(3, (1000, 0), (1000, 60))]
+    assert [x["metres"] for x in hike({"osm": ["Oak"]}, osm=[*osm, way(4, (800, 8), (1050, 8), bridge="yes")])["links"]] == [60]
+
+
+@pytest.mark.parametrize(("middle", "tags", "links"), [([], {"tunnel": "yes"}, 0), ([], {"bridge": "yes"}, 0), ([(1000, 0)], {"bridge": "yes"}, 1)])
+def test_a_trail_that_ends_on_a_bridge_goes_on_only_along_what_meets_the_bridge(hike, middle, tags, links):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1000, 60), (1000, 1000), number=2)]
+    osm = [way(1, (0, 0), (950, 0)), way(2, (950, 0), *middle, (1050, 0), bridge="yes"), way(3, (1000, 0), (1000, 60), **tags)]
+    assert len(hike({"dnr": ["A"]}, trails, osm)["links"]) == links
+
+
+def test_a_trail_on_a_path_beside_a_bridge_is_on_the_ground(hike):
+    trails = [dnr("A", (0, 2), (2000, 2)), dnr("A", (1000, 60), (1000, 1000), number=2)]
+    osm, road = [way(1, (0, 0), (2000, 0)), way(2, (1000, 0), (1000, 60))], way(3, (950, 8), (1050, 8), highway="residential", bridge="yes")
+    assert [x["metres"] for x in hike({"dnr": ["A"]}, trails, osm, beside=[road])["links"]] == [58]
+
+
+@pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
+@pytest.mark.parametrize("split", [False, True])
+def test_a_bridge_is_not_left_where_another_begins(hike, tags, split):
+    # A path passes just where a boardwalk forks, and shares no point with it. It is below, unless the fork is on the ground.
+    deck = [[(950, 0), (1000, 0)], [(1000, 0), (1050, 0)]] if split else [[(950, 0), (1000, 0), (1050, 0)]]
+    osm = [way(1, (0, 0), (950, 0), name="Oak"), way(2, (1050, 0), (2000, 0), name="Oak"), way(3, (1000, 60), (1000, 1000), name="Oak")]
+    osm += [way(4 + n, *points, name="Oak", bridge="yes") for n, points in enumerate(deck)]
+    osm += [way(6, (1000, 0), (1000, -40), **tags), way(7, (970, -40), (1030, 40), (1000, 60))]
+    assert len(hike({"osm": ["Oak"]}, osm=osm)["links"]) == (0 if tags else 1)
+
+
+def test_a_link_leaves_at_the_mouth_of_a_tunnel(hike):
+    # A road passes over the mouth and begins at the other part, but the trail is not on it. It is on the bridge further west.
+    trails = [dnr("A", (-500, 0), (500, 0)), dnr("A", (500, 76), (500, 80), (-500, 80), number=2)]
+    tunnel = way(1, (496, 0), (500, 0), (500, 80), highway="residential", tunnel="yes")
+    over = way(2, (448, 80), (520, -40), highway="residential", bridge="yes")
+    west = way(3, (375, -2), (395, 0), (450, 0), (465, -2), highway="residential", bridge="yes")
+    mouth, below = way(4, (496, 0), (475, 25), (475, 80)), way(5, (420, 5), (445, 40), (420, 80))
+    links = [hike({"dnr": ["A"]}, trails, paths, beside=[over, tunnel, west])["links"] for paths in ([mouth, below], [below])]
+    assert [[x["metres"] for x in found] for found in links] == [[88], []]
+
+
 @pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
 def test_a_hole_is_not_filled_from_the_middle_of_a_bridge(hike, tags):
     # The agency's line ends on the deck, and the path of that name is below it.
@@ -727,6 +808,14 @@ def test_a_way_between_parts_on_or_under_a_bridge(hike):
     assert "3 separate pieces" in hike({"osm": ["Oak"]}, osm=[*osm, bridge, below])["issues"][0]
     elm, over = way(3, (1000, 0), (1400, 0), name="Elm"), way(4, (1100, 0), (1300, 0), name="Overpass", bridge="yes")
     assert hike({"osm": ["Oak"]}, osm=[*osm, elm, over])["remarks"][0].endswith("Between them: 400 m along Elm")
+
+
+@pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
+def test_a_way_between_parts_does_not_begin_below_the_bridge_of_one(hike, tags):
+    trails = [dnr("A", (0, 8), (2000, 8)), dnr("A", (1000, 400), (1000, 3000), number=2)]
+    osm = [way(1, (0, 0), (950, 0)), way(2, (950, 0), (1050, 0), **tags), way(3, (1050, 0), (2000, 0)), way(4, (1000, -60), (1000, 400), name="Elm")]
+    found = hike({"dnr": ["A"]}, trails, osm)
+    assert any("Between them: 392 m along Elm" in x for x in found["remarks"]) == (not tags)
 
 
 def test_a_way_between_parts_may_start_anywhere(hike):

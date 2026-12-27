@@ -1,6 +1,7 @@
 """Shape and length of a trail made of many separate lines."""
 
 import heapq
+import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
@@ -109,6 +110,24 @@ def pieces(geometry) -> list:
     return sorted((shapely.multilinestrings(g) for g in groups.values()), key=lambda g: -g.length)
 
 
+def _key(point) -> tuple:
+    return round(point[0], 2), round(point[1], 2)
+
+
+def ways_off(bridges, ground) -> list[shapely.MultiPoint]:
+    """Where one can leave each of the `bridges`: where it meets a line on the `ground`, or at an end that is no other's.
+
+    Where a bridge begins on another one, or goes on as another one, there is no way down.
+    """
+    below = {_key(c) for p in ground for c in p.coords}
+    uses = Counter(_key(c) for p in {p.wkb: p for p in bridges}.values() for c in p.coords)
+    ends = [{_key(p.coords[k]) for k in (0, -1)} for p in bridges]
+    return [
+        shapely.MultiPoint([c for c in p.coords if (k := _key(c)) in below or (k in tips and uses[k] == 1)])
+        for p, tips in zip(bridges, ends, strict=True)
+    ]
+
+
 def link(a, b, paths, sealed=(), longest: float = LINK, decks=()) -> shapely.LineString | None:
     """The shortest way from `a` to `b` along `paths`, unless it is longer than `longest`. See `route`."""
     found = route(a, b, paths, sealed, longest, decks=decks)
@@ -121,7 +140,9 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
     Two paths meet only where they share a point: one may pass over the other on a bridge. For the same reason
     `sealed` paths, which are bridges and tunnels, can be entered only from another path, or where a line of `a` or
     `b` ends at the very point where they begin. And nobody steps onto a trail in the middle of a bridge, or where it
-    passes under one. `decks` are more bridges that `a` or `b` may lie on, and that the way does not take.
+    passes under one. `decks` are the stretches of `a` and `b` that are on a bridge, each with that bridge and the
+    ways off it. Such a stretch may be drawn some metres beside its bridge. A path that meets the bridge may then seem
+    to meet the trail as many metres further along the bridge.
 
     With a list of `closed` bridges, which lead nowhere, the length is what counts. The way then also changes between a
     trail and a path at either end of where they run side by side, and not only where they are closest.
@@ -131,8 +152,19 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
     if not lines or a.distance(b) > longest:
         return None
 
-    def key(point) -> tuple:
-        return round(point[0], 2), round(point[1], 2)
+    def aloft(foot, line, bridges) -> bool:
+        """Whether one of the `bridges` is there, with no way off it and without meeting `line`."""
+        corners = {_key(c) for c in line.coords}
+        for stretch, bridge, off in bridges:
+            if stretch.distance(foot) <= GRID:
+                step = shapely.shortest_line(bridge, foot)
+                here = shapely.Point(step.coords[0])
+                along = np.cumsum([0, *(math.dist(*x) for x in pairwise(bridge.coords))]) - bridge.project(here)
+                meets = any(abs(d) <= step.length + GRID for d, c in zip(along, bridge.coords, strict=True) if _key(c) in corners)
+                # When no way off is known, the distance is not a number.
+                if not (meets or off.distance(here) <= GRID):
+                    return True
+        return False
 
     def changes(line, x):
         """Where one can go from `line` onto `x`: at the closest point, wherever they come close."""
@@ -144,21 +176,17 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
             spots += [shapely.Point(p.coords[k]) for p in shapely.get_parts(beside) if p.length > 0 for k in (0, -1)]
         for spot in spots:
             point, foot = map(shapely.Point, shapely.shortest_line(line, spot).coords)
-            if foot.distance(bridges) <= GRID and not foot.distance(ramps) <= GRID:
-                continue  # also when no way up is known, as the distance is not a number then
-            yield line.project(point)
+            if not aloft(foot, line, above):
+                yield line.project(point)
 
-    bridges = [p for g in (*(closed if closed is not None else ()), *decks) for p in shapely.get_parts(g)]
-    # Each of them once, as an end that two of them share is in the middle of a longer bridge.
-    bridges = shapely.MultiLineString(list({p.wkb: p for p in [*bridges, *(p for k, p in lines if k >= len(paths))]}.values()))
-    ground = {key(c) for k, p in lines if k < len(paths) for c in p.coords}
-    ramps = shapely.MultiPoint([*shapely.boundary(bridges).geoms, *(c for p in bridges.geoms for c in p.coords if key(c) in ground)])
-    uses = Counter(n for _, line in lines for n in {key(c) for c in line.coords})
+    bridges = [p for g in (closed if closed is not None else ()) for p in shapely.get_parts(g)] + [p for k, p in lines if k >= len(paths)]
+    above = [*zip(bridges, bridges, ways_off(bridges, [p for k, p in lines if k < len(paths)]), strict=True), *decks]
+    uses = Counter(n for _, line in lines for n in {_key(c) for c in line.coords})
     ways, places = defaultdict(list), {"a": {}, "b": {}}
     shapely.prepare([a, b])
     close = {name: shapely.dwithin(x, [p for _, p in lines], SNAP) for name, x in (("a", a), ("b", b))}
     for n, (k, line) in enumerate(lines):
-        cuts = {0.0, line.length, *(line.project(shapely.Point(c)) for c in line.coords if uses[key(c)] > 1)}
+        cuts = {0.0, line.length, *(line.project(shapely.Point(c)) for c in line.coords if uses[_key(c)] > 1)}
         ends = {"a": set(), "b": set()}
         for name, x in (("a", a), ("b", b)):
             if not close[name][n]:
@@ -166,13 +194,13 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
             tip = shapely.intersection(shapely.boundary(line), shapely.boundary(x).buffer(GRID))
             if k < len(paths):
                 ends[name] = set(changes(line, x))
-            elif tip.geom_type == "Point" and not tip.is_empty:
+            elif tip.geom_type == "Point" and not tip.is_empty and not aloft(tip, line, decks):
                 ends[name] = {line.project(tip)}
-        corners = {key(c) for c in line.coords}
+        corners = {_key(c) for c in line.coords}
 
         def node(point, n=n, corners=corners) -> tuple:
             """A place where one leaves the path between two of its points is no junction with what passes over it."""
-            return key(point) if key(point) in corners else (*key(point), n)
+            return _key(point) if _key(point) in corners else (*_key(point), n)
 
         for start, end in pairwise(sorted(cuts | ends["a"] | ends["b"])):
             coords = substring(line, start, end).coords[:]
