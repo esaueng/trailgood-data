@@ -17,14 +17,14 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 from . import ed25519, edition
 
 ROOT = Path(__file__).resolve().parent.parent
 TAG = "app-files"
-# s: how long a phone can go on with an index after it was replaced. An edition has the time at which its upload began, so
+# s: how long a phone can go on with an index after it was replaced. `published` is the time at which the upload began, so
 # one hour more than the 14 days: longer than the job may take.
 KEPT = 14 * 86400 + 3600
 # The name says whether phones ever saw an index. A number cannot: a run can fail before its index is the live one.
@@ -119,18 +119,22 @@ def add(release, files: dict[str, Path], sums: dict[str, tuple[int, str]]) -> No
 
 
 def past(release) -> dict[str, dict]:
-    """The payload of every index that is or was live, by its name. Puts right what a run that broke off left behind."""
-    found = {}
-    for name, asset in (there := release.assets()).items():
+    """The payload of every index that is or was live, by its name, the last one first. Changes nothing."""
+    names = {n: a for n, a in release.assets().items() if (n == edition.INDEX or COPY.fullmatch(n)) and a["state"] == "uploaded"}
+    found = {name: edition.read(release.read(asset)) for name, asset in names.items()}
+    return dict(sorted(found.items(), key=lambda item: item[1]["edition"], reverse=True))
+
+
+def repair(release, indexes: dict[str, dict]) -> None:
+    """Puts right what a run that broke off left behind."""
+    there = release.assets()
+    for name, asset in there.items():
         if name == NEXT or (name == edition.INDEX or COPY.fullmatch(name)) and asset["state"] != "uploaded":
             release.delete(asset)  # nobody ever read it, or can
-        elif name == edition.INDEX or COPY.fullmatch(name):
-            found[name] = edition.read(release.read(asset))
-    if found and edition.INDEX not in found:  # the last live one had made room for its successor
-        newest = max(found, key=lambda name: found[name]["edition"])
-        release.rename(there[newest], edition.INDEX)
-        found[edition.INDEX] = found.pop(newest)
-    return found
+    if indexes and edition.INDEX not in indexes:  # the last live one had made room for its successor
+        last = next(iter(indexes))
+        release.rename(there[last], edition.INDEX)
+        indexes[edition.INDEX] = indexes.pop(last)
 
 
 def replace_index(release, signed: bytes) -> str | None:
@@ -160,24 +164,33 @@ def replace_index(release, signed: bytes) -> str | None:
 def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> list[str]:
     """The files that no index names that was live at any time in the last two weeks. All of `indexes` were live once."""
     order = sorted(indexes, key=lambda name: indexes[name]["edition"], reverse=True)
-    recent = [name for name in order if indexes[name]["edition"] >= now - KEPT]
-    kept = {*recent, *order[len(recent) : len(recent) + 1], edition.INDEX}  # the one before was live until then
+    # Each was live until the next one was published. When that was built says nothing about it.
+    kept = {edition.INDEX} | {old for new, old in pairwise(order) if edition.published(indexes[new]) >= now - KEPT}
     named = needed | {f["name"] for name in kept & indexes.keys() for f in edition.files(indexes[name])}
     return sorted(n for n in names if (COPY.fullmatch(n) and n not in kept) or (OURS.fullmatch(n) and n not in named))
 
 
 def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float) -> None:
     indexes = past(release)
+    body = edition.payload(draft, areas, now)
+    try:
+        new = edition.is_new(json.loads(body), next(iter(indexes.values()), None))
+    except ValueError as error:
+        print(f"::error title=Nothing was published for the app::{error}")
+        raise SystemExit(1) from None
+    if new or edition.INDEX not in indexes:
+        repair(release, indexes)
+    if not new:
+        print(f"Edition {draft['edition']} is out already.")
+        return
     sums = {f["name"]: (f["bytes"], f["sha256"]) for f in edition.files(draft)}
     add(release, files, sums)
     if key:
         key_id, seed, public = key
-        number = max([int(now), *(body["edition"] + 1 for body in indexes.values())])
-        body = edition.payload(draft, areas, number, datetime.fromtimestamp(now, UTC))
         if aside := replace_index(release, edition.index(body, key_id, seed, public)):
             indexes[aside] = indexes[edition.INDEX]
         indexes[edition.INDEX] = json.loads(body)
-        print(f"Edition {number} is out, signed with {key_id}.")
+        print(f"Edition {draft['edition']} is out, signed with {key_id}.")
     else:
         print("::error title=No index for the app::INDEX_SIGNING_KEY is not set, so the index was not replaced. Phones keep the edition they have.")
     there = release.assets()

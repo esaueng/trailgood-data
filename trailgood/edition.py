@@ -14,7 +14,8 @@ from . import ed25519
 
 FORMAT = 1
 INDEX = f"index-{FORMAT}.json"
-DRAFT = "files.json"  # what a build made, before anyone gives it a number and signs it
+DRAFT = "files.json"  # what a build made, before anyone signs it
+BUILT = "built.json"  # when all regions were built, as Unix seconds. Written by that build, and by nothing after it
 WHOLE = {"catalog": "json.gz", "closures": "json.gz", "attribution": "txt", "overview": "pmtiles"}
 REGIONAL = {"trails": "json.gz", "basemap": "pmtiles", "terrain": "pmtiles"}
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -63,6 +64,8 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
             raise ValueError(f"{stem}: this is not the file that the build used")
         return file["name"], path
 
+    if type(draft["edition"]) is not int:
+        raise ValueError("The build does not say when it was")
     if [r["id"] for r in draft["regions"]] != [a["id"] for a in areas]:
         raise ValueError("The build does not have exactly the regions in regions/")
     for r in draft["regions"]:
@@ -74,14 +77,30 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
     return dict(found)
 
 
-def payload(draft: dict, areas: list[dict], edition: int, now: datetime) -> bytes:
-    body = {"format": FORMAT, "edition": edition, "published": now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+def payload(draft: dict, areas: list[dict], now: float) -> bytes:
+    """`edition` is when the data was built, however much later it is published: the higher one has the newer closures."""
+    body = {"format": FORMAT, "edition": draft["edition"], "published": datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
     body |= {kind: draft[kind] for kind in WHOLE}
     body["regions"] = [
         {k: area[k] for k in ("id", "name", "counties", "bbox")} | {k: built[k] for k in ("hikes", *REGIONAL)}
         for area, built in zip(areas, draft["regions"], strict=True)
     ]
     return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def published(body: dict) -> float:
+    return datetime.fromisoformat(body["published"]).timestamp()
+
+
+def is_new(body: dict, last: dict | None) -> bool:
+    """Whether to publish this after `last`. Not when it is the same. Anything older is refused, as phones would take it for newer."""
+    if last is None or body["edition"] > last["edition"]:
+        return True
+    if body | {"published": last["published"]} == last:
+        return False
+    if body["edition"] == last["edition"]:
+        raise ValueError(f"Edition {last['edition']} is out already, with other files. Build again.")
+    raise ValueError(f"This was built before what is out: edition {body['edition']}, not after {last['edition']}. Start a new run instead.")
 
 
 def index(body: bytes, key_id: str, seed: bytes, public: bytes) -> bytes:

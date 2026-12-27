@@ -77,7 +77,8 @@ that name never changes. `.gz` files are gzip.
 | `overview-*.pmtiles` | One base map of all Michigan, zoom 0 to 9 | once a week |
 | `attribution-*.txt` | Who to credit. An app has to show it | seldom |
 
-**The payload** has `format` (1), `edition` (a number that only grows: never go back to a lower one), `published`, the files
+**The payload** has `format` (1), `edition` (when the data was built, as Unix seconds: never
+go back to a lower one), `published` (when it went out, which can be later), the files
 `catalog`, `closures`, `attribution` and `overview`, and `regions`, each with `id`, `name`, `counties`, `bbox`, the number of
 `hikes` and the files `trails`, `basemap` and `terrain`. A file is `{"name", "bytes", "sha256"}`, of the file as downloaded.
 Check the signature before reading the payload, and the size and SHA-256 of every file before using it. The signature is
@@ -85,7 +86,8 @@ Ed25519, with a key whose public half is in `keys/<key>.pub`: 32 bytes as base64
 
 **An update** never breaks one that is under way: new files go up first, then the index is replaced, and a file is deleted only
 when no index of the last 14 days names it. Replaced indexes stay that long too, as `index-1-*.json`. `index-1-next.json` is an index that is not in use yet: never read it. While the names change,
-`index-1.json` can be missing for a moment: keep what you have and try again.
+`index-1.json` can be missing for a moment: keep what you have and try again. A run that is started again never replaces the data of a
+newer one: publishing refuses anything built before what is out.
 
 **The catalog** is `{"hikes": [...]}`. Its fields mean the same as [below](#fields-worth-knowing). In addition:
 

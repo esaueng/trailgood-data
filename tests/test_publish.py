@@ -15,7 +15,7 @@ SEED = bytes(range(32))
 PUBLIC = ed25519.public_key(SEED)
 KEY = ("test-1", SEED, PUBLIC)
 AREAS = [{"id": "east", "name": "East", "counties": ["C"], "bbox": [-84, 44, -83, 46]}]
-DAY = 86400
+DAY, HOUR = 86400, 3600
 START = 1_800_000_000
 
 
@@ -82,7 +82,7 @@ def made(tmp_path):
                 path.replace(app / file["name"])
             return file
 
-        draft = {kind: one(kind, ending) for kind, ending in edition.WHOLE.items()}
+        draft = {"edition": START} | {kind: one(kind, ending) for kind, ending in edition.WHOLE.items()}
         manifest = tmp_path / "east" / "manifest.json"
         manifest.parent.mkdir(exist_ok=True)
         manifest.write_text("{}")
@@ -90,6 +90,11 @@ def made(tmp_path):
         return draft, edition.gather(draft, AREAS, app, maps)
 
     return make
+
+
+def published(github, draft, files, areas, key, now, built=None):
+    """Published at `now`. Built then too, unless `built` says when."""
+    publish.publish(github, draft | {"edition": now if built is None else built}, files, areas, key, now)
 
 
 def current(github):
@@ -103,17 +108,17 @@ def complete(github):
 
 def test_new_files_then_the_index_then_old_files(made, capsys):
     github = GitHub()
-    publish.publish(github, *made(), AREAS, KEY, START)
+    published(github, *made(), AREAS, KEY, START)
     assert complete(github) and len(github.files) == 8
     github.done.clear()
     draft, files = made(closures="a bridge is out")
-    publish.publish(github, draft, files, AREAS, KEY, START + 60)
+    published(github, draft, files, AREAS, KEY, START + 60)
     assert [step for step, _ in github.done] == ["upload", "upload", "rename", "rename"]  # the maps and trails stay
     assert github.done[0][1] == draft["closures"]["name"] and github.done[-1][1] == edition.INDEX
     assert current(github)["edition"] == START + 60 and current(github)["published"] == "2027-01-15T08:01:00Z"
     # Three weeks later nobody can still have the first index. The second was the newest until now.
     github.done.clear()
-    publish.publish(github, *made(closures="open again"), AREAS, KEY, START + 21 * DAY)
+    published(github, *made(closures="open again"), AREAS, KEY, START + 21 * DAY)
     deleted = [name for step, name in github.done if step == "delete"]
     assert [n.rsplit("-", 1)[0] for n in deleted] == ["closures", "index-1"] and github.done[-3][1] == edition.INDEX
     assert complete(github) and draft["closures"]["name"] in github.files
@@ -122,33 +127,32 @@ def test_new_files_then_the_index_then_old_files(made, capsys):
 def test_an_index_works_for_two_weeks_after_it_was_replaced(made):
     github = GitHub()
     first, files = made()
-    publish.publish(github, first, files, AREAS, KEY, START)
-    publish.publish(github, *made(closures="b"), AREAS, KEY, START + 30 * DAY)
-    publish.publish(github, *made(closures="c"), AREAS, KEY, START + 43 * DAY)
+    published(github, first, files, AREAS, KEY, START)
+    published(github, *made(closures="b"), AREAS, KEY, START + 30 * DAY)
+    published(github, *made(closures="c"), AREAS, KEY, START + 43 * DAY)
     assert first["closures"]["name"] in github.files
-    publish.publish(github, *made(closures="d"), AREAS, KEY, START + 45 * DAY)
+    published(github, *made(closures="d"), AREAS, KEY, START + 45 * DAY)
     assert first["closures"]["name"] not in github.files and complete(github)
 
 
 @pytest.mark.parametrize("step", ["upload closures", "upload index", "rename index-1-", "rename index-1.json"])
 def test_when_anything_fails_the_last_edition_stays(made, step):
     github = GitHub()
-    publish.publish(github, *made(), AREAS, KEY, START)
+    published(github, *made(), AREAS, KEY, START)
     before = current(github)
     github.broken = step
     with pytest.raises(RuntimeError, match="GitHub is down"):
-        publish.publish(github, *made(closures="b"), AREAS, KEY, START + 60)
+        published(github, *made(closures="b"), AREAS, KEY, START + 60)
     assert not any(s == "delete" for s, _ in github.done)
     if step != "rename index-1.json":
         assert current(github) == before and complete(github)
     assert not any(s == "delete" for s, _ in github.done)
     # The next run puts everything right, even when the old index could not get its name back.
     github.broken = None
-    publish.publish(github, *made(closures="b"), AREAS, KEY, START + 120)
+    published(github, *made(closures="b"), AREAS, KEY, START + 120)
     assert current(github)["edition"] == START + 120 and complete(github)
 
 
-HOUR = 3600
 INDEX_STEPS = ("upload", "rename away", "rename in")
 
 
@@ -224,7 +228,7 @@ def test_no_phone_loses_a_file_whatever_fails(made, monkeypatch, first, wait):
         github.now, github.down = now, False
         github.fail(*(failure or (None,)))
         try:
-            publish.publish(github, editions[n][0], editions[n][1], AREAS, KEY, now)
+            published(github, editions[n][0], editions[n][1], AREAS, KEY, now, built=now - HOUR)
         except RuntimeError:
             assert failure
 
@@ -240,19 +244,19 @@ def test_no_phone_loses_a_file_whatever_fails(made, monkeypatch, first, wait):
                 run(github, 3, now, second)
             now += wait
             run(github, 4, now)
-            assert current(github)["edition"] == now and complete(github)
+            assert current(github)["edition"] == now - HOUR and complete(github)
             assert publish.NEXT not in github.files and all(a["state"] == "uploaded" for a in github.files.values())
             run(github, 4, now + 15 * DAY)
             assert len(github.files) == 9, "nothing piles up"  # its seven files, the index, and the one before
 
 
 def test_the_two_weeks_begin_when_the_new_index_is_live(made):
-    """An edition has the time at which its upload began. The old index was live until that was done."""
+    """Not when the new data was built, nor when its upload began. The old index was live until that was done."""
     github = GitHub()
     first, files = made()
-    publish.publish(github, first, files, AREAS, KEY, START)
-    publish.publish(github, *made(closures="b"), AREAS, KEY, START + DAY)  # live 45 minutes later
-    publish.publish(github, *made(closures="c"), AREAS, KEY, START + 15 * DAY + 40 * 60)
+    published(github, first, files, AREAS, KEY, START)
+    published(github, *made(closures="b"), AREAS, KEY, START + DAY + HOUR, built=START + DAY)  # live 25 minutes later
+    published(github, *made(closures="c"), AREAS, KEY, START + 15 * DAY + HOUR + 20 * 60)
     assert first["closures"]["name"] in github.files
 
 
@@ -260,12 +264,12 @@ def test_an_index_that_was_never_live_does_not_count(made):
     """A is live, B fails before it is, and C comes 15 days later: a phone may have read A a minute ago."""
     github = GitHub()
     a, files = made(closures="a")
-    publish.publish(github, a, files, AREAS, KEY, START)
+    published(github, a, files, AREAS, KEY, START)
     github.broken = "rename index-1-"
     with pytest.raises(RuntimeError):
-        publish.publish(github, *made(closures="b"), AREAS, KEY, START + 60)
+        published(github, *made(closures="b"), AREAS, KEY, START + 60)
     github.broken = None
-    publish.publish(github, *made(closures="c"), AREAS, KEY, START + 15 * DAY)
+    published(github, *made(closures="c"), AREAS, KEY, START + 15 * DAY)
     assert a["closures"]["name"] in github.files
     assert sum(name.startswith("index-") for name in github.files) == 2  # C and A
 
@@ -275,18 +279,18 @@ def test_an_index_that_was_never_live_does_not_count(made):
 def test_an_index_whose_upload_broke_off_stops_nothing(made, name, before):
     github = GitHub()
     if before:
-        publish.publish(github, *made(), AREAS, KEY, START)
+        published(github, *made(), AREAS, KEY, START)
         if name == edition.INDEX:
             github.rename(github.files[name], "index-1-aaaaaaaaaaaaaaaa.json")
     github.files[name] = {"id": 99, "name": name, "size": 0, "state": "starter", "digest": None, "data": b""}
-    publish.publish(github, *made(closures="b"), AREAS, KEY, START + 60)
+    published(github, *made(closures="b"), AREAS, KEY, START + 60)
     assert current(github)["edition"] == START + 60 and complete(github)
     assert all(a["state"] == "uploaded" for a in github.files.values()) and len(github.files) == (10 if before else 8)
 
 
 def test_a_failed_change_of_names_is_undone(made):
     github = GitHub()
-    publish.publish(github, *made(), AREAS, KEY, START)
+    published(github, *made(), AREAS, KEY, START)
     before, rename, failed = current(github), github.rename, []
 
     def once(asset, name):
@@ -297,25 +301,70 @@ def test_a_failed_change_of_names_is_undone(made):
 
     github.rename = once
     with pytest.raises(RuntimeError):
-        publish.publish(github, *made(closures="b"), AREAS, KEY, START + 60)
+        published(github, *made(closures="b"), AREAS, KEY, START + 60)
     assert current(github) == before and complete(github)
 
 
-def test_the_number_of_an_edition_only_grows(made):
+def test_an_older_run_never_replaces_a_newer_one(made, capsys):
+    """Only the last job of an old run is started again: its closures are old, whatever the time is now."""
     github = GitHub()
-    publish.publish(github, *made(), AREAS, KEY, START)
-    publish.publish(github, *made(), AREAS, KEY, START - 500)  # a clock that is wrong
-    assert current(github)["edition"] == START + 1
+    old = made(closures="old")
+    published(github, *old, AREAS, KEY, START)
+    published(github, *made(closures="new"), AREAS, KEY, START + DAY)
+    before = github.assets()
+    github.files[publish.NEXT] = {"id": 99, "name": publish.NEXT, "size": 0, "state": "starter", "digest": None, "data": b""}
+    github.done.clear()
+    for key in (KEY, None):
+        with pytest.raises(SystemExit) as end:
+            published(github, *old, AREAS, key, START + 2 * DAY, built=START)
+        assert end.value.code == 1 and "This was built before what is out" in capsys.readouterr().out
+    assert github.done == [] and {n: a for n, a in github.assets().items() if n != publish.NEXT} == before
+
+
+def test_the_same_run_published_twice_changes_nothing(made, capsys):
+    github = GitHub()
+    edition_a = made(closures="a")
+    published(github, *edition_a, AREAS, KEY, START + 60, built=START)
+    github.done.clear()
+    before = github.assets()
+    published(github, *edition_a, AREAS, KEY, START + DAY, built=START)
+    assert github.done == [] and github.assets() == before and "is out already" in capsys.readouterr().out
+    with pytest.raises(SystemExit):  # the same number for something else
+        published(github, *made(closures="b"), AREAS, KEY, START + DAY, built=START)
+    assert github.done == [] and "with other files" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("step", ["upload closures", "upload index", "rename index-1-", "rename index-1.json"])
+def test_a_run_that_failed_can_be_started_again(made, step):
+    github = GitHub()
+    published(github, *made(), AREAS, KEY, START)
+    late = made(closures="late")
+    github.broken = step
+    with pytest.raises(RuntimeError):
+        published(github, *late, AREAS, KEY, START + DAY + 60, built=START + DAY)
+    github.broken = None
+    published(github, *late, AREAS, KEY, START + 3 * DAY, built=START + DAY)
+    assert current(github)["edition"] == START + DAY and complete(github)
+    assert current(github)["published"] == "2027-01-18T08:00:00Z"
+
+
+def test_the_last_index_comes_back_when_the_same_run_is_started_again(made):
+    github = GitHub()
+    only = made()
+    published(github, *only, AREAS, KEY, START)
+    github.rename(github.files[edition.INDEX], "index-1-0123456789abcdef.json")  # and its successor never came
+    published(github, *only, AREAS, KEY, START + DAY, built=START)
+    assert current(github)["edition"] == START and complete(github)
 
 
 def test_a_broken_upload_is_made_again(made):
     github = GitHub()
     draft, files = made()
-    publish.publish(github, draft, files, AREAS, KEY, START)
+    published(github, draft, files, AREAS, KEY, START)
     name = draft["overview"]["name"]
-    for damage in ({"state": "starter"}, {"size": 1}, {"digest": "sha256:0"}):
+    for n, damage in enumerate(({"state": "starter"}, {"size": 1}, {"digest": "sha256:0"})):
         github.files[name] |= damage
-        publish.publish(github, draft, files, AREAS, KEY, START + 60)
+        published(github, draft, files, AREAS, KEY, START + 60 * (n + 1))
         assert publish.whole(github.files[name], draft["overview"]["bytes"], draft["overview"]["sha256"])
 
 
@@ -330,7 +379,7 @@ def test_an_incomplete_upload_is_never_announced(made):
 
     github.upload = lossy
     with pytest.raises(RuntimeError, match="Not uploaded"):
-        publish.publish(github, *made(), AREAS, KEY, START)
+        published(github, *made(), AREAS, KEY, START)
     assert edition.INDEX not in github.files
 
 
@@ -339,7 +388,7 @@ def test_without_a_key_only_the_index_is_left_out(made, capsys):
 
     def without(edition, now):
         with pytest.raises(SystemExit) as end:  # so that the alarm stays
-            publish.publish(github, *edition, AREAS, None, now)
+            published(github, *edition, AREAS, None, now)
         assert end.value.code == 1
 
     without(made(), START)
@@ -348,7 +397,7 @@ def test_without_a_key_only_the_index_is_left_out(made, capsys):
     without(made(closures="b"), START + 60)
     assert len(github.files) == 7  # what no index ever named does not pile up
     # Nor does a missing key take anything away from phones that have an index, however long it lasts.
-    publish.publish(github, *made(closures="c"), AREAS, KEY, START + 120)
+    published(github, *made(closures="c"), AREAS, KEY, START + 120)
     without(made(closures="d"), START + 90 * DAY)
     assert current(github)["edition"] == START + 120 and complete(github)
 
@@ -357,7 +406,7 @@ def test_files_of_others_are_left_alone(made):
     github = GitHub()
     github.files["notes.txt"] = {"id": 99, "name": "notes.txt", "size": 1, "state": "uploaded", "data": b"x"}
     github.files["index-2.json"] = {"id": 98, "name": "index-2.json", "size": 1, "state": "uploaded", "data": b"x"}
-    publish.publish(github, *made(), AREAS, KEY, START)
+    published(github, *made(), AREAS, KEY, START)
     assert {"notes.txt", "index-2.json"} <= set(github.files)
 
 

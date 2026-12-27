@@ -20,7 +20,6 @@ import struct
 import subprocess
 import time
 import zlib
-from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -116,6 +115,8 @@ def overview(cache: Path = CACHE) -> None:
 
 def after_build() -> str:
     """Only after a build of every region, as the app gets all of them in one edition."""
+    if not (OUT / edition.BUILT).exists():
+        raise RuntimeError("Run `python -m trailgood build` for all regions first.")
     draft = make(edition.regions(ROOT), OUT, CACHE)
     small = sum(f["bytes"] for f in edition.files(draft, maps=False))
     return f"app: {sum(r['hikes'] for r in draft['regions'])} hikes, {small / 1e6:.1f} MB without the maps of the regions"
@@ -173,6 +174,7 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
     if len(closures) != len(catalog):  # `build` looks for this first
         raise RuntimeError("More than one hike has the same id")
     draft = {
+        "edition": json.loads((out / edition.BUILT).read_text())["built"],
         "catalog": save("catalog", {"hikes": catalog}),
         "closures": save("closures", {"read": read, "hikes": closures}),
         # Here the dates are in another file than in the packs.
@@ -211,17 +213,19 @@ def lay_out(to: Path, out: Path, maps: Path, root: Path = ROOT) -> int:
         with os.fdopen(os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
             f.write(secrets.token_bytes(32))
     seed = secret.read_bytes()
+    body, public = edition.payload(draft, areas, time.time()), ed25519.public_key(seed)
+    last = edition.read((to / edition.INDEX).read_bytes()) if (to / edition.INDEX).exists() else None
+    if not edition.is_new(json.loads(body), last):
+        return draft["edition"]
     to.mkdir(parents=True, exist_ok=True)
     for name, path in files.items():
         place(path, to / name)
-    before = edition.read((to / edition.INDEX).read_bytes())["edition"] if (to / edition.INDEX).exists() else 0
-    number, public = max(int(time.time()), before + 1), ed25519.public_key(seed)
     (to / f"{TEST_KEY}.pub").write_text(base64.b64encode(public).decode() + "\n")
-    signed = edition.index(edition.payload(draft, areas, number, datetime.fromtimestamp(number, UTC)), TEST_KEY, seed, public)
+    signed = edition.index(body, TEST_KEY, seed, public)
     part = to / "index.part"
     part.write_bytes(signed)
     part.replace(to / edition.INDEX)
-    return number
+    return draft["edition"]
 
 
 def bundle(to: Path, source: Path | None, root: Path = ROOT) -> int:

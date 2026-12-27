@@ -83,9 +83,14 @@ def building(tmp_path, monkeypatch):
     return built
 
 
-def test_every_build_removes_what_an_earlier_one_made_for_the_app(building, tmp_path):
+def test_every_build_removes_what_an_earlier_one_made_for_the_app(building, tmp_path, monkeypatch):
+    monkeypatch.setattr(command.time, "time", lambda: 1_800_000_000.7)
     assert command.main() == 0 and building == steps.REGIONS
     assert not (tmp_path / "app").exists()
+    assert json.loads((tmp_path / "built.json").read_text()) == {"built": 1_800_000_000}
+    # One region alone is no edition, so nothing says any more when all of them were built.
+    monkeypatch.setattr("sys.argv", ["trailgood", "build", "--region", steps.REGIONS[0]])
+    assert command.main() == 0 and not (tmp_path / "built.json").exists()
 
 
 def test_two_hikes_with_one_id_stop_every_build(building, tmp_path, monkeypatch):

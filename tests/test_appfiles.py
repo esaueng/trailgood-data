@@ -49,7 +49,7 @@ def build(tmp_path, monkeypatch):
             (maps / area["id"] / f"{kind}.pmtiles").write_text(f"{kind} of {area['id']}")
     (maps / "overview.pmtiles").write_text("all of it")
 
-    def make(day="2026-12-27", read=READ, listed=5, east=None, west=None):
+    def make(day="2026-12-27", read=READ, listed=5, east=None, west=None, built=1_800_000_000):
         class Clock(date):
             @classmethod
             def today(cls):
@@ -58,6 +58,7 @@ def build(tmp_path, monkeypatch):
         monkeypatch.setattr(output, "date", Clock)
         for area, hikes in zip(AREAS, (east or [hike("pine")], west or [hike("oak")]), strict=True):
             write(hikes, area, read, {"dnr_closures": listed}, out, maps)
+        (out / edition.BUILT).write_text(json.dumps({"built": built}))
         return appfiles.make(AREAS, out, maps), out / "app"
 
     return make
@@ -226,11 +227,17 @@ def root(tmp_path):
 
 
 def test_an_edition_can_be_laid_out_and_bundled(build, root):
-    draft, _ = build()
+    build()
     folder = root / "edition"
     first = appfiles.lay_out(folder, root / "out", root / "maps", root)
+    signed = (folder / edition.INDEX).read_bytes()
+    assert appfiles.lay_out(folder, root / "out", root / "maps", root) == first and (folder / edition.INDEX).read_bytes() == signed
+    draft, _ = build(built=1_800_000_060)
     second = appfiles.lay_out(folder, root / "out", root / "maps", root)
-    assert second > first  # and with the same key, so that an update can be tried
+    assert (first, second) == (1_800_000_000, 1_800_000_060)  # and with the same key, so that an update can be tried
+    build(built=1_700_000_000)
+    with pytest.raises(ValueError, match="built before"):
+        appfiles.lay_out(folder, root / "out", root / "maps", root)
     body = edition.read((folder / edition.INDEX).read_bytes(), folder)
     assert body["edition"] == second and list(body["regions"][0]) == ["id", "name", "counties", "bbox", "hikes", "trails", "basemap", "terrain"]
     names = {f["name"] for f in edition.files(body)}

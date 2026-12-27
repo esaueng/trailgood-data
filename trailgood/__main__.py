@@ -4,10 +4,11 @@ import argparse
 import json
 import shutil
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
-from . import claims, propose, sources
+from . import claims, edition, propose, sources
 from .steps import CACHE, OUT, REGIONS, ROOT, build, fetch, spread
 
 
@@ -44,12 +45,15 @@ def main() -> int:
         if doubled := doubled_ids():
             sys.exit(f"More than one hike has the id {', '.join(doubled)}")
         shutil.rmtree(OUT / "app", ignore_errors=True)  # of an earlier build, so that nobody can publish it as new
+        (OUT / edition.BUILT).unlink(missing_ok=True)
         for said, problems in spread(build, names):
             print("\n".join([said, *problems]))
             failed |= bool(problems) and not args.allow_unassigned
         if set(names) != set(REGIONS):
             print("The files for the app need a build of every region, so they were not made.")
-        elif not args.regions_only:
+        else:
+            (OUT / edition.BUILT).write_text(json.dumps({"built": int(time.time())}))
+        if set(names) == set(REGIONS) and not args.regions_only:
             from . import appfiles  # here, so that nothing wrong with it can stop the data of the regions
 
             print(appfiles.after_build())
