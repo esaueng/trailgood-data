@@ -155,6 +155,31 @@ def test_a_thick_line_is_a_line_in_every_direction(trail):
     assert shapely.hausdorff_distance(to_metres(line), shapely.LineString([ground(*p) for p in trail])) < 8 * METRES
 
 
+@pytest.mark.parametrize("widest", [1, 2, 9, 10])
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_line_is_as_wide_as_it_may_be_and_not_a_pixel_more(widest, turned):
+    for width in (widest, widest + 1):
+        ink = np.zeros((60, 80), dtype=bool)
+        ink[20 : 20 + width] = True
+        lines = trace._lines_of(ink.T, widest).T if turned else trace._lines_of(ink, widest)
+        # Not at its ends, where it leaves the picture and has corners.
+        assert (lines == (ink & (width == widest)))[:, 10:-10].all()
+
+
+def test_a_line_that_leads_into_an_area_ends_there():
+    ink = np.zeros((60, 80), dtype=bool)
+    ink[28:32], ink[10:50, 40:70] = True, True
+    lines = trace._lines_of(ink, 10)
+    assert lines[28:32, :39].all() and lines[28:32, 72:].all() and not lines[14:46, 44:66].any()
+
+
+def test_a_picture_with_too_few_pixels_is_refused():
+    """A trail three pixels wide would be 120 m."""
+    far = {frozenset(names): [shapely.Point(ground(8 * x, 8 * y))] for names, (x, y) in CORNERS.items()}
+    with pytest.raises(ValueError, match="A pixel covers 40 m"):
+        trace.traced(picture(), plan(), far)
+
+
 @pytest.mark.parametrize("squeezed", [lambda x, y: (x + y / 5, 0), lambda x, y: (x, y / 2)])
 def test_crossings_that_squeeze_the_picture_are_refused(squeezed):
     """All on one line, or half as far apart in one direction as in the other."""

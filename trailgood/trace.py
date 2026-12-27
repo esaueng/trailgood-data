@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FEWEST = 6  # road crossings. Three always fit
 WORST = 50.0  # m: a map that places its own crossings worse than this cannot tell one path from the next
 SAME = 50.0  # m: two roads can cross in several places this close, as where one has two lanes. They count as one
+COARSE = 10.0  # m: the most that one pixel of a picture may cover
 EVEN = 0.9  # a map has the same scale in every direction, but for a poor scan
 BEYOND = 0.3  # how far trails may reach outside the crossings, as a share of their extent
 ON_INK = 0.9  # share of a traced line that must be on the trail's colour. Names and roads are printed over it
@@ -151,14 +152,22 @@ def _depth(ink: np.ndarray, most: int = 40) -> np.ndarray:
     return depth
 
 
-def _lines_of(ink: np.ndarray, width: float) -> np.ndarray:
-    """The ink without the areas that are wider than this many pixels. A trail could be anywhere in one, or on its edge."""
-    times = int(np.ceil(width / 2))
-    *_, core = _shrunk(ink, times)
-    if not core.any():
-        return ink
-    *_, clear = _shrunk(np.pad(~core, times, constant_values=True), times)
-    return ink & clear[times:-times, times:-times]
+def _lines_of(ink: np.ndarray, widest: int) -> np.ndarray:
+    """The ink without the areas that are wider than `widest` pixels. A trail could be anywhere in one, or on its edge."""
+    steps, odd = divmod(widest, 2)
+    core = ink
+    for core in _shrunk(ink, steps):
+        if not core.any():
+            return ink
+    if odd:  # one more pixel, off one side only, and on again
+        out = np.pad(core, ((0, 1), (0, 1)))
+        out = np.pad(out[:-1, :-1] & out[1:, :-1] & out[:-1, 1:] & out[1:, 1:], ((1, 0), (1, 0)))
+        core = out[1:, 1:] | out[:-1, 1:] | out[1:, :-1] | out[:-1, :-1]
+    room = steps + 1
+    clear = np.pad(~core, room, constant_values=True)
+    for grown in _shrunk(clear, steps):
+        clear = grown
+    return ink & clear[room:-room, room:-room]
 
 
 def _onto(ink: np.ndarray, point) -> tuple[int, int]:
@@ -263,8 +272,10 @@ def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tupl
     """The trails of a picture in longitude and latitude, by name, and how good they are."""
     fit, without, miss, known = fitted(plan["points"], found)
     metres = float(np.sqrt(abs(np.linalg.det(fit[:2]))))
+    if metres > COARSE:
+        raise ValueError(f"A pixel covers {metres:.0f} m, which is too much to tell one path from the next")
     ink = inked(picture, **plan["ink"])
-    thin = _lines_of(ink, LINK / metres)
+    thin = _lines_of(ink, int(LINK / metres))
     lines, shares = [], []
     for name, ways in plan["trails"].items():
         for points in ways:
