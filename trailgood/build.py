@@ -748,16 +748,19 @@ class Build:
                 if area is not None and any(mapped(near, around, source) is not None for source in ("agency", "OpenStreetMap")):
                     continue
                 drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
+                # Without what it shares with the trail, so that it is asked for a bridge where the two really part.
+                drawing, *others = _stretches(shapely.difference(drawing, whole, grid_size=GRID)) or [None]
+                if drawing is None or others or not _touches_only_at_ends(drawing, whole):
+                    continue
                 way = link(*near, [drawing], longest=inf, decks=self._decks(whole))
                 # One that comes back to the trail before its end is no way over a hole.
                 if way is None or drawing.length - way.length > SNAP or not stays(way) or self._follows(way, self.shut, good, careful=True):
                     continue
             # It has to join the two parts and nothing else, not even a third part that ends beside it. Nobody can tell
-            # whether that one meets it or is on a bridge there. What is within SNAP counts as one place, so where they
-            # touch is asked as well.
+            # whether that one meets it or is on a bridge there.
             together = dissolve([*shapely.get_parts(whole), way])
             count, rounds = parts_and_rounds(whole)
-            if parts_and_rounds(together) != (count - 1, rounds) or not _touches_only_at_ends(way, whole):
+            if parts_and_rounds(together) != (count - 1, rounds):
                 continue
             if source is None:
                 sketched.append((way, good))

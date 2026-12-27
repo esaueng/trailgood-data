@@ -1901,6 +1901,32 @@ def test_a_drawing_does_not_join_a_bridge_a_few_metres_on(hike):
     assert hike(OVER, bent, [bridge], picture=over(*away, off=0))["from_map"]
 
 
+@pytest.mark.parametrize("bends", [[], [(1050, 0)]])
+def test_a_drawing_leaves_the_trail_where_it_no_longer_follows_it(hike, bends):
+    """It begins on the trail, 100 m before the two part. That cannot be in the middle of a bridge."""
+    trails = [dnr("A", (0, 0), (1200, 0), number=1), BROKEN[1]]
+    drawing = over((1000, 0), *bends, (1100, 0), (1250, -100), (1500, 0), off=0)
+    deck = way(1, (1000, 0), (1200, 0), bridge="yes")
+    assert hike(OVER, trails, [deck], picture=drawing)["shape"] == "disconnected"
+    found = hike(OVER, trails, picture=drawing)
+    assert found["shape"] == "network" and found["from_map"][0]["miles"] == 0.28  # 180 m and 269 m
+    assert to_metres(shapely.LineString(found["from_map"][0]["line"])).length == pytest.approx(449.5, abs=1)
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        # Back onto the trail, before the hole and after it, and back to 5 m beside it.
+        [(850, 0), (900, 100), (950, 0), (1000, 0), (1250, 300), (1500, 0)],
+        [(1000, 0), (1250, 300), (1500, 0), (1550, 0), (1600, 100), (1650, 0)],
+        [(1000, 0), (1000, 100), (900, 100), (900, 5), (880, 100), (880, 300), (1250, 300), (1500, 0)],
+    ],
+)
+def test_a_drawing_leaves_the_trail_only_once(hike, points):
+    found = hike(OVER, BROKEN, picture=over(*points, off=0))
+    assert found["shape"] == "disconnected" and not found["from_map"]
+
+
 def test_a_step_onto_a_path_does_not_lead_far_out_of_the_region(hike):
     """The path goes south, and there is a gap of 7 m in the region at both of its legs."""
     path = (1000, 9), (1000, -100), (1500, -100), (1500, 9)
