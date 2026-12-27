@@ -219,6 +219,52 @@ def test_crossings_that_squeeze_the_picture_are_refused(squeezed):
         trace.traced(picture(), plan(), found)
 
 
+@pytest.mark.parametrize(("count", "squeeze", "good"), [(12, 0.85, True), (11, 0.85, False), (12, 0.75, False), (6, 0.95, True)])
+def test_a_map_that_was_fitted_to_a_page_takes_twice_as_many_crossings(count, squeeze, good):
+    spots = [(x, y) for y in (40, 290, 540) for x in (50, 280, 520, 750)][:count] if count > 6 else [*CORNERS.values()]
+    points = [{"at": list(at), "roads": ["A", str(i)]} for i, at in enumerate(spots)]
+    found = {frozenset(("A", str(i))): [shapely.Point(ground(x, y * squeeze))] for i, (x, y) in enumerate(spots)}
+    if good:
+        ((_, line),), about = trace.traced(picture(), plan(points=points), found)
+        truth = shapely.LineString([ground(x, y * squeeze) for x, y in TRAIL])
+        assert about["accuracy"] < 1 and shapely.hausdorff_distance(to_metres(line), truth) < 3 * METRES
+    else:
+        with pytest.raises(ValueError, match="squeeze the picture"):
+            trace.traced(picture(), plan(points=points), found)
+
+
+def test_a_crossing_that_the_map_draws_elsewhere_is_measured_and_not_used():
+    more = {("C", str(i)): (150 + 100 * i, 290) for i in range(9 - len(CORNERS))}  # nine good ones and one other are ten
+    points = plan()["points"] + [{"at": list(at), "roads": list(names)} for names, at in more.items()]
+    found = roads() | {frozenset(names): [shapely.Point(ground(*at))] for names, at in more.items()}
+    found |= {frozenset(("D", str(i))): [shapely.Point(ground(600, 200 + i))] for i in range(2)}
+    off = [{"at": [620, 200 + i], "roads": ["D", str(i)], "why": "Drawn elsewhere."} for i in range(2)]
+    _, about = trace.traced(picture(), plan(points=points, misplaced=off[:1]), found)
+    assert about["accuracy"] < 1 and about["misplaced"] == [off[0] | {"miss": 20 * METRES}]
+    with pytest.raises(ValueError, match="too many to trust"):
+        trace.traced(picture(), plan(points=points, misplaced=off), found)
+    with pytest.raises(ValueError, match="do not meet here"):
+        trace.traced(picture(), plan(points=points, misplaced=[off[0] | {"roads": ["D", "Z"]}]), found)
+
+
+def test_each_trail_can_have_its_own_colour():
+    red, second = (200, 30, 30), [(100, 400), (300, 500)]
+    image = picture()
+    ImageDraw.Draw(image).line(second, fill=red, width=5)
+    trails = plan()["trails"] | {"Red Trail": [[list(p) for p in second]]}
+    lines, about = trace.traced(image, plan(trails=trails, ink={"Green Trail": plan()["ink"], "Red Trail": {"colour": list(red), "within": 30}}), roads())
+    assert [name for name, _ in lines] == ["Green Trail", "Red Trail"] and about["not_traced_miles"] == 0
+    assert shapely.hausdorff_distance(to_metres(lines[1][1]), shapely.LineString([ground(*p) for p in second])) < 3 * METRES
+    with pytest.raises(ValueError, match="No trail within"):
+        trace.traced(image, plan(trails=trails), roads())
+    # What nobody traced counts in every colour.
+    image = picture(TRAIL, [(400, 510), (550, 510)])
+    ImageDraw.Draw(image).line(second, fill=red, width=5)
+    ImageDraw.Draw(image).line([(600, 200), (700, 200)], fill=red, width=5)
+    _, about = trace.traced(image, plan(trails=trails, ink={"Green Trail": plan()["ink"], "Red Trail": {"colour": list(red), "within": 30}}), roads())
+    assert about["not_traced_miles"] == pytest.approx(250 * METRES / 1609.344, rel=0.1)
+
+
 def test_a_crossing_counts_once():
     """Twice the same one would vouch for itself when the other is left out."""
     three = [p for p in plan()["points"] if p["roads"] in (["A", "1"], ["A", "3"], ["B", "2"])]
@@ -263,6 +309,55 @@ def test_a_picture_is_read_from_a_page_of_a_pdf(tmp_path):
     for name in ("map.png", "map.pdf"):
         ((_, line),), _ = trace.traced(trace.picture_of(tmp_path / name), plan(), roads())
         assert to_metres(line).length == pytest.approx(shapely.LineString(TRAIL).length * METRES, rel=0.02)
+
+
+def drawn_pdf(path, says):
+    """A page of a PDF with lines and words, and no picture."""
+    lines = [([(x, 0), (x, 600)], "0 0 0 RG 2 w") for x in (50, 400, 750)] + [([(0, y), (800, y)], "0 0 0 RG 2 w") for y in (40, 540)]
+    lines.append((TRAIL, f"{' '.join(str(c / 255) for c in GREEN)} RG 5 w"))
+    page = [f"{pen} {' '.join(f'{x} {600 - y} {how}' for (x, y), how in zip(at, 'mlllll', strict=False))} S" for at, pen in lines]
+    page = "\n".join([*page, f"BT /F 9 Tf 60 300 Td ({says}) Tj ET"])
+    parts = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>"]
+    parts += ["<</Type/Page/Parent 2 0 R/MediaBox[0 0 800 600]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>"]
+    parts += [f"<</Length {len(page)}>>stream\n{page}\nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    text, starts = "%PDF-1.4\n", []
+    for i, part in enumerate(parts, 1):
+        starts.append(len(text))
+        text += f"{i} 0 obj{part}endobj\n"
+    rows = "".join(f"{s:010} 00000 n \n" for s in starts)
+    path.write_text(f"{text}xref\n0 6\n0000000000 65535 f \n{rows}trailer<</Size 6/Root 1 0 R>>\nstartxref\n{len(text)}\n%%EOF")
+
+
+def test_a_map_without_a_picture_is_drawn_first(tmp_path):
+    pytest.importorskip("pypdf")
+    pytest.importorskip("pypdfium2")
+    drawn_pdf(tmp_path / "map.pdf", "GREEN TRAIL")
+    with pytest.raises(ValueError, match="has no picture on it"):
+        trace.picture_of(tmp_path / "map.pdf")
+    double = {k: [{**p, "at": [2 * c for c in p["at"]]} for p in v] if k == "points" else v for k, v in plan().items()}
+    double |= {"trails": {"Green Trail": [[[2 * x, 2 * y] for x, y in TRAIL]]}, "frame": [[0, 0], [1600, 0], [1600, 1200], [0, 1200]]}
+    image = trace.picture_of(tmp_path / "map.pdf", wide=1600)
+    ((_, line),), about = trace.traced(image, double, roads())
+    assert image.size == (1600, 1200) and about["metres_per_pixel"] == METRES / 2
+    assert shapely.hausdorff_distance(to_metres(line), shapely.LineString([ground(*p) for p in TRAIL])) < 2 * METRES
+
+
+def test_a_map_can_be_good_for_its_words_only(tmp_path, monkeypatch):
+    pytest.importorskip("pypdf")
+    saved = tmp_path / ".cache" / "pictures" / "p"
+    saved.parent.mkdir(parents=True)
+    drawn_pdf(saved, "GREEN TRAIL - 2.5  MILES")
+    about = {"owner": "DNR", "title": "T", "dated": "2002", "source": "https://example.org/map", "terms": "Free"}
+    about |= {"sha256": hashlib.sha256(saved.read_bytes()).hexdigest(), "quotes": ["GREEN TRAIL - 2.5 MILES"]}
+    (tmp_path / "pictures").mkdir()
+    (tmp_path / "pictures" / "p.json").write_text(json.dumps(about))
+    monkeypatch.setattr(trace, "ROOT", tmp_path)
+    trace.main([])
+    made = json.loads((tmp_path / "pictures" / "p.geojson").read_text())
+    assert made["quotes"] == about["quotes"] and made["features"] == [] and "accuracy" not in made
+    (tmp_path / "pictures" / "p.json").write_text(json.dumps(about | {"quotes": ["GREEN TRAIL - 3.5 MILES"]}))
+    with pytest.raises(ValueError, match="does not say 'GREEN TRAIL - 3.5 MILES'"):
+        trace.main([])
 
 
 def test_a_saved_map_is_read_and_another_one_is_refused(tmp_path, monkeypatch):

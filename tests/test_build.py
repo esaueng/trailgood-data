@@ -1,6 +1,7 @@
 """Hikes built from a few made-up trails."""
 
 import json
+import math
 from itertools import pairwise
 
 import pytest
@@ -50,7 +51,8 @@ def hike(tmp_path, monkeypatch):
             {"type": "Feature", "properties": {"name": name}, "geometry": {"type": "LineString", "coordinates": points}}
             for name, points in picture
         ]
-        write("pictures/p.geojson", {"owner": "Michigan DNR", "dated": "August 2002", "accuracy": 15, "features": drawn})
+        about = {"owner": "Michigan DNR", "dated": "August 2002", "accuracy": 15, "source": "https://example.org/map"}
+        write("pictures/p.geojson", about | {"features": drawn})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
@@ -952,6 +954,20 @@ def test_a_line_with_the_wrong_name_is_still_a_path_of_its_own_trail(hike):
     assert not hike({"dnr": ["A"], "leave_out": [left_out | {"of": "A"}]}, trails)["issues"]
 
 
+def test_lines_with_the_name_of_another_trail_go_to_that_trail(hike):
+    """Two trails under one name. Each leaves out the lines of the other, several of them for one reason."""
+    trails = [dnr("A", (x, 0), (x + 1000, 0), number=x) for x in (0, 1000, 2000, 3000)]
+    first, second = ([f["properties"]["GlobalID"] for f in part] for part in (trails[:2], trails[2:]))
+    names = {"dnr": ["A"], "osm": ["A"], "near": [-83.43, 45.06, 1]}
+    osm = [way(1, (0, 0), (2000, 0), name="A")]
+    found = hike(names | {"leave_out": [{"id": second, "of": "B", "why": "B goes on here"}]}, trails, osm)
+    assert found["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01) and found["confidence"] == "sources_agree"
+    one_by_one = hike(names | {"leave_out": [{"id": i, "of": "B", "why": "B goes on here"} for i in second]}, trails, osm)
+    assert one_by_one["digest"] == found["digest"]
+    other = hike({"dnr": ["A"], "leave_out": [{"id": first, "of": "A", "why": "A itself"}]}, trails)
+    assert other["trail_miles"] == found["trail_miles"] and other["digest"] != found["digest"]
+
+
 def test_a_closure_that_only_the_description_tells(hike):
     trails, text = [dnr("A", (0, 0), (3000, 0))], "Note: this <b>trail</b> is closed to through hikes. It is flat."
     found = hike({"dnr": ["A"], "about": "d"}, trails, text=text)["access"]
@@ -1417,3 +1433,112 @@ def test_a_pictured_trail_is_gone_when_the_agency_lists_it_no_more(hike, tmp_pat
     with pytest.raises(IndexError):  # no hike was built
         hike(NORTH | {"osm": ["A"]}, [dnr("B", (0, 0), (2000, 0))], osm=[way(1, (0, 0), (2000, 0), name="A")], picture=DRAWN)
     assert module.Build(tmp_path, "r").run() == []
+
+
+# The agency's line and OpenStreetMap's go around a lake on two sides, 600 m apart. A map shows one of them.
+WEST = ((0, 0), (1000, 0), (1000, 600), (2000, 600), (2000, 0), (3000, 0))
+EAST = ((0, 0), (1000, 0), (1000, -600), (2000, -600), (2000, 0), (3000, 0))
+LAKE = {"dnr": ["A"], "osm": ["A"], "near": [-83.43, 45.06, 5], "picture": "p", "trail": "Lake Trail"}
+
+
+@pytest.mark.parametrize(("draw", "drawn", "has", "lacks"), [("OpenStreetMap", EAST, "The agency", "OpenStreetMap"), ("agency", WEST, "OpenStreetMap", "the agency")])
+def test_a_map_settles_where_two_sources_disagree(hike, draw, drawn, has, lacks):
+    trails, osm = [dnr("A", *WEST)], [way(1, *EAST, name="A")]
+    other = WEST if drawn == EAST else EAST
+
+    def shown(points, off=20):
+        return hike(LAKE | {"draw": draw}, trails, osm, picture=[("Lake Trail", line(*((x, y + off) for x, y in points)))])
+
+    found, said = shown(drawn), f"{has} shows 1.3 mi of this trail where {lacks} does not"
+    # The route is that of the source, and the label is not better for the map.
+    assert shapely.hausdorff_distance(to_metres(found["geometry"]), to_metres(shapely.LineString(line(*drawn))), densify=0.01) < 1
+    assert found["confidence"] == "unverified" and not found["issues"]
+    assert found["remarks"] == [f"{said}. This follows {lacks}, as the Michigan DNR's map of August 2002 does"]
+    straight = ((0, 0), (3000, 0))
+    for points in (other, straight):  # it shows the other one, or neither
+        assert said in shown(points)["issues"]
+    # A map that is good to within 15 m says nothing about a line 40 m from it. Those within 25 m are the same.
+    assert said in shown(drawn, off=40)["issues"]
+
+
+def test_a_map_that_shows_both_ways_settles_nothing(hike):
+    both = [("Lake Trail", line(*EAST)), ("Lake Trail", line(*WEST[1:5]))]
+    found = hike(LAKE | {"draw": "OpenStreetMap"}, [dnr("A", *WEST)], [way(1, *EAST, name="A")], picture=both)
+    assert "The agency shows 1.3 mi of this trail where OpenStreetMap does not" in found["issues"]
+
+
+def test_a_branch_that_the_map_shows_is_not_dismissed_on_a_long_trail(hike):
+    """OpenStreetMap has half of the trail and a branch. The map has all of it, and the branch."""
+    main, wide = ((0, 0), (7000, 0)), LAKE | {"draw": "agency", "near": [-83.43, 45.06, 9]}
+
+    def built(*branches, on_map, half=3500):
+        osm = [way(1, (0, 0), (half, 0), name="A")] + [way(i, *b, name="A") for i, b in enumerate(branches, 2)]
+        return hike(wide, [dnr("A", *main)], osm, picture=[("Lake Trail", line(*w)) for w in (main, *on_map)])
+
+    branch, short = ((3000, 0), (3000, 500)), [((x, 0), (x, 300)) for x in (1000, 2000)]
+    assert "This follows the agency" in built(branch, on_map=[])["remarks"][-1]
+    assert built(branch, on_map=[branch])["issues"] == ["OpenStreetMap shows 0.3 mi of this trail where the agency does not"]
+    # Two short ones are as much, and more than a tenth of what OpenStreetMap has.
+    assert built(*short, on_map=short)["issues"] == ["OpenStreetMap shows 0.3 mi of this trail where the agency does not"]
+    # One stretch is enough, however little it is of all that the two differ by.
+    far = ((3000, 0), (3000, -1500), (6000, -1500))
+    assert built(far, branch, on_map=[branch], half=7000)["issues"] and not built(far, branch, on_map=[], half=7000)["issues"]
+    # A spur halfway along it does not make two of it, and neither does a break of up to 100 m where the map is off.
+    spur = ((3000, 250), (3075, 250))
+    assert built(far, branch, spur, on_map=[branch, spur], half=7000)["issues"]
+    assert built(far, branch, on_map=[((3000, 0), (3000, 180)), ((3000, 320), (3000, 500))], half=7000)["issues"]
+
+
+@pytest.mark.parametrize(("apart", "settled"), [(99.9, False), (100.1, True)])
+@pytest.mark.parametrize("turn", [0, 0.05, 0.1])  # a circle drawn with corners is too small in between
+def test_a_break_of_exactly_100_m_makes_two_places(hike, tmp_path, apart, settled, turn):
+    """It takes all three pieces to be too much, and the last one joins the others."""
+    hike({"dnr": ["A"]}, [dnr("A", (0, 0), (3000, 0))])
+    x, y = 150 + apart * math.cos(turn), apart * math.sin(turn)  # from the start of one to that of the next
+    branch = [[(n * x, 5000 + n * y), (n * x + 150, 5000 + n * y)] for n in (0, 2, 1)]
+    mapped, elsewhere = [(0, 0), (9000, 0)], [(0, 90000), (9000, 90000)]
+    drawing, other = shapely.MultiLineString([mapped, *branch]), shapely.MultiLineString([*branch, elsewhere])
+    assert module.Build(tmp_path, "r")._settled(drawing, shapely.LineString(mapped), other, 25) is settled
+
+
+def test_a_map_does_not_vouch_for_a_hole_that_openstreetmap_filled(hike):
+    trails = [dnr("A", (0, 0), (1000, 0), number=1), dnr("A", (1500, 0), (3000, 0), number=2)]
+    osm, map_of = [way(1, (0, 0), (3000, 0), name="A")], [("Lake Trail", line((0, 0), (1000, 0))), ("Lake Trail", line((1500, 0), (3000, 0)))]
+    found = hike(LAKE | {"draw": "agency"}, trails, osm, picture=map_of)
+    assert found["issues"] == ["OpenStreetMap shows 0.3 mi of this trail where the agency does not"]
+
+
+@pytest.mark.parametrize("draw", [{}, {"draw": "OpenStreetMap"}, {"draw": "agency"}])
+def test_a_trail_that_is_not_on_the_map_stops_the_build(hike, draw):
+    """A wrong name must not leave a hike without the map's check."""
+    with pytest.raises(ValueError, match="the map p has no Lake Trial"):
+        hike(LAKE | {"trail": "Lake Trial"} | draw, [dnr("A", *WEST)], [way(1, *EAST, name="A")], picture=[("Lake Trail", line(*WEST))])
+
+
+def test_a_map_that_chose_the_lines_does_not_vouch_for_them(hike):
+    found = hike(LAKE, [dnr("A", *WEST)], [way(1, *EAST, name="A")], picture=[("Lake Trail", line(*WEST))])
+    assert "OpenStreetMap shows 1.3 mi of this trail where the agency does not" in found["issues"]
+
+
+def test_a_closure_on_the_way_that_the_map_does_not_show_still_counts(hike):
+    """The route is not the agency's, so nobody can say that its closure is somewhere else."""
+    shut = dnr("A", *WEST[1:5], number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    trails, osm = [dnr("A", *WEST)], [way(1, *EAST, name="A")]
+    found = hike(LAKE | {"draw": "OpenStreetMap"}, trails, osm, closures=[shut], picture=[("Lake Trail", line(*EAST))])
+    assert found["access"]["status"] == "partly_closed" and found["access"]["sections_placed"] is False
+
+
+def test_a_trail_that_the_agency_drew_does_not_become_another_one(hike):
+    with pytest.raises(IndexError):  # no hike was built
+        hike(LAKE | {"draw": "agency"}, [dnr("B", *WEST)], [way(1, *EAST, name="A")], picture=[("Lake Trail", line(*WEST))])
+
+
+def test_a_length_on_a_map_is_a_check(hike):
+    definition, osm = {"dnr": ["A"]}, [way(1, (0, 0), (3000, 0))]
+    claim = {"hikes": ["h"], "measures": "total", "map": "p"}
+    good = hike(definition, [dnr("A", (0, 0), (3000, 0))], osm, claims=[claim | {"miles": 1.9, "quote": "A - 1.9 MILES"}])
+    assert good["published"] == [{"miles": 1.9, "measures": "total", "url": "https://example.org/map", "agrees": True}]
+    assert good["confidence"] == "sources_agree"
+    # Unlike an old description, it is not outvoted by the two sources.
+    wrong = hike(definition, [dnr("A", (0, 0), (3000, 0))], osm, claims=[claim | {"miles": 3, "quote": "A - 3 MILES"}])
+    assert wrong["issues"] == ["Published length is 3 mi but we measure 1.9 mi (the Michigan DNR's map of August 2002)"]

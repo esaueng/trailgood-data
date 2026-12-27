@@ -73,7 +73,7 @@
     {"id": "creekside-park-trails", "name": "Creekside Park trails", "place": "Kent County", "park": "way/487851570"},
     {"id": "cross-country-loop", "name": "Cross Country Loop", "place": "Cooper-Van Wieren Park", "osm": ["Cross Country Loop"], "near": [-86.165, 42.7997, 0.1]},
     {"id": "crows-nest-trail", "name": "Crow's Nest Trail", "place": "Tallmadge Woods Nature Preserve", "osm": ["Crow's Nest Trail"], "near": [-86.2012, 42.6694, 0.5]},
-    {"id": "deep-lake-trail", "name": "Deep Lake Trail", "place": "Yankee Springs Recreation Area", "dnr": ["Yankee Springs Deep Lake Trail"], "osm": ["Deep Lake Trail"], "near": [-85.4665, 42.6159, 2.8], "about": "48342e54-b766-4b70-9626-726843fd1be8"},
+    {"id": "deep-lake-trail", "name": "Deep Lake Trail", "place": "Yankee Springs Recreation Area", "dnr": ["Yankee Springs Deep Lake Trail"], "osm": ["Deep Lake Trail"], "near": [-85.4665, 42.6159, 2.8], "about": "48342e54-b766-4b70-9626-726843fd1be8", "draw": "agency", "picture": "yankee-springs", "trail": "Deep Lake Trail"},
     {"id": "dirt-dawgs-loop", "name": "Dirt Dawgs Loop", "place": "Kent County", "osm": ["Dirt Dawgs Loop"], "near": [-85.4984, 43.0547, 0.1]},
     {"id": "dlt-t-new-buffalo-to-warren-dunes-bridgman", "name": "DLT t - New Buffalo to Warren Dunes / Bridgman", "place": "Berrien County", "osm": ["DLT t - New Buffalo to Warren Dunes / Bridgman"], "near": [-86.6435, 41.8738, 11.9]},
     {"id": "dolan-nature-sanctuary-trails", "name": "Dolan Nature Sanctuary trails", "place": "Kent County", "park": "way/338714436"},
@@ -419,7 +419,6 @@
     {"id": "woodland-trail-scotts-mill-county-park", "name": "Woodland Trail", "place": "Scotts Mill County Park", "osm": ["Woodland Trail"], "near": [-85.4185, 42.1974, 0.1]},
     {"id": "yankee-springs-equestrian-trail", "name": "Yankee Springs Equestrian Trail", "place": "Barry State Game Area", "dnr": ["Yankee Springs Equestrian Trail"], "about": "f7364a4a-c139-430b-8f66-fa38e73ea3f2"},
     {"id": "yankee-springs-hiking-trail", "name": "Yankee Springs Hiking Trail", "place": "Yankee Springs Recreation Area", "dnr": ["Yankee Springs Hiking Trail"]},
-    {"id": "yankee-springs-mountain-bike-trail", "name": "Yankee Springs Mountain Bike Trail", "place": "Yankee Springs Recreation Area", "dnr": ["Yankee Springs Mountain Bike Trail"], "about": "04928416-f446-428c-b931-5c400c586221"},
     {"id": "yankee-springs-recreation-area-trails", "name": "Yankee Springs Recreation Area trails", "place": "Barry County", "park": "relation/16358844"},
     {"id": "yankee-springs-ski-trail", "name": "Yankee Springs Ski Trail", "place": "Yankee Springs Recreation Area", "dnr": ["Yankee Springs Ski Trail"], "about": "52c36cda-c51f-4caf-ab4a-757e317543f0"},
     {"id": "yellow-birch-loop", "name": "Yellow Birch Loop", "place": "Warren Dunes State Park", "dnr": ["Warren Dunes Yellow Birch Loop"], "about": "66dcbd5c-9c81-41f8-ba09-92000edf49b0"},
@@ -437,7 +436,8 @@
     },
     "dnr": {
       "Holland State Park Ottawa Beach Trail": "Shorter than a tenth of a mile.",
-      "Silver Creek County Park Equestrian Trail": "Shorter than a tenth of a mile."
+      "Silver Creek County Park Equestrian Trail": "Shorter than a tenth of a mile.",
+      "Yankee Springs Mountain Bike Trail": "Loops for mountain bikes, of which the DNR lists only two scraps for walkers."
     },
     "usfs": {}
   }

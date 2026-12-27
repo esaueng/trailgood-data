@@ -38,7 +38,8 @@ def main() -> int:
     if args.step in ("claims", "all"):
         found = [c for name in names for c in json.loads((ROOT / "claims" / f"{name}.json").read_text())["claims"]]
         records = json.loads((CACHE / "dnr_places.json").read_text())["features"]
-        problems = claims.check(found, {r["properties"]["ID"]: r["properties"] for r in records})
+        maps = {p.stem: json.loads(p.read_text()) for p in (ROOT / "pictures").glob("*.geojson")}
+        problems = claims.check(found, {r["properties"]["ID"]: r["properties"] for r in records}, maps)
         print("\n".join(problems) or "Every quoted claim is still on its page.")
         failed |= bool(problems)
     if args.step in ("build", "all"):
