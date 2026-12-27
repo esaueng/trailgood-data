@@ -116,10 +116,11 @@ def save(path: Path, url: str, features: list[dict]) -> None:
 
 
 def described(features: list[dict]) -> int:
-    """How many places have a description with any text in it."""
+    """How many places have a description with any letters in it."""
     from .claims import description  # which needs this module
 
-    return sum(bool(f["properties"].get("ID") and f["properties"].get("Description2") and description(f["properties"])) for f in features)
+    places = [f["properties"] for f in features if f["properties"].get("ID") and f["properties"].get("Description2")]
+    return sum(any(c.isalpha() for c in description(p)) for p in places)
 
 
 def fetch_all(cache: Path, quick: bool = False) -> None:

@@ -205,7 +205,7 @@ def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch, quick):
         return [{"properties": {"ID": str(i), field: text}} for i in range(count)]
 
     broken = [OSError("timed out"), IncompleteRead(b"{"), sources.SourceError("error 500"), ValueError("no JSON"), KeyError("count")]
-    broken += [[], places(10, "Description3"), places(10, text=None), places(10, text="<p>&nbsp;</p>")]
+    broken += [[], places(10, "Description3"), places(10, text=None), places(10, text="<p>&nbsp;</p>"), places(10, text="<p>&#8203;-</p>")]
     for failure in broken:  # with no earlier copy there is nothing to go on with
         answers.update(places=failure, other=[])
         with pytest.raises((OSError, IncompleteRead, sources.SourceError, ValueError, KeyError)):
