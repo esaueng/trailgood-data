@@ -1,4 +1,6 @@
+import io
 import json
+from http.client import IncompleteRead
 
 import pytest
 import shapely
@@ -43,8 +45,10 @@ def test_unknown_status_wording_counts_as_closed(status, kind):
         ("The trail is closed due to flooding, but the park inspects the bridge annually.", True),
         ("The trail closes each winter, and is closed now because of a storm.", True),
         ("The trail is closed in winter.", True),
-        ("The trail closes at dusk.", False),
-        ("The trail to the lake closes daily at 10 p.m.", False),
+        ("Due to flooding, the trail closes at 5 PM today.", True),
+        ("The trail closes annually, but is also closed this week for bridge repairs.", True),
+        ("The trail is closed for repairs and closes each winter.", True),
+        ("The trail closes each winter for deer.", True),
         ("The path comes close to the river.", False),
         ("The trail has direct access to town and close proximity to the lake.", False),
         ("The trail is closed, and every visitor must turn back close to the dam.", True),
@@ -195,21 +199,39 @@ def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch):
         return json.loads((tmp_path / f"{name}.json").read_text())["features"]
 
     monkeypatch.setattr(sources, "arcgis_features", answer)
-    failures = OSError("timed out"), sources.SourceError("error 500"), ValueError("no JSON"), []
-    for failure in failures:  # with no earlier copy there is nothing to go on with
+    def places(count, field="Description2"):
+        return [{"properties": {"ID": str(i), field: "Flat."}} for i in range(count)]
+
+    broken = [OSError("timed out"), IncompleteRead(b"{"), sources.SourceError("error 500"), ValueError("no JSON"), KeyError("count")]
+    broken += [[], places(10, "Description3")]
+    for failure in broken:  # with no earlier copy there is nothing to go on with
         answers.update(places=failure, other=[])
-        with pytest.raises((OSError, sources.SourceError, ValueError)):
+        with pytest.raises((OSError, IncompleteRead, sources.SourceError, ValueError, KeyError)):
             sources.fetch_all(tmp_path, quick=True)
-    answers.update(places=["old"], other=["old"])
+    answers.update(places=places(10), other=[])
     sources.fetch_all(tmp_path, quick=True)
-    for i, failure in enumerate(failures):
+    for i, failure in enumerate([*broken, places(5)]):
         answers.update(places=failure, other=[i])
         sources.fetch_all(tmp_path, quick=True)
-        assert (read("dnr_places"), read("dnr_closures")) == (["old"], [i])
-    answers.update(places=["new"], other=OSError("timed out"))
+        assert (read("dnr_places"), read("dnr_closures")) == (places(10), [i])
+    answers.update(places=places(6), other=OSError("timed out"))
     with pytest.raises(OSError, match="timed out"):
         sources.fetch_all(tmp_path, quick=True)
-    assert read("dnr_places") == ["new"]
+    assert read("dnr_places") == places(6)
+
+
+def test_an_answer_that_breaks_off_is_asked_for_again(monkeypatch):
+    class Reply(io.BytesIO):
+        def read(self):
+            return replies.pop(0)() if len(replies) > 1 else b"all"
+
+    def broken():
+        raise IncompleteRead(b"a")
+
+    replies = [broken, None]
+    monkeypatch.setattr(sources.urllib.request, "urlopen", lambda *_, **__: Reply())
+    monkeypatch.setattr(sources.time, "sleep", lambda _: None)
+    assert sources.get("https://example.org") == b"all"
 
 
 def test_claims_need_their_exact_quote():
@@ -255,8 +277,6 @@ def test_damaged_pack_is_caught(tmp_path):
 
 
 def test_a_download_that_breaks_off_is_tried_again(tmp_path, monkeypatch):
-    import io
-
     class Reply(io.BytesIO):
         headers = {"Content-Length": "6"}
 

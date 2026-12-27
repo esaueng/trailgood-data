@@ -62,16 +62,23 @@ def closure_kind(status: str | None) -> str | None:
 def told_closed(text: str) -> tuple[list[str], list[str]]:
     """The sentences of a description that say a trail or a part of it is closed, and those that say it closes every year.
 
-    Not those that are only about hunters or riders, or about the hours of a day. Any doubt counts as closed now.
+    Not those that are only about hunters or riders. A sentence is about every year only when it ends with that, says
+    nothing else about a closure, and gives no cause. Any doubt counts as closed now.
     """
     what = r"\b(trail|path|pathway|loop|route|section|segment|portion|bridge|boardwalk)s?"
     shut = rf"{what}(\b.* (is|are|be|been|remains?|stays?)( \w+)?)? closed\b(?! to )"
     walkers = r"\bclosed to ((?!\bopen\b).)*\b(hik|walk|foot|pedestrian|visitor|public|everyone|all (use|traffic|travel))"
-    habit = rf"{what}\b.* (closes(?! to )|close (each|every|annually|seasonally|in|for|from|during|after|on|due))\b(?! (daily )?at (\d|dusk|dark|night|sunset))"
-    yearly = r"\bclose[ds]? (annually|seasonally|(each|every) (\w+ )?(year|season|winter|spring|summer|fall|autumn))\b"
+    habit = rf"{what}\b.* (closes(?! to )|close (each|every|annually|seasonally|in|for|from|during|at|after|on|due))\b"
+    yearly = r"\bclose[ds]? (annually|seasonally|(each|every) (\w+ )?(year|season|winter|spring|summer|fall|autumn))( season)?[.!]?$"
     cause = r"\b(due|because|until|now|currently|temporarily|immediately|today)\b"
     found = [s for s in re.split(r"(?<=[.!?])\s+", text) if re.search(f"{shut}|{walkers}|{habit}", s, re.IGNORECASE)]
-    each_year = [s for s in found if re.search(yearly, s, re.IGNORECASE) and not re.search(cause, s, re.IGNORECASE)]
+    each_year = [
+        s
+        for s in found
+        if re.search(yearly, s, re.IGNORECASE)
+        and not re.search(cause, s, re.IGNORECASE)
+        and len(re.findall(r"\bclos(e|es|ed|ing|ure|ures)\b", s, re.IGNORECASE)) == 1
+    ]
     return [s for s in found if s not in each_year], each_year
 
 

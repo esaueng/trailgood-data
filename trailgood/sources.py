@@ -6,6 +6,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from http.client import HTTPException
 from pathlib import Path
 
 DNR = "https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer"
@@ -50,7 +51,7 @@ def get(url: str, timeout: float = 90, tries: int = 3) -> bytes:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=timeout) as r:
                 return r.read()
-        except OSError:
+        except (OSError, HTTPException):  # the second when an answer breaks off
             if attempt == tries - 1:
                 raise
             time.sleep(2**attempt)
@@ -114,6 +115,11 @@ def save(path: Path, url: str, features: list[dict]) -> None:
     part.replace(path)
 
 
+def described(features: list[dict]) -> int:
+    """How many places have a description."""
+    return sum(bool(f["properties"].get("ID") and f["properties"].get("Description2")) for f in features)
+
+
 def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from.
 
@@ -146,9 +152,11 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
         path = cache / f"{name}.json"
         try:
             features = arcgis_features(url, params, oid)
-            if name == "dnr_places" and not features:
-                raise SourceError(f"{url}: no descriptions at all")
-        except (OSError, SourceError, ValueError) as error:
+            if name == "dnr_places":
+                before = described(json.loads(path.read_text())["features"]) if quick and path.exists() else 0
+                if (now := described(features)) <= before / 2:
+                    raise SourceError(f"{url}: {now} descriptions, {before} before")
+        except Exception as error:  # whatever is wrong with that server
             if not (quick and name == "dnr_places" and path.exists()):
                 raise
             print(f"Keeping the descriptions of {json.loads(path.read_text())['retrieved']}: {error}")

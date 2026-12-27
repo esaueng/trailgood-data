@@ -44,7 +44,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 - An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
 - Nothing is published when a test fails, a source sends too little, or the DNR suddenly lists less than half as many
   closures. When that drop is real, run the workflow by hand with `publish_anyway`.
-- When the server with the descriptions does not answer, their last copy is used, and `access.as_of` of a closure that only a
+- When the server with the descriptions does not answer, or suddenly has less than half as many, their last copy is used, and `access.as_of` of a closure that only a
   description tells is the date of that copy.
 - A closure without a usable place still goes out: the hike is `partly_closed` and `sections_placed` is `false`.
 - An official trail that no hike uses is named in the issue: run `propose`. It fails `build` on your computer, but not here.
