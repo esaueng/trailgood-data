@@ -55,7 +55,7 @@ class _Paths:
         edges = [p for p in shapely.get_parts(join(mapped)) if p.length > 0]
         cuts, holes = _holes(edges)
         edges = [part for i, p in enumerate(edges) for part in _cut(p, cuts[i])]
-        real = shapely.covered_by(edges, mapped.buffer(GRID))
+        real = shapely.covered_by(edges, mapped.buffer(GRID / 4))  # the shortest gap is one GRID
         gaps = [p for p, is_real in zip(edges, real, strict=True) if not is_real]  # between lines that end at one junction
         self.edges = [p for p, is_real in zip(edges, real, strict=True) if is_real]
         self.real = len(self.edges)  # what comes after these is not mapped

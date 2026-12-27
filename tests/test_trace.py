@@ -130,6 +130,39 @@ def test_a_colour_that_is_an_area_and_no_line_is_refused(colour):
         trace.traced(image, plan(ink=ink), roads())
 
 
+@pytest.mark.parametrize("colour", ["white", "wood"])
+def test_the_edge_of_an_area_is_no_line_either(colour):
+    image = Image.new("RGB", (800, 600), "white")
+    if colour == "wood":
+        ImageDraw.Draw(image).rectangle((100, 100, 600, 400), fill=GREEN)
+    ink = {"colour": [255, 255, 255], "within": 30} if colour == "white" else plan()["ink"]
+    edge = [[x, 1 if colour == "white" else 101] for x in range(110, 590, 10)]
+    with pytest.raises(ValueError, match="of the line is on"):
+        trace.traced(image, plan(ink=ink, trails={"Edge": [edge]}), roads())
+
+
+@pytest.mark.parametrize("trail", [[(150, 100), (550, 500)], [(100, 300), (650, 300)], [(150, 200), (650, 407)]])
+def test_a_thick_line_is_a_line_in_every_direction(trail):
+    def drawn(width):
+        image = Image.new("RGB", (800, 600), "white")
+        ImageDraw.Draw(image).line(trail, fill=GREEN, width=width)
+        return trace.traced(image, plan(trails={"Thick": [[list(p) for p in trail]]}), roads())
+
+    with pytest.raises(ValueError, match="of the line is on"):
+        drawn(26)  # 130 m
+    ((_, line),), about = drawn(16)  # 80 m
+    assert about["on_ink"] > 0.98
+    assert shapely.hausdorff_distance(to_metres(line), shapely.LineString([ground(*p) for p in trail])) < 8 * METRES
+
+
+@pytest.mark.parametrize("squeezed", [lambda x, y: (x + y / 5, 0), lambda x, y: (x, y / 2)])
+def test_crossings_that_squeeze_the_picture_are_refused(squeezed):
+    """All on one line, or half as far apart in one direction as in the other."""
+    found = {frozenset(names): [shapely.Point(ground(*squeezed(*at)))] for names, at in CORNERS.items()}
+    with pytest.raises(ValueError, match="squeeze the picture"):
+        trace.traced(picture(), plan(), found)
+
+
 def test_a_crossing_counts_once():
     """Twice the same one would vouch for itself when the other is left out."""
     three = [p for p in plan()["points"] if p["roads"] in (["A", "1"], ["A", "3"], ["B", "2"])]

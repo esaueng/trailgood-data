@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FEWEST = 6  # road crossings. Three always fit
 WORST = 50.0  # m: a map that places its own crossings worse than this cannot tell one path from the next
 SAME = 50.0  # m: two roads can cross in several places this close, as where one has two lanes. They count as one
+EVEN = 0.9  # a map has the same scale in every direction, but for a poor scan
 BEYOND = 0.3  # how far trails may reach outside the crossings, as a share of their extent
 ON_INK = 0.9  # share of a traced line that must be on the trail's colour. Names and roads are printed over it
 STRAY = 25  # pixels: how far a given point may be from the ink
@@ -100,10 +101,14 @@ def fitted(points: list[dict], found: dict[frozenset, list]):
     if (worst := max(miss)) > WORST:
         roads = " and ".join(points[int(np.argmax(miss))]["roads"])
         raise ValueError(f"The other crossings place {roads} {worst:.0f} m from where it is")
+    best = fit(np.ones(len(points), dtype=bool))
+    across, along = np.linalg.svd(best[:2], compute_uv=False)
+    if along < EVEN * across:
+        raise ValueError(f"These crossings squeeze the picture to {along / across:.0%} in one direction")
     known = shapely.convex_hull(shapely.MultiPoint(page[:, :2]))
     middle, extent = shapely.get_coordinates(known.centroid)[0], 1 + 2 * BEYOND
     known = shapely.transform(known, lambda c: middle + (c - middle) * extent)
-    return fit(np.ones(len(points), dtype=bool)), without, miss, known
+    return best, without, miss, known
 
 
 def on_ground(points, fit) -> np.ndarray:
@@ -123,14 +128,37 @@ def inked(picture, colour, within: int, dash: int = 0) -> np.ndarray:
     return ink
 
 
+def _shrunk(ink: np.ndarray, times: int):
+    """The ink with one more pixel off all around, again and again. Beyond the picture there is none.
+
+    By turns, a corner that touches counts as a side. So a slanting line loses about as much as an upright one.
+    """
+    for step in range(times):
+        out = np.pad(ink, 1)
+        ink = ink & out[:-2, 1:-1] & out[2:, 1:-1] & out[1:-1, :-2] & out[1:-1, 2:]
+        if step % 2:
+            ink &= out[:-2, :-2] & out[:-2, 2:] & out[2:, :-2] & out[2:, 2:]
+        yield ink
+
+
 def _depth(ink: np.ndarray, most: int = 40) -> np.ndarray:
     """How many pixels each one is from the edge of the ink, up to `most`."""
-    depth, left = np.zeros(ink.shape, dtype=np.int16), np.pad(ink, 1)
-    while left.any() and most:
-        depth += left[1:-1, 1:-1]
-        inner = left[1:-1, 1:-1] & left[:-2, 1:-1] & left[2:, 1:-1] & left[1:-1, :-2] & left[1:-1, 2:]
-        left, most = np.pad(inner, 1), most - 1
+    depth = ink.astype(np.int16)
+    for left in _shrunk(ink, most - 1):
+        if not left.any():
+            break
+        depth += left
     return depth
+
+
+def _lines_of(ink: np.ndarray, width: float) -> np.ndarray:
+    """The ink without the areas that are wider than this many pixels. A trail could be anywhere in one, or on its edge."""
+    times = int(np.ceil(width / 2))
+    *_, core = _shrunk(ink, times)
+    if not core.any():
+        return ink
+    *_, clear = _shrunk(np.pad(~core, times, constant_values=True), times)
+    return ink & clear[times:-times, times:-times]
 
 
 def _onto(ink: np.ndarray, point) -> tuple[int, int]:
@@ -236,9 +264,7 @@ def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tupl
     fit, without, miss, known = fitted(plan["points"], found)
     metres = float(np.sqrt(abs(np.linalg.det(fit[:2]))))
     ink = inked(picture, **plan["ink"])
-    # An area of the same colour, or the paper itself, is no line. A trail could be anywhere in it.
-    depth = _depth(ink, int(LINK / metres) + 1)
-    thin = ink & (2 * depth * metres <= LINK)
+    thin = _lines_of(ink, LINK / metres)
     lines, shares = [], []
     for name, ways in plan["trails"].items():
         for points in ways:
@@ -247,6 +273,7 @@ def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tupl
                 raise ValueError(f"{name} is too far outside the road crossings")
             lines.append((name, line))
             shares.append(share)
+    depth = _depth(ink)
     width = 2 * float(np.median([depth[int(y), int(x)] for _, line in lines for x, y in line if ink[int(y), int(x)]]))
     every = np.vstack([line for _, line in lines])
     sway = max(float(np.hypot(*(on_ground(every, other) - on_ground(every, fit)).T).max()) for other in without)

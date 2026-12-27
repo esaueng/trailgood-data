@@ -61,9 +61,11 @@ def test_a_hole_in_a_path_is_passed_and_never_drawn(hole):
     assert same(got, west, east)
 
 
-def test_a_gap_at_a_junction_is_passed_and_never_drawn():
-    trail = [[(0, 0), (1000, 0)], [(1008, 0), (2000, 0)], [(1500, 9), (1500, 800)]]
-    assert same(found([[(0, 30), (2000, 30)], [(1500, 30), (1500, 800)]], trail), *trail)
+@pytest.mark.parametrize("gap", [0.2, 8])
+def test_a_gap_at_a_junction_is_passed_and_never_drawn(gap):
+    trail = [[(0, 0), (1000, 0)], [(1000 + gap, 0), (2000, 0)], [(1500, gap), (1500, 800)]]
+    got = found([[(0, 30), (2000, 30)], [(1500, 30), (1500, 800)]], trail)
+    assert same(got, *trail) and got.intersection(shapely.Point(1000 + gap / 2, 0).buffer(gap / 4)).is_empty
 
 
 def test_a_real_path_goes_before_a_hole():
