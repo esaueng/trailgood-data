@@ -252,6 +252,13 @@ def test_a_bridge_over_the_agency_trail_is_no_junction(hike, south, north):
     assert found["shape"] == "one_way" and "OpenStreetMap shows 1.0 mi" in found["issues"][0]
 
 
+def test_a_trail_beside_the_line_of_its_bridge_is_on_it(hike):
+    # The agency's line is up to 0.8 m off, and exact only at the end of the bridge and in the middle, where it ends.
+    trails = [dnr("A", (0, 0.8), (949, 0.8), (950, 0), (951, 0.8), (996, 0.8), (997, 0), (1000, 0)), dnr("A", (1000, 60), (1000, 1000), number=2)]
+    osm, below = [way(1, (950, 0), (1050, 0), highway="residential", bridge="yes")], [way(2, (1000, -60), (1000, 60))]
+    assert not hike({"dnr": ["A"]}, trails, below, beside=osm)["links"]
+
+
 @pytest.mark.parametrize("tags", [{}, {"bridge": "yes"}])
 def test_a_hole_is_not_filled_from_the_middle_of_a_bridge(hike, tags):
     # The agency's line ends on the deck, and the path of that name is below it.

@@ -478,12 +478,11 @@ class Build:
         """
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
-        # The bridges that the trail itself is on. It runs along them from one of their ends, and not across them.
+        # The bridges that the trail itself is on. It is at one of their ends and also between them.
         every, sealed = self.paths["road"]
         decks = every.geometries[[k for k in np.unique(every.query(parts, predicate="dwithin", distance=GRID)[1]) if sealed[k]]]
-        decks = decks[shapely.distance(_ends(decks), whole) <= GRID]
-        on = shapely.length(shapely.intersection(whole, shapely.buffer(decks, GRID)))
-        decks = decks[on > np.minimum(STEP, shapely.length(decks) / 2)]
+        between = shapely.difference(decks, shapely.buffer(_ends(decks), np.minimum(STEP, shapely.length(decks) / 4)))
+        decks = decks[(shapely.distance(_ends(decks), whole) <= GRID) & (shapely.distance(between, whole) <= GRID)]
 
         def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, **about) -> None:
             way = link(parts[i], parts[j], paths[~bridges], paths[bridges], longest, decks)
