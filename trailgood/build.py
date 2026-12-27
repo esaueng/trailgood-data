@@ -90,6 +90,20 @@ def shared_by(name: str | None) -> set[str]:
     return {f"{before or ''}{p}{after or ''}" for p in parts}
 
 
+def _by_name(names: list[set]) -> dict:
+    """Where in the list each name is. Looking through the whole list for every hike takes minutes."""
+    index: dict = {}
+    for i, those in enumerate(names):
+        for name in those:
+            index.setdefault(name, []).append(i)
+    return index
+
+
+def _found(index: dict, names: set[str]) -> list[int]:
+    """The places in the list with any of these names, in its order."""
+    return sorted({i for name in names for i in index.get(name, ())})
+
+
 def _between(a, b):
     """Everywhere within LINK of both `a` and `b`."""
     corners = np.array([a.bounds, b.bounds])
@@ -375,7 +389,7 @@ class Build:
         for r in osm["routes"]:
             for way in r["ways"]:
                 routes.setdefault(way, set()).add(r["name"])
-        self.osm_names = [{t["tags"].get("name")} | routes.get(t["id"], set()) for t in self.osm]
+        self.osm_named = _by_name([{t["tags"].get("name")} | routes.get(t["id"], set()) for t in self.osm])
         self.sharing = [(i, names) for i, t in enumerate(self.osm) if (names := shared_by(t["tags"].get("name")))]
         self.parking = osm["parking"]
         self.parking_tree = shapely.STRtree(to_metres(shapely.points([(p["lon"], p["lat"]) for p in self.parking])))
@@ -408,6 +422,8 @@ class Build:
         self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
         named = [f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]] + self.undrawn
         self.stands_for = stands_for({p["HikingName"] for p in named if p.get("HikingName")})
+        self.dnr_named = _by_name([self._trails(f["p"]) for f in self.dnr])
+        self.dnr_tree = shapely.STRtree([f["g"] for f in self.dnr])
         # The paths and roads along which the DNR lists a closure. Without a line, one may be anywhere on its trail.
         unsure = set().union(*(self._trails(p) for p in self.undrawn))
         shut = [f["g"] for f in self.closures if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
@@ -695,14 +711,14 @@ class Build:
 
     def _hike(self, h: dict) -> dict:
         wanted, left_out = set(h.get("dnr", [])), {x["id"] for x in h.get("leave_out", [])}
-        dnr = [f for f in self.dnr if self._trails(f["p"]) & wanted and f["p"]["GlobalID"] not in left_out]
+        dnr = [f for i in _found(self.dnr_named, wanted) if (f := self.dnr[i])["p"]["GlobalID"] not in left_out]
         usfs = [f for f in self.usfs if any(fnmatchcase(f["p"]["trail_name"], n) for n in h.get("usfs", []))]
         # A closure in another region says nothing about this part of a long trail.
         inside = self.area.intersects if h.get("within_region") else lambda line: True
         dnr, usfs = ([f for f in found if inside(f["g"])] for found in (dnr, usfs))
         official = dnr or usfs
         called = set(h.get("osm", []))
-        named = [i for i, names in enumerate(self.osm_names) if names & called]
+        named = _found(self.osm_named, called)
         if "near" in h:  # many parks have a "Blue Trail"
             lon, lat, km = h["near"]
             middle = to_metres(shapely.Point(lon, lat))
@@ -763,7 +779,7 @@ class Build:
         if drawn_by_osm:
             shares = dict.fromkeys(agencies, covered(mapped, [f["g"] for f in official], NEAR)) if official else {}
             for name, tree in self.agencies.items():
-                lines = tree.geometries[np.unique(tree.query(mapped.buffer(NEAR)))]
+                lines = tree.geometries[np.unique(tree.query(mapped, predicate="dwithin", distance=NEAR))]
                 if name not in shares and (share := covered(mapped, lines, NEAR)) > 0.1:
                     shares[name] = share
             # One source must show the trail by itself. Several that each show a part of it do not confirm it.
@@ -775,7 +791,7 @@ class Build:
                     remarks.append(f"The {owner}'s map shows a trail along this one, within {millimetre:.0f} m (a millimetre on the map)")
         else:
             sources = agencies
-            nearby = np.unique(self.osm_tree.query(mapped.buffer(NEAR)))
+            nearby = np.unique(self.osm_tree.query(mapped, predicate="dwithin", distance=NEAR))
             shown = covered(mapped, self.osm_lines[[i for i in nearby if walkable(self.osm[i]["tags"])]], NEAR)
             barred = covered(mapped, self.osm_lines[nearby], NEAR) - shown
             if conflict := barred > 1 - AGREE and barred * measured > 0.2:
@@ -872,21 +888,21 @@ class Build:
             """A link may follow another trail, so a closure that comes this near one counts."""
             return any(line.distance(x) <= SNAP for x in links)
 
-        around = whole.buffer(NEAR)
-        shapely.prepare(around)
+        shapely.prepare(whole)
 
         def on_route(line) -> bool:
             """Whether a closure listed for another trail is on this one, and does not only cross it."""
-            if not shapely.intersects(around, line):
+            if not shapely.dwithin(whole, line, NEAR):
                 return False
-            near = shapely.intersection(line, around)
+            near = shapely.intersection(line, whole.buffer(NEAR))
             longest = max((p.length for p in shapely.get_parts(near)), default=0)
             beside = shapely.intersection(whole, line.buffer(NEAR)).length
             return near.length > 0.5 * line.length or beside > 0.5 * whole.length or longest >= BESIDE
 
         shut = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         mine = {f["p"]["OBJECTID"] for f in dnr}
-        others = [f for f in self.dnr if links and f["p"]["OBJECTID"] not in mine and on_link(f["g"])]
+        beside = np.unique(self.dnr_tree.query(list(links), predicate="dwithin", distance=SNAP)[1]) if links else []
+        others = [f for i in beside if (f := self.dnr[i])["p"]["OBJECTID"] not in mine]
         shut += [f for f in others if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
         shut += [
             f
