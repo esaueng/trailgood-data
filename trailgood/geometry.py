@@ -144,8 +144,9 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
             spots += [shapely.Point(p.coords[k]) for p in shapely.get_parts(beside) if p.length > 0 for k in (0, -1)]
         for spot in spots:
             point, foot = map(shapely.Point, shapely.shortest_line(line, spot).coords)
-            if not foot.distance(bridges) <= GRID < foot.distance(ramps):
-                yield line.project(point)
+            if foot.distance(bridges) <= GRID and not foot.distance(ramps) <= GRID:
+                continue  # also when no way up is known, as the distance is not a number then
+            yield line.project(point)
 
     bridges = [p for g in (*(closed if closed is not None else ()), *decks) for p in shapely.get_parts(g)]
     # Each of them once, as an end that two of them share is in the middle of a longer bridge.

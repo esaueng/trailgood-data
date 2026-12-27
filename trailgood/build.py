@@ -251,6 +251,11 @@ def _stretches(geometry) -> list:
     return _lines(shapely.line_merge(shapely.multilinestrings(lines))) if lines else []
 
 
+def _ends(lines):
+    """The first and the last point of each line, also of one that is closed."""
+    return shapely.multipoints(np.column_stack([shapely.get_point(lines, 0), shapely.get_point(lines, -1)]))
+
+
 def _without(own, cut) -> tuple:
     """The lines of a trail, and which are bridges, without the stretches `cut`.
 
@@ -476,8 +481,9 @@ class Build:
         # The bridges that the trail itself is on. It runs along them from one of their ends, and not across them.
         every, sealed = self.paths["road"]
         decks = every.geometries[[k for k in np.unique(every.query(parts, predicate="dwithin", distance=GRID)[1]) if sealed[k]]]
-        decks = decks[shapely.distance(shapely.boundary(decks), whole) <= GRID]
-        decks = decks[shapely.length(shapely.intersection(whole, shapely.buffer(decks, GRID))) > TOUCH]
+        decks = decks[shapely.distance(_ends(decks), whole) <= GRID]
+        on = shapely.length(shapely.intersection(whole, shapely.buffer(decks, GRID)))
+        decks = decks[on > np.minimum(STEP, shapely.length(decks) / 2)]
 
         def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, **about) -> None:
             way = link(parts[i], parts[j], paths[~bridges], paths[bridges], longest, decks)
@@ -551,8 +557,9 @@ class Build:
         own = _without(self._for_walkers(own), twice)
         paths, bridges = _without(own, [whole.buffer(NEAR - TOUCH)])
         # A bridge that crosses the trail anywhere but at its own ends does not meet it.
-        over = shapely.intersects(whole, shapely.difference(paths, shapely.buffer(shapely.boundary(paths), TOUCH)))
-        rest = _stretches(shapely.union_all(paths[~(bridges & over)]))
+        decks = paths[bridges]
+        over = shapely.intersects(whole, shapely.difference(decks, shapely.buffer(_ends(decks), TOUCH)))
+        rest = _stretches(shapely.union_all([*paths[~bridges], *decks[~over]]))
         # The bits that are left where such a stretch begins mean nothing.
         rest = [p for p in rest if p.length > (LINK if p.dwithin(shapely.union_all(twice), 2 * TOUCH) else STUB)]
         while rest:

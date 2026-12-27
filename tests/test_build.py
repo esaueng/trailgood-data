@@ -269,11 +269,27 @@ def test_a_link_leaves_a_bridge_of_the_trail_at_its_end(hike, highway):
     assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [60]
 
 
-def test_a_road_over_the_end_of_a_trail_at_a_small_angle_does_not_matter(hike):
+@pytest.mark.parametrize("above", [[(950, -1), (1050, 1)], [(998, -0.08), (1050, 2)]])
+def test_a_road_over_the_end_of_a_trail_at_a_small_angle_does_not_matter(hike, above):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1160, 0), (4000, 0), number=2)]
-    osm, above = [way(1, (0, 0), (1160, 0), name="Oak")], [way(2, (950, -1), (1050, 1), highway="residential", bridge="yes")]
-    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm, beside=above)
+    osm = [way(1, (0, 0), (1160, 0), name="Oak")]
+    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm, beside=[way(2, *above, highway="residential", bridge="yes")])
     assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [160]
+
+
+@pytest.mark.parametrize("approach", [{}, {"bridge": "yes"}])
+def test_a_loop_of_boardwalk_is_not_entered_from_below(hike, approach):
+    loop = [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)]
+    osm = [way(1, (-200, 0), (-30, 0), name="Oak"), way(2, (-30, 0), (0, 0), name="Oak", **approach), way(3, *loop, name="Oak", bridge="boardwalk")]
+    osm += [way(4, (160, 50), (600, 50), name="Oak")]
+    assert not hike({"osm": ["Oak"]}, [dnr("B", (80, 50), (160, 50))], osm)["links"]
+
+
+def test_a_bridge_over_a_filled_hole_is_no_junction(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1160, 0), (4000, 0), number=2)]
+    osm = [way(1, (0, 0), (4000, 0), name="Oak"), way(2, (1080, -800), (1080, -10), name="Oak"), way(3, (1080, -10), (1080, 200), name="Oak", bridge="yes")]
+    found = hike(BOTH, trails, osm)
+    assert found["shape"] == "one_way" and "OpenStreetMap shows" in found["issues"][0]
 
 
 @pytest.mark.parametrize("metres", [22, 30])
