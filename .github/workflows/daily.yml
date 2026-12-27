@@ -16,7 +16,7 @@ on:
         default: false
   # Builds with real data, and publishes nothing.
   pull_request:
-    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "maps/**", "regions/**", "pyproject.toml"]
+    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "keys/**", "maps/**", "regions/**", "pyproject.toml"]
 
 permissions: {}
 
@@ -100,8 +100,10 @@ jobs:
         run: python -m trailgood fetch --quick
 
       # A new official trail must not keep closures from going out. The issue about changes names it.
-      - run: python -m pytest -q --deselect tests/test_real_data.py::test_every_official_trail_is_used_or_skipped_on_purpose
-      - run: python -m trailgood build --allow-unassigned
+      - run: >-
+          python -m pytest -q --deselect tests/test_real_data.py::test_every_official_trail_is_used_or_skipped_on_purpose
+          --ignore tests/test_appfiles.py --ignore tests/test_ed25519.py --ignore tests/test_publish.py
+      - run: python -m trailgood build --allow-unassigned --regions-only
       - id: changes
         name: Compare with the published data
         env:
@@ -131,6 +133,70 @@ jobs:
           path: |
             out
             !out/*/*.zip
+          retention-days: 7
+
+  # What only the app needs, from the same build. A job of its own that the regions do not wait for: whatever fails or takes
+  # too long here cannot keep the closures from going out.
+  app:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      overview: ${{ steps.new_overview.outcome == 'success' && steps.overview.outputs.cache-primary-key || steps.overview.outputs.cache-matched-key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e '.[dev]'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: data
+          path: out
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SLOW }}
+          key: ${{ needs.build.outputs.slow }}
+          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-
+          fail-on-cache-miss: true
+      - id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      # Not in the list above: a cache is only found with the same list, so none from before would be.
+      - id: overview
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/overview.pmtiles
+          key: overview-${{ hashFiles('regions/**', 'trailgood/appfiles.py') }}-${{ steps.week.outputs.week }}
+          restore-keys: overview-
+      # When this fails, an older copy will do.
+      - id: new_overview
+        name: Download the map of all Michigan
+        if: steps.overview.outputs.cache-hit != 'true'
+        continue-on-error: ${{ steps.overview.outputs.cache-matched-key != '' }}
+        timeout-minutes: 5
+        run: |
+          curl -fsSL --retry 3 -o pmtiles.tar.gz https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz
+          echo "3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f  pmtiles.tar.gz" | sha256sum --check
+          mkdir -p .tools && tar -xzf pmtiles.tar.gz -C .tools pmtiles
+          python -m trailgood.appfiles overview
+      - if: steps.new_overview.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/overview.pmtiles
+          key: ${{ steps.overview.outputs.cache-primary-key }}
+      - run: python -m pytest -q tests/test_appfiles.py tests/test_ed25519.py tests/test_publish.py
+      - run: python -m trailgood.appfiles make
+      # Without the maps, which are in the caches.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: out/app
           retention-days: 7
 
   # Apart from the build, so that nothing downloaded or installed there can write to the repository.
@@ -193,13 +259,64 @@ jobs:
             gh issue close "$number" --comment "Working again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           done
 
+  # After the regions, and only when they are out: a hold or a failure there holds for the app too. This job has the key, and
+  # installs nothing either.
+  publish_app:
+    needs: [build, app, publish]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: publish
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: data
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: out/app
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SLOW }}
+          key: ${{ needs.build.outputs.slow }}
+          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/overview.pmtiles
+          key: ${{ needs.app.outputs.overview }}
+          fail-on-cache-miss: true
+      # The key is for this step alone.
+      - name: Publish the files for the app
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+          INDEX_SIGNING_KEY_ID: ${{ vars.INDEX_SIGNING_KEY_ID }}
+        run: python3 -m trailgood.publish out/app .cache
+      - name: End the alarm about the app
+        continue-on-error: true
+        run: |
+          open=$(gh issue list --label app-files-failing --state open --json number --jq '.[].number')
+          for number in $open; do
+            gh issue close "$number" --comment "Working again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          done
+
   # A check that stops quietly would leave old closures looking new. Not failure(), which may leave out a job that
   # took too long.
   alarm:
-    needs: [build, publish]
+    needs: [build, app, publish, publish_app]
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      (needs.build.result != 'success' || needs.publish.result != 'success')
+      (needs.build.result != 'success' || needs.publish.result != 'success' || needs.publish_app.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -207,8 +324,22 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      REGIONS: ${{ needs.build.result == 'success' && needs.publish.result == 'success' }}
     steps:
-      - run: |
+      # With a label of its own, so that an open issue about the app never hides that the closures stopped.
+      - name: Say that only the app gets nothing new
+        if: env.REGIONS == 'true'
+        run: |
+          gh label create app-files-failing --description "The files for the app are not published" --color B60205 --force
+          open=$(gh issue list --label app-files-failing --state open --json number --jq '.[].number')
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -z "$open" ]; then
+            gh issue create --title "The app gets no new data" --label app-files-failing \
+              --body "The releases of the regions are up to date, but the files for the app are not, so closures in the app may be out of date. First failed run: $run"
+          fi
+      - name: Say that the check fails
+        if: env.REGIONS != 'true'
+        run: |
           gh label create check-failing --description "The daily check does not work" --color B60205 --force
           open=$(gh issue list --label check-failing --state open --json number --jq '.[].number')
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
