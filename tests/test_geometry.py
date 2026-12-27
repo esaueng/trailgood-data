@@ -105,6 +105,12 @@ def test_link_takes_the_shortest_mapped_way():
     assert g.link(a, b, []) is None
 
 
+def test_link_leaves_a_trail_wherever_a_path_comes_close():
+    # The path crosses the trail far from the other one, and only comes near its end.
+    a, b = lines([(0, 0), (200, 0), (200, 99)]), lines([(260, 100), (400, 100)])
+    assert g.link(a, b, [lines([(-10, -10), (10, 10), (10, 100), (260, 100)])]).length == pytest.approx(61, abs=0.5)
+
+
 def test_link_does_not_turn_onto_a_path_it_only_passes_over():
     a, b = lines([(0, 0), (100, 0)]), lines([(140, 40), (140, 300)])
     under, over = [(100, 0), (160, 0)], [(130, -30), (130, 40), (140, 40)]
@@ -127,6 +133,27 @@ def test_link_enters_a_bridge_only_at_its_ends():
     assert g.link(a, lines([(250, 40), (250, 500)]), [path], [bridge]) is None  # leaves it halfway
     away = lines([(250, 60), (250, 65)])
     assert g.link(a, b, [lines([(250, 0), (250, 20)]), away], [lines([(250, 20), (250, 60)])]).length == pytest.approx(60, abs=0.5)
+
+
+def test_link_does_not_step_onto_a_trail_at_a_bridge():
+    a, b = lines([(0, 0), (100, 0)]), lines([(160, -200), (160, 200)])
+    before, over, after = lines([(100, 0), (130, 0)]), lines([(130, 0), (165, 0)]), lines([(165, 0), (180, 0)])
+    assert g.link(a, b, [before, after], [over]) is None  # the trail passes under it
+    assert g.link(a, b, [before, over, after]).length == pytest.approx(60, abs=0.5)
+    below, trail = lines([(130, -60), (130, 5)]), lines([(100, 0), (300, 0)])
+    b = lines([(130, -60), (130, -300)])
+    assert g.link(trail, b, [below], [lines([(110, 0), (200, 0)])]) is None  # the trail is the bridge
+    assert g.link(trail, b, [below], [lines([(130, 0), (200, 0)])]).length == pytest.approx(60, abs=0.5)  # it begins there
+    meets = lines([(130, -60), (130, 0), (130, 5)])
+    assert g.link(trail, b, [meets], [lines([(110, 0), (130, 0), (200, 0)])]).length == pytest.approx(60, abs=0.5)
+
+
+def test_link_makes_no_junction_with_what_passes_over():
+    # The trail ends 5 m from a path, next to where two parts of a bridge meet above it.
+    a, b = lines([(50, -100), (50, -5)]), lines([(50, 80), (50, 300)])
+    path, bridge = lines([(0, 0), (90, 0)]), [lines([(20, 60), (50, 0)]), lines([(50, 0), (50, 80)])]
+    assert g.link(a, b, [path], bridge) is None
+    assert g.route(a, b, [path], bridge, closed=[]) is None
 
 
 def test_link_follows_a_path_that_crosses_both_pieces():

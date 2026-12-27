@@ -1,6 +1,7 @@
 """Combine the sources into hikes, compare them, and label how far each hike can be trusted."""
 
 import hashlib
+import heapq
 import json
 import re
 from collections import Counter
@@ -23,6 +24,7 @@ from .geometry import (
     link,
     miles,
     pieces,
+    route,
     shape_of,
     to_degrees,
     to_metres,
@@ -39,6 +41,7 @@ TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding sh
 PLACES = {"park": "paths of this park", "sheet": "paths of this place", "several": "trails of this place"}  # hikes that are many paths
 STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
+APART = 3000.0  # m: longest way along other open paths and roads between two parts of one trail
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
 DNR_LAYERS = ("dnr_hiking", "dnr_partner", "dnr_hunter", "dnr_rail")
 BLANK = {None, "", "-1", "Unspecified", "No"}
@@ -322,6 +325,8 @@ class Build:
             "OpenStreetMap": (shapely.STRtree(lines[paths]), sealed[paths]),
             "road": (shapely.STRtree(lines), sealed),
         }
+        streets = [road(t["tags"]) or t["tags"].get("footway") == "sidewalk" for t, _, _ in every]
+        self.known_as = ["roads" if s else t["tags"].get("name", "paths without a name") for s, (t, _, _) in zip(streets, every, strict=True)]
         self.roads = shapely.STRtree([g for t, g, _ in every if road(t["tags"])])
         shut = zip([*self.osm, *beside], [*self.osm_lines, *beside_lines], strict=True)
         self.shut = shapely.STRtree([g for t, g in shut if not walkable(t["tags"])])
@@ -362,6 +367,18 @@ class Build:
         self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
         named = [f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]] + self.undrawn
         self.stands_for = stands_for({p["HikingName"] for p in named if p.get("HikingName")})
+        # The paths and roads along which the DNR lists a closure. Without a line, one may be anywhere on its trail.
+        unsure = set().union(*(self._trails(p) for p in self.undrawn))
+        shut = [f["g"] for f in self.closures if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
+        self.listed_shut = shapely.STRtree([*shut, *(f["g"] for f in self.dnr if self._trails(f["p"]) & unsure)])
+        ways = self.paths["road"][0]
+        self.still_open, self.listed_closed = ways.geometries.copy(), np.zeros(len(ways.geometries), dtype=bool)
+        for k in np.unique(ways.query(self.listed_shut.geometries, predicate="dwithin", distance=NEAR)[1]):
+            way = ways.geometries[k]
+            if any(self._follows(p, self.listed_shut, NEAR, careful=True) for p in shapely.get_parts(way)):
+                near = self.listed_shut.query(way, predicate="dwithin", distance=NEAR)
+                shut = shapely.union_all(shapely.buffer(self.listed_shut.geometries[near], NEAR))
+                self.still_open[k], self.listed_closed[k] = shapely.difference(way, shut), True
         self.retrieved = {name: d["retrieved"] for name, d in downloads.items()}
         self.listed = {name: len(d["features"]) for name, d in downloads.items()}
 
@@ -394,24 +411,33 @@ class Build:
             reached, left = reached | new, left - new
         return sorted(reached)
 
-    def _follows_closed(self, way) -> bool:
-        """Whether `way` runs along a path or road that OpenStreetMap closes to walkers, and does not only cross it."""
-        near, metres = way.buffer(SNAP, cap_style="flat"), 0.0
-        for line in self.shut.geometries[self.shut.query(near, predicate="intersects")]:
+    def _follows(self, way, closed, reach: float = SNAP, careful: bool = False) -> bool:
+        """Whether `way` runs along one of the `closed` lines, and does not only cross it.
+
+        It does where they head the same way, within 37 degrees, for SNAP or half of `way`. For less than that, most of
+        a closed line has to. Many a bridge crosses at an angle, so it is within 18 degrees then, unless `careful`.
+        """
+        near, metres = way.buffer(reach, cap_style="flat"), 0.0
+        for line in closed.geometries[closed.query(near, predicate="intersects")]:
+            beside = 0.0
             for part in _lines(shapely.intersection(line, near)):
                 points = shapely.points(shapely.get_coordinates(shapely.segmentize(part, 1.0)))
                 at = shapely.line_locate_point(way, points)
-                # Every metre of it that heads within 37 degrees of the way, or all of it if it does so as a whole, as a zigzag does.
                 along, walked = abs(np.diff(at)), shapely.distance(points[1:], points[:-1])
                 whole, direct = abs(at[-1] - at[0]), points[0].distance(points[-1])
-                metres += max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0)
+                # Every metre of it that does, or all of it if it does so as a whole, as a zigzag does.
+                same = max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0)
+                metres += same
+                beside += same if careful else along[along > 0.95 * walked].sum()
+            if beside > line.length / 2:
+                return True
         return metres > min(SNAP, way.length / 2)
 
     def _open(self, way, source: str) -> bool:
         """Whether a link avoids the paths that are closed to walkers. OpenStreetMap's open paths do, but not the steps onto them."""
         steps = [shapely.LineString(way.coords[:2]), shapely.LineString(way.coords[-2:])]
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
-        return not any(self._follows_closed(x) for x in parts)
+        return not any(self._follows(x, self.shut) for x in parts)
 
     def _linked(self, whole, own=None) -> tuple:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links.
@@ -451,6 +477,44 @@ class Build:
                 if group[i] != group[j]:
                     close_gap(i, j, paths, sealed, "OpenStreetMap", inf, own=True)
         return dissolve([*shapely.get_parts(whole), *added]) if added else whole, links, added
+
+    def _ways_between(self, whole) -> list[str]:
+        """How far it is from part to part of `whole` along open paths and roads, and along which. Empty when no way is known."""
+        parts, found = pieces(whole), []
+        group = list(range(len(parts)))
+        tree, sealed = self.paths["road"]
+
+        def way(i: int, j: int, longest: float) -> tuple | None:
+            close = np.intersect1d(*(tree.query(parts[k], predicate="dwithin", distance=longest) for k in (i, j)))
+            on_ground, bridges = close[~sealed[close]], close[sealed[close]]
+            shut, close = bridges[self.listed_closed[bridges]], [on_ground, bridges[~self.listed_closed[bridges]]]
+            shortest = route(parts[i], parts[j], *(self.still_open[k] for k in close), longest, tree.geometries[shut])
+            if shortest is None or not self._open(shortest[0], "OpenStreetMap") or self._follows(shortest[0], self.listed_shut, NEAR, careful=True):
+                return None
+            along = Counter()
+            for k, metres in shortest[1]:
+                along[self.known_as[np.concatenate(close)[k]]] += metres
+            return shortest[0].length, along
+
+        near = shapely.STRtree(parts).query(parts, predicate="dwithin", distance=APART).T
+        # The shortest ways first, so that none leads along a third part. Until one is found, `length` is what it exceeds.
+        queue = [(parts[i].distance(parts[j]), i, j, None) for i, j in near if i < j]
+        heapq.heapify(queue)
+        while queue:
+            length, i, j, along = heapq.heappop(queue)
+            if group[i] == group[j]:
+                continue
+            if along is None:
+                longest = min(max(2 * length, 5 * LINK), APART)
+                if shortest := way(i, j, longest):
+                    heapq.heappush(queue, (shortest[0], i, j, shortest[1]))
+                elif longest < APART:
+                    heapq.heappush(queue, (longest, i, j, None))
+                continue
+            group = [group[i] if g == group[j] else g for g in group]
+            names = [name for name, metres in along.most_common(3) if metres > SNAP] or [name for name, _ in along.most_common(1)]
+            found.append(f"{length:.0f} m along {', '.join(names)}")
+        return found if len(set(group)) == 1 else []
 
     def run(self) -> list[dict]:
         built, self.gone = [], []
@@ -550,6 +614,8 @@ class Build:
         if place and form.kind == "disconnected":
             # Several paths of one place, which need not meet.
             remarks.append(f"The {place} form {form.pieces} separate parts, up to {form.gap_m:.0f} m apart")
+        elif form.kind == "disconnected" and (ways := self._ways_between(whole)):
+            remarks.append(f"The trail is in {form.pieces} separate parts. Between them: {'; '.join(ways)}")
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
 

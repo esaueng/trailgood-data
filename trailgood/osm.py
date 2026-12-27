@@ -13,7 +13,7 @@ TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestr
 ROADS = {"road", "service", "living_street", "residential", "unclassified", "tertiary", "secondary", "primary"}
 DRIVES = {"driveway", "drive-through", "emergency_access"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
-FORMAT = 5  # raise this whenever what extract() writes changes, so that an old file is not misread
+FORMAT = 6  # raise this whenever what extract() writes changes, so that an old file is not misread
 KEEP = (
     *("highway", "name", "surface", "access", "foot", "bridge", "tunnel", "bicycle", "horse", "dog", "informal", "service"),
     *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator", "footway"),
@@ -86,10 +86,16 @@ def _parks(pbf: Path, near) -> list[dict]:
 
 
 def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict]) -> list[dict]:
-    """The roads and sidewalks that meet a trail, maybe over a crossing. The others are of no use, and there are many."""
-    met = {point for t in trails for point in t["line"]}
-    met.update(*(c["line"] for c in crossings if not met.isdisjoint(c["line"])))
-    return [w for w in ways if not met.isdisjoint(w["line"])]
+    """The roads and sidewalks that meet a trail, maybe over a crossing, and the next two from there.
+
+    They are enough to tell how to get from one part of a trail to the next. All of them would be ten times as many.
+    """
+    met, found = {point for t in trails for point in t["line"]}, []
+    for _ in range(3):
+        met.update(*(c["line"] for c in crossings if not met.isdisjoint(c["line"])))
+        found = [w for w in ways if not met.isdisjoint(w["line"])]
+        met.update(*(w["line"] for w in found))
+    return found
 
 
 def extract(pbf: Path, out: Path, region: dict) -> None:
