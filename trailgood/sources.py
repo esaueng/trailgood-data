@@ -71,8 +71,9 @@ def download(url: str, target: Path, waits=(10, 60, 180), timeout: float = 60) -
                 raise OSError(f"{url}: expected {size} bytes, got {got}")
             part.replace(target)
             return
-        except OSError:
+        except OSError as error:
             if wait is None:
+                error.add_note(f"While downloading {url}")
                 raise
             time.sleep(wait)
 
@@ -126,9 +127,9 @@ def described(features: list[dict]) -> int:
 def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from.
 
-    The closures must not wait for the descriptions, which come from another server, or for the map of a whole route. When
-    there is a problem with one of these, the last copy is kept. Far fewer descriptions are a problem for `quick`, but the
-    full download, once a week, believes it. A build works without that map.
+    The closures must not wait for the descriptions or the Forest Service, which are on other servers, or for the map of a
+    whole route. When there is a problem with one of these, the last copy is kept. Far fewer descriptions are a problem for
+    `quick`, but the full download, once a week, believes it. A build works without that map.
     """
     cache.mkdir(parents=True, exist_ok=True)
     forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
@@ -162,11 +163,12 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
                 if (now := described(features)) <= before / 2:
                     raise SourceError(f"{url}: {now} descriptions, {before} before")
         except Exception as error:  # whatever is wrong with that server
-            if name in ("dnr_places", "dnr_iron_belle") and path.exists():
+            if name in ("dnr_places", "dnr_iron_belle", "usfs_trails") and path.exists():
                 print(f"Keeping {name} of {json.loads(path.read_text())['retrieved']}: {error}")
             elif name == "dnr_iron_belle":
                 print(f"Going on without {name}: {error}")
             else:
+                error.add_note(f"While downloading {name} from {url}")
                 raise
             return
         save(path, url, features)
