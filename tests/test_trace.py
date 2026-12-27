@@ -1,0 +1,284 @@
+"""Following the trails on a picture of a map made up here."""
+
+import hashlib
+import json
+
+import numpy as np
+import pytest
+import shapely
+from made_up import ORIGIN
+from PIL import Image, ImageDraw
+
+from trailgood import trace
+from trailgood.geometry import to_metres
+
+GREEN, METRES = (30, 130, 60), 5.0
+CORNERS = {("A", "1"): (50, 40), ("A", "2"): (400, 40), ("A", "3"): (750, 40), ("B", "1"): (50, 540), ("B", "2"): (400, 540), ("B", "3"): (750, 540)}
+TRAIL = [(100, 100), (300, 120), (420, 300), (650, 450)]
+
+
+def ground(x, y):
+    """The page is turned a little, as north is not quite up."""
+    turn = np.array([[np.cos(0.05), np.sin(0.05)], [np.sin(0.05), -np.cos(0.05)]])
+    return tuple(np.array([ORIGIN.x, ORIGIN.y]) + METRES * (turn @ (x, y)))
+
+
+def roads(**moved):
+    """Where the roads cross on the ground."""
+    return {frozenset(names): [shapely.Point(ground(*at))] for names, at in CORNERS.items()} | moved
+
+
+def picture(*trails, gap=None):
+    image = Image.new("RGB", (800, 600), "white")
+    pen = ImageDraw.Draw(image)
+    for (a, _), (x, y) in CORNERS.items():
+        pen.line([(0, y), (800, y)], fill="black", width=2)
+        pen.line([(x, 0), (x, 600)], fill="black", width=2)
+    for trail in trails or [TRAIL]:
+        pen.line(trail, fill=GREEN, width=5, joint="curve")
+    if gap:
+        pen.rectangle(gap, fill="white")
+    return image
+
+
+def plan(**changes):
+    points = [{"at": list(at), "roads": list(names)} for names, at in CORNERS.items()]
+    frame = [[0, 0], [800, 0], [800, 600], [0, 600]]
+    # Only roughly where the trail goes: up to 8 pixels off, and with no point at its corner.
+    trails = {"Green Trail": [[[96, 104], [200, 116], [380, 246], [655, 455]]]}
+    return {"points": points, "ink": {"colour": list(GREEN), "within": 30}, "frame": frame, "trails": trails} | changes
+
+
+def test_where_roads_cross_is_looked_up(tmp_path):
+    nodes = {1: (0, 0), 2: (0.01, 0), 3: (0.01, 0.01), 4: (0.02, 0), 5: (0.5, 0)}
+    ways = [("Main Street", (1, 2, 4, 5)), ("Oak Road", (2, 3)), ("Elm Road", (5, 3)), (None, (4, 3))]
+    text = "".join(f'<node id="{i}" version="1" lon="{-84 + x}" lat="{45 + y}"/>' for i, (x, y) in nodes.items())
+    for i, (name, at) in enumerate(ways, 1):
+        tags = '<tag k="highway" v="road"/>' + (f'<tag k="name" v="{name}"/>' if name else "")
+        text += f'<way id="{i}" version="1">{"".join(f"<nd ref='{n}'/>" for n in at)}{tags}</way>'
+    (tmp_path / "map.osm").write_text(f'<osm version="0.6">{text}</osm>')
+    found = trace.crossings(tmp_path / "map.osm", (-84.1, 44.9, -83.9, 45.1))
+    assert set(found) == {frozenset(("Main Street", "Oak Road")), frozenset(("Oak Road", "Elm Road"))}  # the last one is outside
+    ((place, *_),) = (found[k] for k in found if "Main Street" in k)
+    assert place.distance(to_metres(shapely.Point(-83.99, 45))) < 0.1
+
+
+def test_a_trail_is_placed_by_the_roads_around_it():
+    ((name, line),), about = trace.traced(picture(), plan(), roads())
+    truth = shapely.LineString([ground(*p) for p in TRAIL])
+    assert name == "Green Trail" and shapely.hausdorff_distance(to_metres(line), truth) < 3 * METRES
+    assert to_metres(line).length == pytest.approx(truth.length, rel=0.02)
+    assert about["accuracy"] < 1 and about["metres_per_pixel"] == METRES and about["on_ink"] > 0.98
+    assert about["not_traced_miles"] == 0
+
+
+def test_a_trail_that_nobody_named_is_reported():
+    _, about = trace.traced(picture(TRAIL, [(100, 300), (100, 500)]), plan(), roads())
+    assert about["not_traced_miles"] == pytest.approx(200 * METRES / 1609.344, rel=0.1)
+
+
+def test_a_wrong_crossing_is_refused():
+    wrong = {frozenset(("A", "2")): [shapely.Point(ground(420, 40))]}
+    with pytest.raises(ValueError, match="m from where it is"):
+        trace.traced(picture(), plan(), roads() | wrong)
+
+
+def test_a_small_error_of_a_crossing_counts():
+    off = {frozenset(("A", "2")): [shapely.Point(ground(404, 40))]}
+    _, about = trace.traced(picture(), plan(), roads() | off)
+    assert about["accuracy"] >= 4 * METRES
+
+
+def test_roads_that_cross_twice_are_told_apart_by_the_others():
+    twice = {frozenset(("A", "2")): [shapely.Point(ground(400, 300)), shapely.Point(ground(400, 40)), shapely.Point(ground(402, 40))]}
+    _, about = trace.traced(picture(), plan(), roads() | twice)
+    assert about["accuracy"] < 2 * METRES
+
+
+@pytest.mark.parametrize(
+    ("points", "match"),
+    [
+        (plan()["points"][:5], "it takes 6"),
+        ([{"at": [x, 40], "roads": ["A", "1"]} for x in range(0, 600, 100)], "on one line"),
+        ([*plan()["points"], {"at": [9, 9], "roads": ["A", "Z"]}], "do not meet here"),
+    ],
+)
+def test_too_little_to_place_a_picture_is_refused(points, match):
+    with pytest.raises(ValueError, match=match):
+        trace.traced(picture(), plan(points=points), roads())
+
+
+@pytest.mark.parametrize(
+    ("way", "gap", "match"),
+    [
+        ([[100, 100], [100, 500]], None, "No trail within"),  # none is there
+        ([[100, 100], [650, 450]], (330, 170, 370, 240), "with a gap of"),  # more than 100 m are missing
+    ],
+)
+def test_a_line_that_leaves_the_ink_is_refused(way, gap, match):
+    with pytest.raises(ValueError, match=match):
+        trace.traced(picture(gap=gap), plan(trails={"Green Trail": [way]}), roads())
+
+
+@pytest.mark.parametrize("colour", ["white", "wood"])
+def test_a_colour_that_is_an_area_and_no_line_is_refused(colour):
+    image = picture()
+    if colour == "wood":  # the trail goes through a forest of its own colour
+        ImageDraw.Draw(image).rectangle((200, 60, 380, 300), fill=GREEN)
+    ink = {"colour": [255, 255, 255], "within": 30} if colour == "white" else plan()["ink"]
+    with pytest.raises(ValueError, match="of the line is on"):
+        trace.traced(image, plan(ink=ink), roads())
+
+
+@pytest.mark.parametrize("colour", ["white", "wood"])
+def test_the_edge_of_an_area_is_no_line_either(colour):
+    image = Image.new("RGB", (800, 600), "white")
+    if colour == "wood":
+        ImageDraw.Draw(image).rectangle((100, 100, 600, 400), fill=GREEN)
+    ink = {"colour": [255, 255, 255], "within": 30} if colour == "white" else plan()["ink"]
+    edge = [[x, 1 if colour == "white" else 101] for x in range(110, 590, 10)]
+    with pytest.raises(ValueError, match="of the line is on"):
+        trace.traced(image, plan(ink=ink, trails={"Edge": [edge]}), roads())
+
+
+@pytest.mark.parametrize("trail", [[(150, 100), (550, 500)], [(100, 300), (650, 300)], [(150, 200), (650, 407)]])
+def test_a_thick_line_is_a_line_in_every_direction(trail):
+    def drawn(width):
+        image = Image.new("RGB", (800, 600), "white")
+        ImageDraw.Draw(image).line(trail, fill=GREEN, width=width)
+        return trace.traced(image, plan(trails={"Thick": [[list(p) for p in trail]]}), roads())
+
+    with pytest.raises(ValueError, match="of the line is on"):
+        drawn(26)  # 130 m
+    ((_, line),), about = drawn(16)  # 80 m
+    assert about["on_ink"] > 0.98
+    assert shapely.hausdorff_distance(to_metres(line), shapely.LineString([ground(*p) for p in trail])) < 8 * METRES
+
+
+@pytest.mark.parametrize("widest", [1, 2, 9, 10])
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_line_is_as_wide_as_it_may_be_and_not_a_pixel_more(widest, turned):
+    for width in (widest, widest + 1):
+        ink = np.zeros((60, 80), dtype=bool)
+        ink[20 : 20 + width] = True
+        lines = trace._lines_of(ink.T, widest).T if turned else trace._lines_of(ink, widest)
+        # Not at its ends, where it leaves the picture and has corners.
+        assert (lines == (ink & (width == widest)))[:, 10:-10].all()
+
+
+def test_a_line_that_leads_into_an_area_ends_there():
+    ink = np.zeros((60, 80), dtype=bool)
+    ink[28:32], ink[10:50, 40:70] = True, True
+    lines = trace._lines_of(ink, 10)
+    assert lines[28:32, :39].all() and lines[28:32, 72:].all() and not lines[14:46, 44:66].any()
+
+
+def at(metres):
+    """Where the roads cross when a pixel covers this much."""
+    return {frozenset(names): [shapely.Point(ground(x * metres / METRES, y * metres / METRES))] for names, (x, y) in CORNERS.items()}
+
+
+def test_a_line_of_exactly_100_m_is_taken_at_every_scale():
+    """A pixel covers a share of that, which a computer rounds one way or the other."""
+    for pixels in range(10, 200):
+        fit, *_ = trace.fitted(plan()["points"], at(100 / pixels))
+        assert trace.scale(fit)[1] == pixels
+    image = Image.new("RGB", (800, 600), "white")
+    ImageDraw.Draw(image).rectangle((100, 300, 650, 323), fill=GREEN)
+    _, about = trace.traced(image, plan(trails={"Wide": [[[130, 312], [620, 312]]]}), at(100 / 24))
+    assert about["on_ink"] == 1
+
+
+@pytest.mark.parametrize("pixels", [10, 23, 24, 25, 27, 49])
+def test_a_gap_of_exactly_100_m_is_taken_at_every_scale(pixels):
+    def drawn(gap):
+        image = Image.new("RGB", (800, 600), "white")
+        pen = ImageDraw.Draw(image)
+        pen.line([(100, 300), (650, 300)], fill=GREEN, width=5)
+        pen.rectangle((350, 200, 349 + gap, 400), fill="white")
+        return trace.traced(image, plan(trails={"Gap": [[[130, 300], [620, 300]]]}), at(100 / pixels))
+
+    drawn(pixels)
+    with pytest.raises(ValueError, match="with a gap of"):
+        drawn(pixels + 1)
+
+
+def test_a_picture_with_too_few_pixels_is_refused():
+    """At 40 m a pixel, a trail three pixels wide would be 120 m. Exactly 10 m is not too much."""
+    with pytest.raises(ValueError, match="A pixel covers 40 m"):
+        trace.traced(picture(), plan(), at(40))
+    for metres in (10, 5, 4, 2.5, 2, 1):
+        assert trace.traced(picture(), plan(), at(metres))[1]["metres_per_pixel"] == metres
+
+
+@pytest.mark.parametrize("squeezed", [lambda x, y: (x + y / 5, 0), lambda x, y: (x, y / 2)])
+def test_crossings_that_squeeze_the_picture_are_refused(squeezed):
+    """All on one line, or half as far apart in one direction as in the other."""
+    found = {frozenset(names): [shapely.Point(ground(*squeezed(*at)))] for names, at in CORNERS.items()}
+    with pytest.raises(ValueError, match="squeeze the picture"):
+        trace.traced(picture(), plan(), found)
+
+
+def test_a_crossing_counts_once():
+    """Twice the same one would vouch for itself when the other is left out."""
+    three = [p for p in plan()["points"] if p["roads"] in (["A", "1"], ["A", "3"], ["B", "2"])]
+    wrong = {frozenset(("A", "3")): [shapely.Point(ground(810, 40))]}
+    with pytest.raises(ValueError, match="one place"):
+        trace.traced(picture(), plan(points=three * 2), roads() | wrong)
+    # Three roads meet in one place. Their pairs are one crossing.
+    found = roads() | {frozenset(("A", "C")): roads()[frozenset(("A", "1"))]}
+    with pytest.raises(ValueError, match="A and 1, and A and C are one place"):
+        trace.traced(picture(), plan(points=[*plan()["points"], {"at": [51, 41], "roads": ["A", "C"]}]), found)
+
+
+def test_a_name_printed_over_a_trail_does_not_end_it():
+    (_, line), about = *trace.traced(picture(gap=(350, 190, 362, 212)), plan(), roads())[0], None
+    assert to_metres(line).length == pytest.approx(shapely.LineString(TRAIL).length * METRES, rel=0.02)
+
+
+def test_dashes_are_one_line():
+    image, pen = picture([(0, 0), (1, 0)]), None
+    pen = ImageDraw.Draw(image)
+    for x in range(100, 600, 20):
+        pen.line([(x, 300), (x + 11, 300)], fill=GREEN, width=5)
+    way = plan(trails={"Dashed": [[[100, 300], [590, 300]]]})
+    with pytest.raises(ValueError, match="of the line is on"):
+        trace.traced(image, way, roads())
+    ((_, line),), _ = trace.traced(image, way | {"ink": way["ink"] | {"dash": 12}}, roads())
+    assert to_metres(line).length == pytest.approx(490 * METRES, rel=0.03)
+
+
+def test_a_trail_far_outside_the_crossings_is_refused():
+    near = {names: at for names, at in CORNERS.items()}
+    points = [{"at": [x / 3, y / 3], "roads": list(names)} for names, (x, y) in near.items()]
+    found = {frozenset(names): [shapely.Point(ground(x / 3, y / 3))] for names, (x, y) in near.items()}
+    with pytest.raises(ValueError, match="too far outside"):
+        trace.traced(picture(), plan(points=points), found)
+
+
+def test_a_picture_is_read_from_a_page_of_a_pdf(tmp_path):
+    pytest.importorskip("pypdf")
+    picture().save(tmp_path / "map.png")
+    picture().save(tmp_path / "map.pdf", quality=95)
+    for name in ("map.png", "map.pdf"):
+        ((_, line),), _ = trace.traced(trace.picture_of(tmp_path / name), plan(), roads())
+        assert to_metres(line).length == pytest.approx(shapely.LineString(TRAIL).length * METRES, rel=0.02)
+
+
+def test_a_saved_map_is_read_and_another_one_is_refused(tmp_path, monkeypatch):
+    saved = tmp_path / ".cache" / "pictures" / "p"
+    saved.parent.mkdir(parents=True)
+    picture().save(saved, "png")
+    about = {"owner": "DNR", "title": "T", "dated": "2002", "source": "https://example.org/map", "terms": "Free", "box": [-84, 45, -83, 46]}
+    about |= {"sha256": hashlib.sha256(saved.read_bytes()).hexdigest()}
+    (tmp_path / "pictures").mkdir()
+    (tmp_path / "pictures" / "p.json").write_text(json.dumps(plan() | about))
+    monkeypatch.setattr(trace, "ROOT", tmp_path)
+    monkeypatch.setattr(trace, "crossings", lambda extract, box: roads())
+    trace.main([])
+    made = json.loads((tmp_path / "pictures" / "p.geojson").read_text())
+    assert [f["properties"]["name"] for f in made["features"]] == ["Green Trail"]
+    assert made["dated"] == "2002" and made["sha256"] == about["sha256"] and made["accuracy"] < 1
+    picture([(100, 100), (200, 200)]).save(saved, "png")
+    with pytest.raises(SystemExit, match="another picture now"):
+        trace.main(["p"])

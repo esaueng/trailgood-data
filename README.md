@@ -105,7 +105,7 @@ shows a trail there.
   hole. Such a link can be longer. If it adds much, the hike needs review like any other that the sources draw
   differently.
 - `remarks`: what a source says that is left out on purpose, what only OpenStreetMap shows of an agency's trail, and how the
-  separate parts of a trail lie.
+  separate parts of a trail lie. For a trail that a picture of a map tells from others, which map that was, and of when.
 
 ### Closed and rerouted sections
 
@@ -120,8 +120,9 @@ shows a trail there.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line, or one that is a part `of` another trail and carries the wrong name, along which any trail may still have a link. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, and `whole_route` names the agency's own map of a trail that is not finished |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line, or one that is a part `of` another trail and carries the wrong name, along which any trail may still have a link. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
+| `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
@@ -130,11 +131,25 @@ shows a trail there.
 | `SOURCES.md` | Every source looked at, and whether its terms allow using it |
 | `out/`, `.cache/` | Built files and downloads (not in git) |
 
+### Maps that are only a picture
+
+An old map can name trails that the open data has only as many lines with one name. An AI, or a person, says what is on such a
+picture: which roads cross where, what colour the trails are, and roughly how each one goes. The rest is measured:
+
+1. The road crossings are looked up in OpenStreetMap and place the picture. Each one is left out in turn, and the worst
+   result is the map's `accuracy`. Above 50 m the map is refused.
+2. A trail follows its colour from one given point to the next, and is refused where it leaves it.
+3. The build looks for the agency's lines that go the way the trail is drawn. They draw the route, not the picture. If more
+   than a tenth is over 100 m from the drawing, the hike needs review.
+
+So a picture never confirms a route, never closes a gap, and never counts as a source. It needs the same terms as any other
+source. `python -m trailgood.trace` needs the download of `fetch`, and stops when the map behind the link has changed.
+
 ## Sources
 
 | Source | Used for | Terms |
 |---|---|---|
-| [Michigan DNR open trail data](https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer) | Routes, surfaces, closures, reroutes, descriptions, the planned route of the Iron Belle Trail | Public record, no restriction on use or redistribution; provided as is, and users agree to cover the State against claims from their use |
+| [Michigan DNR open trail data](https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer) | Routes, surfaces, closures, reroutes, descriptions, the planned route of the Iron Belle Trail, and maps that tell trails with one name apart | Public record, no restriction on use or redistribution; provided as is, and users agree to cover the State against claims from their use |
 | [USDA Forest Service trails](https://data.fs.usda.gov/geodata/edw/datasets.php) | Routes and seasons in the national forests | US government data |
 | [U.S. Fish and Wildlife Service trails](https://www.arcgis.com/home/item.html?id=a0120cfde3dd4082bbee9deb280f2cfa) | Confirming mapped trails in wildlife refuges | US government data |
 | [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |
