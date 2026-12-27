@@ -159,6 +159,12 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(self.check(head, base), (
                 False, f"Privacy check failed at {head[:12]} (file path). Details redacted.\n"))
 
+    def test_a_damaged_scanner_does_not_print_its_text(self):
+        head = self.commit("Break the scanner", {"tools/commit_privacy.py": f"../{self.EMAIL}"}, self.base)
+        self.assertEqual(self.check(head), (False, "The scanner printed something else. Details withheld.\n"))
+        self.assertEqual(self.check(head, self.base), (
+            False, f"Privacy check failed at {head[:12]} (file contents). Details redacted.\n"))
+
     def test_a_looser_scanner_still_meets_the_old_rules(self):
         head = self.commit("Loosen", {"tools/commit_privacy.py": "print('fine')", ".env": "made up"}, self.base)
         self.assertTrue(self.check(head)[0])
