@@ -16,7 +16,7 @@ on:
         default: false
   # Builds with real data, and publishes nothing.
   pull_request:
-    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "keys/**", "maps/**", "regions/**", "pyproject.toml"]
+    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "maps/**", "regions/**", "pyproject.toml"]
 
 permissions: {}
 
@@ -31,7 +31,6 @@ env:
     .cache/*/osm.json
     .cache/*/basemap.pmtiles
     .cache/*/terrain.pmtiles
-    .cache/overview.pmtiles
     .cache/dnr_places.json
     .cache/also_*.json
 
@@ -140,7 +139,6 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: publish
     permissions:
       contents: write
       issues: write
@@ -178,7 +176,6 @@ jobs:
       - name: Publish
         run: |
           for folder in out/*/; do
-            [ -f "$folder/hikes.json" ] || continue
             region=$(basename "$folder")
             python3 -m trailgood.pack "$region" ".cache/$region" "$folder"
             gh release view "$region" > /dev/null 2>&1 || gh release create "$region" --target "$GITHUB_SHA" --latest=false \
@@ -187,12 +184,6 @@ jobs:
             (cd "$folder" && gh release upload "$region" --clobber closures.geojson hikes.json hikes.geojson report.md "$region.zip")
             rm "$folder/$region.zip"
           done
-      # The same data once more, as the app gets it. Also with only Python's standard library. The key is for this step alone.
-      - name: Publish the files for the app
-        env:
-          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
-          INDEX_SIGNING_KEY_ID: ${{ vars.INDEX_SIGNING_KEY_ID }}
-        run: python3 -m trailgood.publish out/app .cache
       # If this fails, the data is out all the same. The next run tries again.
       - name: End the alarm
         continue-on-error: true

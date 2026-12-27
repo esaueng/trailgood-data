@@ -13,15 +13,12 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
-import shapely
-
-from . import appfiles, edition, osm, output, pack, sources
+from . import osm, output, pack, sources
 from .build import Build
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE, OUT = ROOT / ".cache", ROOT / "out"
 REGIONS = sorted(p.stem for p in (ROOT / "regions").glob("*.json"))
-OVERVIEW = 9  # zoom: one more would make the map of all Michigan about three times as large
 
 
 def region(name: str) -> dict:
@@ -40,20 +37,14 @@ def fetch(names: list[str]) -> None:
         "terrain": ("https://download.mapterhorn.com/planet.pmtiles", "--maxzoom=12"),
     }
 
-    def cut(to: Path, where: str, url: str, *extra: str) -> None:
-        subprocess.run([tool, "extract", url, str(to), where, *extra], check=True, capture_output=True)
-
-    boxes = [shapely.box(*region(name)["bbox"]) for name in REGIONS]
-    state = CACHE / "state.geojson"
-    # Around all regions without a dent, so that the lakes between them are not holes in the map.
-    state.write_text(shapely.to_geojson(shapely.convex_hull(shapely.union_all(boxes))))
-    wanted = [(CACHE / "overview.new.pmtiles", f"--region={state}", *maps["basemap"], f"--maxzoom={OVERVIEW}")]
-    for name in names:
+    def cut(name: str, kind: str) -> None:
+        url, *extra = maps[kind]
         box = f"--bbox={','.join(map(str, region(name)['bbox']))}"
-        wanted += [(CACHE / name / f"{kind}.new.pmtiles", box, *source) for kind, source in maps.items()]
+        to = str(CACHE / name / f"{kind}.new.pmtiles")
+        subprocess.run([tool, "extract", url, to, box, *extra], check=True, capture_output=True)
 
     with ThreadPoolExecutor(4) as pool:
-        jobs = [pool.submit(sources.fetch_all, CACHE), *(pool.submit(cut, *w) for w in wanted)]
+        jobs = [pool.submit(sources.fetch_all, CACHE), *(pool.submit(cut, n, kind) for n in names for kind in maps)]
         for job in jobs:
             job.result()
     osm.extract(CACHE / "osm.pbf", {CACHE / name / "osm.new.json": region(name) for name in names})
@@ -61,7 +52,6 @@ def fetch(names: list[str]) -> None:
     for name in names:
         for new in (*(f"{kind}.new.pmtiles" for kind in maps), "osm.new.json"):
             (CACHE / name / new).replace(CACHE / name / new.replace(".new", ""))
-    (CACHE / "overview.new.pmtiles").replace(CACHE / "overview.pmtiles")
 
 
 def build(name: str) -> tuple[str, list[str]]:
@@ -79,18 +69,6 @@ def build(name: str) -> tuple[str, list[str]]:
     said = f"{name}: {len(hikes)} hikes {dict(Counter(h['confidence'] for h in hikes))}, {packed.stat().st_size / 1e6:.0f} MB"
     problems = [f"{name}: no hike uses {n}. Add it to hikes/ or to `skipped`." for n in unassigned]
     return said, problems + [f"{name}: no source shows {i} as open to walkers any more" for i in made.gone]
-
-
-def doubled_ids() -> list[str]:
-    """Hike ids that two entries in hikes/ share, in one region or in two."""
-    return appfiles.twice(h["id"] for name in REGIONS for h in json.loads((ROOT / "hikes" / f"{name}.json").read_text())["hikes"])
-
-
-def app_files() -> str:
-    """Only after a build of every region, as the app gets all of them in one edition."""
-    draft = appfiles.make([region(name) for name in REGIONS], OUT, CACHE)
-    small = sum(f["bytes"] for f in edition.files(draft, maps=False))
-    return f"app: {sum(r['hikes'] for r in draft['regions'])} hikes, {small / 1e6:.1f} MB without the maps of the regions"
 
 
 def spread(step, names: list[str]) -> list:

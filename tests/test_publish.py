@@ -27,6 +27,9 @@ class GitHub:
 
     def _do(self, step, name):
         if self.broken and self.broken in f"{step} {name}":
+            if step == "upload":  # what GitHub keeps of an upload that broke off
+                self.files[name] = {"id": self.next, "name": name, "size": 0, "state": "starter", "digest": None, "data": b""}
+                self.next += 1
             raise RuntimeError(f"GitHub is down: {step} {name}")
         self.done.append((step, name))
 
@@ -34,6 +37,8 @@ class GitHub:
         return {name: dict(asset) for name, asset in self.files.items()}
 
     def read(self, asset):
+        if asset["state"] != "uploaded":
+            raise RuntimeError("HTTP 404")
         return next(a["data"] for a in self.files.values() if a["id"] == asset["id"])
 
     def upload(self, files):
@@ -133,10 +138,147 @@ def test_when_anything_fails_the_last_edition_stays(made, step):
     assert not any(s == "delete" for s, _ in github.done)
     if step != "rename index-1.json":
         assert current(github) == before and complete(github)
+    assert not any(s == "delete" for s, _ in github.done)
     # The next run puts everything right, even when the old index could not get its name back.
     github.broken = None
     publish.publish(github, *made(closures="b"), AREAS, KEY, START + 120)
     assert current(github)["edition"] == START + 120 and complete(github)
+
+
+HOUR = 3600
+INDEX_STEPS = ("upload", "rename away", "rename in")
+
+
+class Unreliable(GitHub):
+    """One step of a run fails: before GitHub did it, or after. `gone` when nothing works for the rest of the run."""
+
+    def __init__(self):
+        super().__init__()
+        self.now, self.step, self.live, self.went = START, None, None, {}
+
+    def fail(self, step, after=False, gone=False):
+        self.step, self.after, self.gone, self.down = step, after, gone, False
+
+    def _run(self, kind, action):
+        if self.down:
+            raise RuntimeError("GitHub is down")
+        if kind != self.step:
+            return action()
+        self.step, self.down = None, self.gone
+        if self.after:
+            action()
+        raise RuntimeError("GitHub is down")
+
+    down = False
+
+    def upload(self, files):
+        kind = "upload" if any(n.startswith("index-") for n in files) else "upload files"
+        if kind == self.step and not self.after:
+            self.broken = next(iter(files))
+        try:
+            self._run(kind, lambda: super(Unreliable, self).upload(files))
+        except RuntimeError:
+            if self.broken:
+                with pytest.raises(RuntimeError):
+                    super().upload(files)
+            raise
+        finally:
+            self.broken = None
+            self.look()
+
+    def rename(self, asset, name):
+        self._run("rename in" if name == edition.INDEX else "rename away", lambda: super(Unreliable, self).rename(asset, name))
+        self.look()
+
+    def delete(self, asset):
+        self._run("delete", lambda: super(Unreliable, self).delete(asset))
+        self.look()
+
+    def look(self):
+        """The rule: every file of an index stays while it is live and for 14 days after. Changes end 25 minutes into a run."""
+        asset, at = self.files.get(edition.INDEX), self.now + 1500
+        live = asset["data"] if asset and asset["state"] == "uploaded" else None
+        if live != self.live:
+            if self.live:
+                self.went[self.live] = at
+            self.went.pop(live, None)
+            self.live = live
+        for data in [*([live] if live else []), *(d for d, when in self.went.items() if at < when + 14 * DAY)]:
+            lost = [f["name"] for f in edition.files(edition.read(data)) if f["name"] not in self.files]
+            assert not lost, f"{edition.read(data)['edition']} was live and lost {lost}"
+
+
+WAYS = [(step, after, gone) for step in ("upload files", *INDEX_STEPS, "delete") for after in (False, True) for gone in (False, True)]
+
+
+@pytest.mark.parametrize("wait", [HOUR, 15 * DAY])
+@pytest.mark.parametrize("first", WAYS, ids=lambda w: f"{w[0]}{' done' * w[1]}{' gone' * w[2]}")
+def test_no_phone_loses_a_file_whatever_fails(made, monkeypatch, first, wait):
+    monkeypatch.setattr(edition, "index", lambda body, *_: json.dumps({"payload": edition._text(body), "signatures": []}).encode())
+    editions = [made(closures=f"closures {n}", trails=f"trails {n}") for n in range(5)]
+
+    def run(github, n, now, failure=None):
+        github.now, github.down = now, False
+        github.fail(*(failure or (None,)))
+        try:
+            publish.publish(github, editions[n][0], editions[n][1], AREAS, KEY, now)
+        except RuntimeError:
+            assert failure
+
+    for second in [None, *WAYS]:  # one failed run, and two in a row
+        for between in (HOUR, 15 * DAY) if second else (0,):
+            github = Unreliable()
+            run(github, 0, START)
+            run(github, 1, START + 20 * DAY)
+            now = START + 40 * DAY
+            run(github, 2, now, first)
+            if second:
+                now += between
+                run(github, 3, now, second)
+            now += wait
+            run(github, 4, now)
+            assert current(github)["edition"] == now and complete(github)
+            assert publish.NEXT not in github.files and all(a["state"] == "uploaded" for a in github.files.values())
+            run(github, 4, now + 15 * DAY)
+            assert len(github.files) == 9, "nothing piles up"  # its seven files, the index, and the one before
+
+
+def test_the_two_weeks_begin_when_the_new_index_is_live(made):
+    """An edition has the time at which its upload began. The old index was live until that was done."""
+    github = GitHub()
+    first, files = made()
+    publish.publish(github, first, files, AREAS, KEY, START)
+    publish.publish(github, *made(closures="b"), AREAS, KEY, START + DAY)  # live 45 minutes later
+    publish.publish(github, *made(closures="c"), AREAS, KEY, START + 15 * DAY + 40 * 60)
+    assert first["closures"]["name"] in github.files
+
+
+def test_an_index_that_was_never_live_does_not_count(made):
+    """A is live, B fails before it is, and C comes 15 days later: a phone may have read A a minute ago."""
+    github = GitHub()
+    a, files = made(closures="a")
+    publish.publish(github, a, files, AREAS, KEY, START)
+    github.broken = "rename index-1-"
+    with pytest.raises(RuntimeError):
+        publish.publish(github, *made(closures="b"), AREAS, KEY, START + 60)
+    github.broken = None
+    publish.publish(github, *made(closures="c"), AREAS, KEY, START + 15 * DAY)
+    assert a["closures"]["name"] in github.files
+    assert sum(name.startswith("index-") for name in github.files) == 2  # C and A
+
+
+@pytest.mark.parametrize("name", [edition.INDEX, publish.NEXT, "index-1-0123456789abcdef.json"])
+@pytest.mark.parametrize("before", [False, True])
+def test_an_index_whose_upload_broke_off_stops_nothing(made, name, before):
+    github = GitHub()
+    if before:
+        publish.publish(github, *made(), AREAS, KEY, START)
+        if name == edition.INDEX:
+            github.rename(github.files[name], "index-1-aaaaaaaaaaaaaaaa.json")
+    github.files[name] = {"id": 99, "name": name, "size": 0, "state": "starter", "digest": None, "data": b""}
+    publish.publish(github, *made(closures="b"), AREAS, KEY, START + 60)
+    assert current(github)["edition"] == START + 60 and complete(github)
+    assert all(a["state"] == "uploaded" for a in github.files.values()) and len(github.files) == (10 if before else 8)
 
 
 def test_a_failed_change_of_names_is_undone(made):

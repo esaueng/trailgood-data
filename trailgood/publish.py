@@ -24,8 +24,12 @@ from . import ed25519, edition
 
 ROOT = Path(__file__).resolve().parent.parent
 TAG = "app-files"
-KEPT = 14 * 86400  # s: how long a phone can go on with an index it has read
-COPY = re.compile(rf"index-{edition.FORMAT}-[0-9a-f]{{16}}\.json")  # an index that was replaced
+# s: how long a phone can go on with an index after it was replaced. An edition has the time at which its upload began, so
+# one hour more than the 14 days: longer than the job may take.
+KEPT = 14 * 86400 + 3600
+# The name says whether phones ever saw an index. A number cannot: a run can fail before its index is the live one.
+COPY = re.compile(rf"index-{edition.FORMAT}-[0-9a-f]{{16}}\.json")  # was live, and was replaced
+NEXT = f"index-{edition.FORMAT}-next.json"  # never live yet
 OURS = re.compile(r"[a-z]+(-[a-z]+)*-[0-9a-f]{16}\.(json\.gz|pmtiles|txt)")
 NOTES = (
     "Files for the TrailGood app, which finds them through index-1.json. Every other name comes from the content of the file. "
@@ -115,10 +119,14 @@ def add(release, files: dict[str, Path], sums: dict[str, tuple[int, str]]) -> No
 
 
 def past(release) -> dict[str, dict]:
-    """The payload of every index in the release, by its name. One whose replacement broke off halfway is put back."""
-    there = release.assets()
-    found = {name: edition.read(release.read(a)) for name, a in there.items() if name == edition.INDEX or COPY.fullmatch(name)}
-    if found and edition.INDEX not in found:
+    """The payload of every index that is or was live, by its name. Puts right what a run that broke off left behind."""
+    found = {}
+    for name, asset in (there := release.assets()).items():
+        if name == NEXT or (name == edition.INDEX or COPY.fullmatch(name)) and asset["state"] != "uploaded":
+            release.delete(asset)  # nobody ever read it, or can
+        elif name == edition.INDEX or COPY.fullmatch(name):
+            found[name] = edition.read(release.read(asset))
+    if found and edition.INDEX not in found:  # the last live one had made room for its successor
         newest = max(found, key=lambda name: found[name]["edition"])
         release.rename(there[newest], edition.INDEX)
         found[edition.INDEX] = found.pop(newest)
@@ -130,30 +138,30 @@ def replace_index(release, signed: bytes) -> str | None:
 
     Returns the name that the old one has now.
     """
-    name = copy_name(signed)
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / name
+        path = Path(folder) / NEXT
         path.write_bytes(signed)
-        add(release, {name: path}, {name: (len(signed), hashlib.sha256(signed).hexdigest())})
+        add(release, {NEXT: path}, {NEXT: (len(signed), hashlib.sha256(signed).hexdigest())})
     there = release.assets()
     old = there.get(edition.INDEX)
     aside = copy_name(release.read(old)) if old else None
-    if old:
-        release.rename(old, aside)
     try:
-        release.rename(there[name], edition.INDEX)
-    except Exception:
         if old:
+            release.rename(old, aside)
+        release.rename(there[NEXT], edition.INDEX)
+    except RuntimeError:
+        # GitHub may have done it all the same. If this fails too, the next run puts the old one back.
+        if old and edition.INDEX not in release.assets():
             release.rename(old, edition.INDEX)
         raise
     return aside
 
 
 def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> list[str]:
-    """The files that no index names that was the newest one at any time in the last two weeks."""
+    """The files that no index names that was live at any time in the last two weeks. All of `indexes` were live once."""
     order = sorted(indexes, key=lambda name: indexes[name]["edition"], reverse=True)
     recent = [name for name in order if indexes[name]["edition"] >= now - KEPT]
-    kept = {*recent, *order[len(recent) : len(recent) + 1], edition.INDEX}  # the one before was the newest until then
+    kept = {*recent, *order[len(recent) : len(recent) + 1], edition.INDEX}  # the one before was live until then
     named = needed | {f["name"] for name in kept & indexes.keys() for f in edition.files(indexes[name])}
     return sorted(n for n in names if (COPY.fullmatch(n) and n not in kept) or (OURS.fullmatch(n) and n not in named))
 
