@@ -64,6 +64,8 @@ Twice a day GitHub reads the closures again, runs the tests on the real data, an
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
 - `dogs`: `unknown` until there is a source to cite.
+- `links`: small gaps in the trail that were closed along another mapped path, at most 100 m each, and whose path it was.
+- `remarks`: what a source says that is left out on purpose.
 
 ### Closed and rerouted sections
 
@@ -78,7 +80,7 @@ Twice a day GitHub reads the closures again, runs the tests on the real data, an
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow OpenStreetMap where the agency draws only a part, and `leave_out` names a stray line |
 | `claims/` | Published lengths used only as a test, each with a link and exact quote |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
