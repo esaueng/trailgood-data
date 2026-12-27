@@ -10,6 +10,7 @@ from osmium.osm import NODE, RELATION, WAY
 
 TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestrian"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
+FORMAT = 2  # raise this whenever what extract() writes changes, so that an old file is not misread
 
 
 def walkable(tags) -> bool:
@@ -98,6 +99,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
     kept = {t["id"] for t in trails}
     routes = [{**r, "ways": [w for w in r["ways"] if w in kept]} for r in routes]
     body = {
+        "format": FORMAT,
         "trails": trails,
         "crossings": crossings,
         "routes": [r for r in routes if r["ways"]],

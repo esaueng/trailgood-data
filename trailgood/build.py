@@ -12,13 +12,14 @@ from shapely.geometry import shape
 
 from .elevation import FEET, Terrain, climb
 from .geometry import LINK, SNAP, covered, dissolve, link, miles, pieces, shape_of, to_degrees, to_metres
-from .osm import walkable
+from .osm import FORMAT, walkable
 
 NEAR = 25.0  # m: two sources show the same trail when their lines are this close
 AGREE = 0.90  # share of a trail another source must show
 OFFICIAL_SLACK = 0.05  # allowed gap between an agency's stated and drawn length
 CLAIM_SLACK = 0.15  # published lengths are rounded
 PARKING = 200.0  # m
+TOUCH = 0.5  # m: rounding, where a link meets the trail
 BLANK = {None, "", "-1", "Unspecified", "No"}
 
 
@@ -156,6 +157,8 @@ class Build:
             if f["p"].get("Snowmobile") == "Snowmobile" and f["p"].get("Hiking") != "Hiking"
         ]
         osm = json.loads((self.cache / "osm.json").read_text())
+        if osm.get("format") != FORMAT:
+            raise RuntimeError("Another version made .cache/osm.json. Run `python -m trailgood fetch` first.")
         self.osm = osm["trails"]
         self.osm_lines = to_metres(np.array([shapely.linestrings(t["line"]) for t in self.osm], dtype=object))
         self.osm_tree = shapely.STRtree(self.osm_lines)
@@ -221,8 +224,8 @@ class Build:
                 found = tree.query(around, predicate="intersects")
                 close = shapely.intersection(tree.geometries[found], around)
                 way = link(parts[i], parts[j], close[~sealed[found]], close[sealed[found]])
-                # Where it crosses the trail on the way, one may be a bridge over the other.
-                if way is not None and way.intersection(whole).difference(shapely.boundary(way).buffer(SNAP)).is_empty:
+                # Where it meets the trail before its ends, one may be a bridge over the other.
+                if way is not None and way.intersection(whole).difference(shapely.boundary(way).buffer(TOUCH)).is_empty:
                     links.append({"source": source, "metres": round(way.length)})
                     added.append(way)
                     group = [group[i] if g == group[j] else g for g in group]

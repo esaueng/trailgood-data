@@ -8,7 +8,7 @@ import shapely
 from trailgood import build as module
 from trailgood.build import Build, stands_for
 from trailgood.geometry import to_degrees, to_metres
-from trailgood.osm import walkable
+from trailgood.osm import FORMAT, walkable
 
 ORIGIN = to_metres(shapely.Point(-83.43, 45.06))
 
@@ -41,7 +41,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=()):
+    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), form=FORMAT):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -55,8 +55,8 @@ def hike(tmp_path, monkeypatch):
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
-        body = {"trails": list(osm), "crossings": list(crossings), "routes": [], "parking": parking, "counties": {"C": area.wkt}}
-        write(".cache/osm.json", body)
+        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "routes": [], "parking": parking}
+        write(".cache/osm.json", body | {"counties": {"C": area.wkt}})
         return Build(tmp_path, "r").run()[0]
 
     return make
@@ -145,6 +145,19 @@ def test_a_link_does_not_cross_the_trail_it_joins(hike):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (985, -30), (985, -900))]
     osm = [way(1, (960, 5), (960, 12)), way(2, (960, 12), (975, 12), (975, -30), bridge="yes"), way(3, (975, -30), (985, -30))]
     assert not hike({"dnr": ["A"]}, trails, osm)["links"]
+
+
+def test_a_link_does_not_cross_the_trail_beside_its_end(hike):
+    # It starts 5 m from the trail, and passes over it 4 m further on.
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (964, -30), (964, -900))]
+    osm = [way(1, (960, 12), (960, 5)), way(2, (960, 5), (964, 5), (964, -30), bridge="yes")]
+    osm.append(way(3, (964, -30), (970, -30)))
+    assert not hike({"dnr": ["A"]}, trails, osm)["links"]
+
+
+def test_an_extract_from_another_version_is_refused(hike):
+    with pytest.raises(RuntimeError, match="trailgood fetch"):
+        hike({"dnr": ["A"]}, [dnr("A", (0, 0), (1000, 0))], [way(1, (0, 0), (1000, 0))], form=None)
 
 
 @pytest.mark.parametrize("tags", [{"foot": "no"}, {"access": "customers"}, {"access": "no"}])
