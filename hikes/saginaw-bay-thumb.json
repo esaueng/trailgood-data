@@ -23,12 +23,12 @@
     {"id": "chickadee-prairie-trail", "name": "Chickadee Prairie Trail", "place": "Bay City State Park", "dnr": ["Bay City Chickadee Prairie Trail"]},
     {"id": "chipp-a-water-park-trails", "name": "Chipp-A-Water Park trails", "place": "Isabella County", "park": "way/469119273"},
     {"id": "chippewa-landing-park-trails", "name": "Chippewa Landing Park trails", "place": "Tuscola County", "park": "relation/16784476"},
+    {"id": "chippewa-nature-center-trails", "name": "Chippewa Nature Center trails", "place": "Midland County", "park": "way/533946334"},
     {"id": "chippewa-trail", "name": "Chippewa Trail", "place": "Chippewa Nature Center", "osm": ["Chippewa Trail"], "near": [-84.266, 43.6036, 2.1]},
     {"id": "classic-cross-country-skiing-path", "name": "Classic Cross-country Skiing Path", "place": "Midland City Forest", "osm": ["Classic Cross-country Skiing Path"], "near": [-84.2601, 43.679, 0.6]},
     {"id": "cmu-disc-golf-course-and-field-trails", "name": "CMU Disc Golf Course and Field trails", "place": "Isabella County", "park": "way/480877452"},
     {"id": "coal-miners-park-trails", "name": "Coal Miners' Park trails", "place": "Saginaw County", "park": "way/776614539"},
     {"id": "columbus-county-park-trails", "name": "Columbus County Park trails", "place": "Saint Clair County", "park": "way/546428056"},
-    {"id": "connecting-path", "name": "Connecting Path", "place": "Chippewa Nature Center", "osm": ["Connecting Path"], "near": [-84.2894, 43.6022, 1.2]},
     {"id": "covered-bridge-trail", "name": "Covered Bridge Trail", "place": "Deerfield Nature Park", "osm": ["Covered Bridge Trail"], "near": [-84.9019, 43.5871, 0.2]},
     {"id": "deer-run-trail-albert-e-sleeper-state-park", "name": "Deer Run Trail", "place": "Albert E. Sleeper State Park", "dnr": ["Sleeper Deer Run Trail"], "osm": ["Deer Run Trail"], "near": [-83.2195, 43.9728, 2.3], "about": "c8c93035-ec08-42e8-9c3e-9e032659e1a2"},
     {"id": "deerfield-nature-park-trails", "name": "Deerfield Nature Park trails", "place": "Isabella County", "park": "relation/17507821"},
@@ -69,7 +69,7 @@
     {"id": "imerman-memorial-park-trails", "name": "Imerman Memorial Park trails", "place": "Saginaw County", "park": "way/485397001"},
     {"id": "indianfields-township-park-trails", "name": "Indianfields Township Park trails", "place": "Tuscola County", "park": "way/757910681"},
     {"id": "interpretive-hiking-trail", "name": "Interpretive hiking trail", "place": "Sanilac Petroglyphs State Park", "dnr": ["Sanilac Petroglyphs Interpretive hiking trail "], "about": "fcda4dce-2ee2-4e93-afb1-0ff716455ec9"},
-    {"id": "iron-belle-trail-saginaw-bay-thumb", "name": "Iron Belle Trail (Saginaw Bay and the Thumb part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-saginaw-bay-thumb", "name": "Iron Belle Trail (Saginaw Bay and the Thumb part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
     {"id": "island-park-trails", "name": "Island Park trails", "place": "Isabella County", "park": "way/353523141"},
     {"id": "jailhouse-trail-4-5mi", "name": "Jailhouse Trail 4.5mi", "place": "McNabb Park", "osm": ["Jailhouse Trail 4.5mi"], "near": [-84.6134, 43.277, 0.1]},
     {"id": "james-and-alice-brennan-memorial-nature-sanctuary-trails", "name": "James and Alice Brennan Memorial Nature Sanctuary trails", "place": "Saint Clair County", "park": "way/899866678"},
@@ -182,7 +182,9 @@
     {"id": "zemmer-park-trails", "name": "Zemmer Park trails", "place": "Lapeer County", "park": "way/706555591"}
   ],
   "skipped": {
-    "osm": {},
+    "osm": {
+      "Connecting Path": "Short links between the trails of a nature center, not one trail."
+    },
     "dnr": {},
     "usfs": {}
   }

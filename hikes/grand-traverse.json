@@ -29,8 +29,7 @@
     {"id": "boardman-lake-loop-trail", "name": "Boardman Lake Loop Trail", "place": "Grand Traverse County", "osm": ["Boardman Lake Loop Trail"], "near": [-85.6117, 44.746, 1.4]},
     {"id": "boardman-lake-trail", "name": "Boardman Lake Trail", "place": "Medalie Park", "osm": ["Boardman Lake Trail"], "near": [-85.6144, 44.7343, 0.2]},
     {"id": "boardman-lake-trail-grand-traverse-county", "name": "Boardman Lake Trail", "place": "Grand Traverse County", "osm": ["Boardman Lake Trail"], "near": [-85.6168, 44.7593, 0.5]},
-    {"id": "boardman-ottaway-river-trail", "name": "Boardman/Ottaway River Trail", "place": "Grand Traverse County", "osm": ["Boardman/Ottaway River Trail"], "near": [-85.5102, 44.6469, 13.0]},
-    {"id": "boardman-river-trail-tart", "name": "Boardman River Trail TART", "place": "State trail, Grand Traverse County", "dnr": ["Boardman River Trail TART"]},
+    {"id": "boardman-ottaway-river-trail", "name": "Boardman/Ottaway River Trail", "place": "Grand Traverse County", "osm": ["Boardman/Ottaway River Trail"], "near": [-85.5102, 44.6469, 13.0], "dnr": ["Boardman River Trail TART"], "draw": "OpenStreetMap"},
     {"id": "bowers-harbor-park-trails", "name": "Bowers Harbor Park trails", "place": "Grand Traverse County", "park": "way/231390728"},
     {"id": "brown-bridge-quiet-area-trails", "name": "Brown Bridge Quiet Area trails", "place": "Grand Traverse County", "park": "way/895884980"},
     {"id": "buffalo-ridge-trail", "name": "Buffalo Ridge Trail", "place": "Grand Traverse County", "osm": ["Buffalo Ridge Trail"], "near": [-85.6482, 44.7438, 1.2]},
@@ -91,7 +90,7 @@
     {"id": "interlochen-state-park-trails", "name": "Interlochen State Park trails", "place": "Grand Traverse County", "park": "relation/13331033"},
     {"id": "intermediate-trail", "name": "Intermediate Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Intermediate Trail"], "near": [-86.0001, 44.8836, 0.1]},
     {"id": "intermingling", "name": "Intermingling", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Intermingling"], "near": [-85.4681, 44.7136, 0.1]},
-    {"id": "iron-belle-trail-grand-traverse", "name": "Iron Belle Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-grand-traverse", "name": "Iron Belle Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
     {"id": "jam-sesh", "name": "Jam Sesh", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Jam Sesh"], "near": [-85.4667, 44.7173, 0.1]},
     {"id": "keen-mile", "name": "Keen Mile", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Keen Mile"], "near": [-85.4788, 44.7137, 0.1]},
     {"id": "kehl-lake-natural-area-trails", "name": "Kehl Lake Natural Area trails", "place": "Leelanau County", "park": "way/691077619"},
@@ -129,7 +128,7 @@
     {"id": "muncie-lake-pathway", "name": "Muncie Lake Pathway", "place": "State forest, Grand Traverse County", "dnr": ["Muncie Lake Pathway"], "about": "ab8b28dc-14da-4d7e-86ca-d221e0da3466"},
     {"id": "music-camp-trail", "name": "Music Camp Trail", "place": "Interlochen State Park", "dnr": ["Interlochen Music Camp Trail"]},
     {"id": "no-name-trail", "name": "No Name Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["No Name Trail"], "near": [-86.0751, 44.7953, 0.7]},
-    {"id": "north-country-trail-grand-traverse", "name": "North Country Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail"]},
+    {"id": "north-country-trail-grand-traverse", "name": "North Country Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail"], "osm": ["NCT", "North Country National Scenic Trail", "North Country National Scenic Trail (MI)", "North Country Trail"]},
     {"id": "north-manitou-island-trails", "name": "North Manitou Island trails", "place": "Sleeping Bear Dunes National Lakeshore", "sheet": "sleeping-bear", "near": [-86.02, 45.115, 7]},
     {"id": "north-point-park-trails", "name": "North Point Park trails", "place": "Manistee County", "park": "way/493786879"},
     {"id": "not-so-holy-grail", "name": "Not-So Holy Grail", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Not-So Holy Grail"], "near": [-85.417, 44.7184, 0.1]},
@@ -175,7 +174,7 @@
     {"id": "screaming-eagle", "name": "Screaming Eagle", "place": "Benzie County", "osm": ["Screaming Eagle"], "near": [-86.005, 44.5313, 0.6]},
     {"id": "seven-bridges-natural-area", "name": "Seven Bridges Natural Area", "place": "State forest, Kalkaska County", "dnr": ["Seven Bridges Natural Area"], "osm": ["Seven Bridges Natural Area Trail"], "near": [-85.219, 44.8145, 1.8]},
     {"id": "shauger-hill-trail", "name": "Shauger Hill Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Shauger Hill Trail"], "near": [-86.0468, 44.8529, 0.4]},
-    {"id": "shore-to-shore-trail-grand-traverse", "name": "Shore to Shore Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Shore To Shore Trail"]},
+    {"id": "shore-to-shore-trail-grand-traverse", "name": "Shore to Shore Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Shore To Shore Trail"], "osm": ["Shore to Shore Horse Trail", "Shore to Shore Trail", "Shore-to-Shore Trail"]},
     {"id": "silver-lake-recreation-area-trails", "name": "Silver Lake Recreation Area trails", "place": "Grand Traverse County", "park": "way/474378019"},
     {"id": "skegemog-pathway", "name": "Skegemog Pathway", "place": "State forest, Kalkaska County", "dnr": ["Skegemog Pathway"]},
     {"id": "skyline", "name": "Skyline", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Skyline"], "near": [-85.444, 44.7031, 0.1]},
@@ -183,7 +182,6 @@
     {"id": "sleeping-bear-heritage-trail-sleeping-bear-dunes-national-lakeshore", "name": "Sleeping Bear Heritage Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Sleeping Bear Heritage Trail"], "near": [-85.924, 44.9356, 4.3]},
     {"id": "sleeping-bear-point-trail", "name": "Sleeping Bear Point Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Sleeping Bear Point Trail"], "near": [-86.0475, 44.9066, 0.8]},
     {"id": "south-long-lake-forest-natural-area-trails", "name": "South Long Lake Forest Natural Area trails", "place": "Grand Traverse County", "park": "way/883838472"},
-    {"id": "stairway-trail", "name": "Stairway Trail", "place": "Interlochen State Park", "dnr": ["Interlochen Stairway Trail"]},
     {"id": "stites-natural-area-trails", "name": "Stites Natural Area trails", "place": "Leelanau County", "park": "way/891411151"},
     {"id": "strombolis-loop", "name": "Strombolis Loop", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Strombolis Loop"], "near": [-85.4305, 44.7037, 0.1]},
     {"id": "swallowtail", "name": "Swallowtail", "place": "Palmer Woods", "osm": ["Swallowtail"], "near": [-85.9223, 44.9215, 0.1]},
@@ -241,6 +239,7 @@
       "North Manitou Island Main Trails": "Part of North Manitou Island trails."
     },
     "dnr": {
+      "Interlochen Stairway Trail": "Seven stairways, each shorter than a tenth of a mile.",
       "LP 3": "The name is a route number or a code."
     },
     "usfs": {
