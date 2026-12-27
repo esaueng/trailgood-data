@@ -371,8 +371,9 @@ def test_a_map_can_be_good_for_its_words_only(tmp_path, monkeypatch):
 def test_a_map_can_go_on_over_several_pages(tmp_path, monkeypatch):
     """The second one has the rest of the trail, with one crossing drawn 4 pixels off. The last one only says how long the trail is."""
     rest = [(650, 450), (700, 300), (600, 100)]
-    red = Image.fromarray(np.asarray(picture(rest))[..., [1, 0, 2]])
-    sheets, texts = {0: picture(), 2: red}, {2: ["GREEN TRAIL"], 3: ["2.5 MILES"]}
+    other = [(100, 300), (100, 500)]  # on both, and not in the plan
+    red = Image.fromarray(np.asarray(picture(rest, other))[..., [1, 0, 2]])
+    sheets, texts = {0: picture(TRAIL, other), 2: red}, {2: ["GREEN TRAIL"], 3: ["2.5 MILES"]}
     monkeypatch.setattr(trace, "picture_of", lambda path, page=0, wide=0: sheets[page])
     monkeypatch.setattr(trace, "said", lambda path, quotes, page=0: [q for q in quotes if q in texts[page]])
     monkeypatch.setattr(trace, "crossings", lambda extract, box: roads())
@@ -397,7 +398,7 @@ def test_a_map_can_go_on_over_several_pages(tmp_path, monkeypatch):
     assert [f["properties"] for f in made["features"]] == [{"name": "Green Trail", "accuracy": a} for a in (good, worse)]
     assert [len(page["points"]) for page in made["pages"][:2]] == [6, 6] and made["pages"][2] == {"page": 3}
     assert [page["page"] for page in made["pages"]] == [0, 2, 3] and made["quotes"] == ["GREEN TRAIL", "2.5 MILES"]
-    assert made["not_traced_miles"] == sum(page["not_traced_miles"] for page in made["pages"][:2]) > 0
+    assert made["not_traced_miles"] == pytest.approx(2 * 200 * METRES / 1609.344, rel=0.1)
     on_the_ground = shapely.LineString([ground(*p) for p in rest])
     assert shapely.hausdorff_distance(to_metres(shapely.geometry.shape(made["features"][1]["geometry"])), on_the_ground) < 6 * METRES
     # A page that does not fit is refused, however good the others are.
