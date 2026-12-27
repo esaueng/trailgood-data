@@ -375,7 +375,7 @@ class Build:
         self.still_open, self.listed_closed = ways.geometries.copy(), np.zeros(len(ways.geometries), dtype=bool)
         for k in np.unique(ways.query(self.listed_shut.geometries, predicate="dwithin", distance=NEAR)[1]):
             way = ways.geometries[k]
-            if any(self._follows(p, self.listed_shut, NEAR) for p in shapely.get_parts(way)):
+            if any(self._follows(p, self.listed_shut, NEAR, 0.8) for p in shapely.get_parts(way)):
                 near = self.listed_shut.query(way, predicate="dwithin", distance=NEAR)
                 shut = shapely.union_all(shapely.buffer(self.listed_shut.geometries[near], NEAR))
                 self.still_open[k], self.listed_closed[k] = shapely.difference(way, shut), True
@@ -411,21 +411,25 @@ class Build:
             reached, left = reached | new, left - new
         return sorted(reached)
 
-    def _follows(self, way, closed, reach: float = SNAP) -> bool:
-        """Whether `way` runs along one of the `closed` lines, and does not only cross it."""
+    def _follows(self, way, closed, reach: float = SNAP, short: float = 0.95) -> bool:
+        """Whether `way` runs along one of the `closed` lines, and does not only cross it.
+
+        It does where they head the same way, within 37 degrees, for SNAP or half of `way`. For less than that, most of
+        a closed line has to: within 18 degrees, as many a bridge crosses at an angle, or as `short` says, a cosine.
+        """
         near, metres = way.buffer(reach, cap_style="flat"), 0.0
         for line in closed.geometries[closed.query(near, predicate="intersects")]:
             beside = 0.0
             for part in _lines(shapely.intersection(line, near)):
                 points = shapely.points(shapely.get_coordinates(shapely.segmentize(part, 1.0)))
                 at = shapely.line_locate_point(way, points)
-                # Every metre of it that heads within 37 degrees of the way, or all of it if it does so as a whole, as a zigzag does.
                 along, walked = abs(np.diff(at)), shapely.distance(points[1:], points[:-1])
                 whole, direct = abs(at[-1] - at[0]), points[0].distance(points[-1])
-                metres += max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0)
-                beside += along[along > 0.95 * walked].sum()
+                # Every metre of it that does, or all of it if it does so as a whole, as a zigzag does.
+                same = [max(along[along > limit * walked].sum(), whole if whole > limit * direct else 0) for limit in (0.8, short)]
+                metres, beside = metres + same[0], beside + same[1]
             if beside > line.length / 2:
-                return True  # Less than SNAP may be a crossing at an angle, but not where most of it heads within 18 degrees.
+                return True
         return metres > min(SNAP, way.length / 2)
 
     def _open(self, way, source: str) -> bool:
@@ -484,7 +488,7 @@ class Build:
             on_ground, bridges = close[~sealed[close]], close[sealed[close]]
             shut, close = bridges[self.listed_closed[bridges]], [on_ground, bridges[~self.listed_closed[bridges]]]
             shortest = route(parts[i], parts[j], *(self.still_open[k] for k in close), longest, tree.geometries[shut])
-            if shortest is None or not self._open(shortest[0], "OpenStreetMap") or self._follows(shortest[0], self.listed_shut, NEAR):
+            if shortest is None or not self._open(shortest[0], "OpenStreetMap") or self._follows(shortest[0], self.listed_shut, NEAR, 0.8):
                 return None
             along = Counter()
             for k, metres in shortest[1]:

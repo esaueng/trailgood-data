@@ -342,7 +342,7 @@ def test_no_way_between_parts_follows_a_closure(hike, listed):
     assert round_it == ["The trail is in 2 separate parts. Between them: 800 m along roads"]
 
 
-@pytest.mark.parametrize("shut", [((1200, 0), (1209, 0)), ((1000, 0), (1009, 0))])
+@pytest.mark.parametrize("shut", [((1200, 0), (1209, 0)), ((1000, 0), (1009, 0)), ((1200, 0), (1204, 2), (1208, 0)), ((1200, -2), (1207, 2))])
 def test_a_short_closure_between_parts_counts(hike, shut):
     osm = [way(1, (0, 0), (1000, 0), name="Oak"), way(2, (1400, 0), (2400, 0), name="Oak"), way(3, (1009, 0), (1400, 0), name="Elm")]
     assert not hike({"osm": ["Oak"]}, osm=osm)["issues"]
