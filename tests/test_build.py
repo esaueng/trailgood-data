@@ -35,7 +35,8 @@ def hike(tmp_path, monkeypatch):
         layers |= {"dnr_biking": biking, "dnr_equestrian": equestrian}
         layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws, "dnr_iron_belle": belle}
         for name, features in layers.items():
-            write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
+            if features is not None:
+                write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         (tmp_path / "maps").mkdir(exist_ok=True)
         for old in (tmp_path / "maps").iterdir():
             old.unlink()
@@ -183,6 +184,7 @@ def test_the_map_of_an_unfinished_trail_tells_what_is_between_its_parts(hike):
         belle("Existing", "Hiking And Biking", (2000, 5000), (2000, 12000)),  # leaves the region at 9000
     ]
     definition = {"dnr": ["A"], "whole_route": "dnr_iron_belle"}
+    assert hike(definition, trails, belle=None)["confidence"] == "needs_review"  # it could not be downloaded
     found = hike(definition, trails, belle=route)
     assert found["shape"] == "disconnected" and found["confidence"] == "unverified" and not found["issues"]
     assert found["remarks"] == [

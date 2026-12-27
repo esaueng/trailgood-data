@@ -683,9 +683,10 @@ class Build:
     def _unfinished(self, whole, name: str) -> str | None:
         """What the DNR's own map of the whole route of an unfinished trail has here besides `whole`.
 
-        None when that map does not join the parts of `whole`. Then something else is wrong.
+        None when that map does not join the parts of `whole`, as then something else is wrong, or when there is no such map.
         """
-        mapped = _load(self.cache / f"{name}.json")
+        path = self.cache / f"{name}.json"
+        mapped = _load(path) if path.exists() else []
         parts = pieces(whole)
         lines = [*parts, *(f["g"] for f in mapped)]
         near = shapely.STRtree(lines).query(lines, predicate="dwithin", distance=SNAP).T

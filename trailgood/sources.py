@@ -126,8 +126,9 @@ def described(features: list[dict]) -> int:
 def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from.
 
-    The closures must not wait for the descriptions, which come from another server. When that has a problem, the last ones
-    are kept. Far fewer of them is a problem for `quick`, but the full download, once a week, believes it.
+    The closures must not wait for the descriptions, which come from another server, or for the map of a whole route. When
+    there is a problem with one of these, the last copy is kept. Far fewer descriptions are a problem for `quick`, but the
+    full download, once a week, believes it. A build works without that map.
     """
     cache.mkdir(parents=True, exist_ok=True)
     forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
@@ -161,9 +162,12 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
                 if (now := described(features)) <= before / 2:
                     raise SourceError(f"{url}: {now} descriptions, {before} before")
         except Exception as error:  # whatever is wrong with that server
-            if name != "dnr_places" or not path.exists():
+            if name in ("dnr_places", "dnr_iron_belle") and path.exists():
+                print(f"Keeping {name} of {json.loads(path.read_text())['retrieved']}: {error}")
+            elif name == "dnr_iron_belle":
+                print(f"Going on without {name}: {error}")
+            else:
                 raise
-            print(f"Keeping the descriptions of {json.loads(path.read_text())['retrieved']}: {error}")
             return
         save(path, url, features)
 

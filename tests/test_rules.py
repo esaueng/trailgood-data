@@ -225,6 +225,32 @@ def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch, quick):
     assert len(read("dnr_places")) == (6 if quick else 2)  # the full download believes a real drop
 
 
+@pytest.mark.parametrize("quick", [True, False])
+def test_closures_do_not_wait_for_the_map_of_a_whole_route(tmp_path, monkeypatch, quick):
+    down = set()
+
+    def answer(url, params, oid):
+        if url in down:
+            raise OSError("timed out")
+        return [{"properties": {"ID": "a", "Description2": "Flat."}}]
+
+    monkeypatch.setattr(sources, "arcgis_features", answer)
+    monkeypatch.setattr(sources, "download", lambda *_: None)
+    route = tmp_path / "dnr_iron_belle.json"
+    down.add(f"{sources.DNR}/7")
+    sources.fetch_all(tmp_path, quick)
+    assert (tmp_path / "dnr_closures.json").exists() and not route.exists()
+    down.clear()
+    sources.fetch_all(tmp_path, quick)
+    before = route.read_text()
+    down.add(f"{sources.DNR}/7")
+    sources.fetch_all(tmp_path, quick)
+    assert route.read_text() == before
+    down.add(f"{sources.DNR}/0")
+    with pytest.raises(OSError, match="timed out"):
+        sources.fetch_all(tmp_path, quick)
+
+
 def test_an_answer_that_breaks_off_is_asked_for_again(monkeypatch):
     class Reply(io.BytesIO):
         def read(self):
