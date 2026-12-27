@@ -1,0 +1,6 @@
+{
+  "id": "grand-traverse",
+  "name": "Grand Traverse and Sleeping Bear",
+  "counties": ["Leelanau", "Benzie", "Grand Traverse", "Kalkaska", "Manistee", "Wexford", "Missaukee"],
+  "bbox": [-86.42, 44.13, -84.82, 45.52]
+}

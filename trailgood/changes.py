@@ -1,5 +1,7 @@
 """What changed since the published data: python -m trailgood.changes OLD_DIR NEW_DIR REPORT.md
 
+Both hold a folder for each region. A region that is not published yet has nothing to compare with.
+
 Prints `changed=` and `hold=` for the workflow. Only the standard library, and source text is quoted, never read
 as instructions or formatting.
 """
@@ -11,7 +13,7 @@ from pathlib import Path
 
 # Below this share of the closures listed before, a broken download is likelier than that many reopened trails.
 FEWEST = 0.5
-ACCESS = ("status", "closed_miles", "reasons", "notes", "season", "sections_placed")
+ACCESS = ("status", "closed_miles", "reasons", "notes", "season", "sections_placed", "barred")
 ROUTE = ("name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "confidence", "issues", "sources")
 
 
@@ -69,20 +71,28 @@ def compare(old: dict, new: dict, old_closures: dict, new_closures: dict) -> tup
     return "\n".join(text), hold
 
 
-def main(old: Path, new: Path, report: Path) -> None:
+def _region(old: Path, new: Path) -> tuple[str, str | None]:
     def read(folder: Path, name: str) -> dict | None:
         return json.loads((folder / name).read_text()) if (folder / name).exists() else None
 
     names = ("hikes.json", "closures.geojson")
     (a, a_closures), (b, b_closures) = ([read(folder, n) for n in names] for folder in (old, new))
     if a is None and a_closures is None:
-        text, hold = "", None  # nothing is published yet
-    else:
-        nothing = {"features": []}
-        text, hold = compare(a or {"hikes": []}, b, a_closures or nothing, b_closures)
-        if a is None or a_closures is None:
-            # A run that failed while it replaced the files. This one repairs them.
-            text = "The published files were incomplete, so what changed is not known.\n"
+        return "", None
+    nothing = {"features": []}
+    text, hold = compare(a or {"hikes": []}, b, a_closures or nothing, b_closures)
+    if a is None or a_closures is None:
+        # A run that failed while it replaced the files. This one repairs them.
+        text = "The published files were incomplete, so what changed is not known.\n"
+    return text, hold
+
+
+def main(old: Path, new: Path, report: Path) -> None:
+    found = {p.name: _region(old / p.name, p) for p in sorted(new.iterdir()) if (p / "hikes.json").exists()}
+    if not found:
+        raise SystemExit(f"{new} holds no region")
+    text = "\n".join(f"# {name}\n\n{said}" for name, (said, _) in found.items() if said)
+    hold = next((why for _, why in found.values() if why), None)
     top = f"**Not published.** {hold} Check the DNR's list, then run the workflow by hand with `publish_anyway`.\n\n" if hold else ""
     report.write_text(top + text)
     print(f"changed={str(bool(text)).lower()}\nhold={str(bool(hold)).lower()}")

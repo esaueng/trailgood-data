@@ -1,0 +1,6 @@
+{
+  "id": "straits",
+  "name": "Straits and Little Traverse Bay",
+  "counties": ["Emmet", "Cheboygan", "Charlevoix", "Otsego", "Antrim"],
+  "bbox": [-85.87, 44.78, -84.17, 45.87]
+}

@@ -10,7 +10,13 @@ from pathlib import Path
 
 DNR = "https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer"
 USFS = "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_TrailNFSPublish_01/MapServer/0"
+PLACES = "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services"
+MICHIGAN_OSM = "https://download.geofabrik.de/north-america/us/michigan-latest.osm.pbf"
+FORESTS = ("0904", "0907", "0910")  # Huron-Manistee, Ottawa and Hiawatha
 AGENT = {"User-Agent": "trailgood-data/0.1"}
+
+
+MOTOR = {"orv_routes": 11, "orv_trails": 12, "motorcycle": 13, "cycle_trail": 14, "snowmobile": 15}
 
 
 class SourceError(RuntimeError):
@@ -27,6 +33,25 @@ def get(url: str, timeout: float = 90, tries: int = 3) -> bytes:
                 raise
             time.sleep(2**attempt)
     raise AssertionError("unreachable")
+
+
+def download(url: str, target: Path, waits=(10, 60, 180), timeout: float = 60) -> None:
+    """A large file, tried again after each wait. One that breaks off halfway never becomes `target`."""
+    part = target.with_suffix(".part")
+    for wait in (*waits, None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=timeout) as r, part.open("wb") as f:
+                size = int(r.headers["Content-Length"])
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+            if (got := part.stat().st_size) != size:  # a connection that closes early raises no error
+                raise OSError(f"{url}: expected {size} bytes, got {got}")
+            part.replace(target)
+            return
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=get) -> list[dict]:
@@ -67,23 +92,25 @@ def save(path: Path, url: str, features: list[dict]) -> None:
     part.replace(path)
 
 
-def fetch_all(region: dict, cache: Path, quick: bool = False) -> None:
+def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from."""
     cache.mkdir(parents=True, exist_ok=True)
-    box = {
-        "geometry": ",".join(map(str, region["bbox"])),
-        "geometryType": "esriGeometryEnvelope",
-        "inSR": 4326,
-        "spatialRel": "esriSpatialRelIntersects",
-    }
-    # The state layers are fetched whole: long trails leave the region.
+    forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
     jobs = [
         ("dnr_hiking", f"{DNR}/2", {}, "OBJECTID"),
         ("dnr_closures", f"{DNR}/0", {}, "OBJECTID"),
         ("dnr_reroutes", f"{DNR}/1", {}, "OBJECTID"),
-        ("dnr_motorized", f"{DNR}/16", {"where": "TrailUseCategory='Motorized'"}, "OBJECTID"),
-        ("usfs_trails", USFS, box, "objectid"),
+        ("dnr_hunter", f"{DNR}/9", {}, "OBJECTID"),  # walking trails for grouse hunters, open to all
+        ("dnr_partner", f"{DNR}/10", {}, "OBJECTID"),  # on state land, run by others
+        ("dnr_rail", f"{DNR}/16", {}, "OBJECTID"),  # says for each stretch whether hiking is allowed
+        ("usfs_trails", USFS, forests, "objectid"),
     ]
+    if not quick:
+        jobs += [
+            ("dnr_places", f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0", {}, "OBJECTID"),
+            ("dnr_parks", f"{PLACES}/DNRManagementBoundariesOPENDATA/FeatureServer/8", {}, "OBJECTID"),
+            *((f"dnr_{name}", f"{DNR}/{n}", {}, "OBJECTID") for name, n in MOTOR.items()),
+        ]
 
     def run(job):
         name, url, params, oid = job
@@ -91,14 +118,8 @@ def fetch_all(region: dict, cache: Path, quick: bool = False) -> None:
 
     def osm():
         target = cache / "osm.pbf"
-        if target.exists() and time.time() - target.stat().st_mtime < 6 * 86400:
-            return
-        part = target.with_suffix(".part")
-        request = urllib.request.Request(region["osm_extract"], headers=AGENT)
-        with urllib.request.urlopen(request, timeout=120) as r, part.open("wb") as f:
-            while chunk := r.read(1 << 20):
-                f.write(chunk)
-        part.replace(target)
+        if not target.exists() or time.time() - target.stat().st_mtime >= 6 * 86400:
+            download(MICHIGAN_OSM, target)
 
     with ThreadPoolExecutor(5) as pool:
         for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs)]:

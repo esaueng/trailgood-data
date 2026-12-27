@@ -1,0 +1,6 @@
+{
+  "id": "saginaw-bay-thumb",
+  "name": "Saginaw Bay and the Thumb",
+  "counties": ["Isabella", "Midland", "Bay", "Gratiot", "Saginaw", "Tuscola", "Huron", "Sanilac", "Lapeer", "Saint Clair"],
+  "bbox": [-85.12, 42.45, -82.31, 44.1]
+}

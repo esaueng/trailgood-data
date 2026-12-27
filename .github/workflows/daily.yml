@@ -1,7 +1,7 @@
 name: Daily check
 
-# Reads the closures again twice a day, tests and builds the pack, and publishes it as the release
-# `northeast-michigan`. An issue says what changed, and another says when this stops working.
+# Reads the closures again twice a day, tests and builds every region, and publishes each as the release named after
+# it. An issue says what changed, and another says when this stops working.
 
 on:
   schedule:
@@ -24,15 +24,21 @@ concurrency:
   group: daily-${{ github.event.pull_request.number || 'main' }}
 
 env:
-  REGION: northeast-michigan
+  # What changes slowly and is large, kept for a week. The publishing job needs the same list to find it.
+  SLOW: |
+    .cache/*/osm.json
+    .cache/*/basemap.pmtiles
+    .cache/*/terrain.pmtiles
+    .cache/dnr_places.json
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
+      slow: ${{ steps.slow.outputs.cache-primary-key }}
       changed: ${{ steps.changes.outputs.changed }}
       hold: ${{ steps.changes.outputs.hold }}
     steps:
@@ -53,16 +59,12 @@ jobs:
       - id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
 
-      # The base map, elevation and OpenStreetMap change slowly and are large, so they are kept for a week.
       - id: slow
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            .cache/osm.json
-            .cache/basemap.pmtiles
-            .cache/terrain.pmtiles
-          key: slow-${{ env.REGION }}-${{ hashFiles('regions/**', 'trailgood/osm.py') }}-${{ steps.week.outputs.week }}
-          restore-keys: slow-${{ env.REGION }}-${{ hashFiles('regions/**', 'trailgood/osm.py') }}-
+          path: ${{ env.SLOW }}
+          key: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py') }}-${{ steps.week.outputs.week }}
+          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py') }}-
       # When one of them is down, last week's copy will do: closures must not wait for a base map.
       - id: refresh
         if: steps.slow.outputs.cache-hit != 'true'
@@ -71,10 +73,7 @@ jobs:
       - if: steps.refresh.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            .cache/osm.json
-            .cache/basemap.pmtiles
-            .cache/terrain.pmtiles
+          path: ${{ env.SLOW }}
           key: ${{ steps.slow.outputs.cache-primary-key }}
       - name: Read closures and official trails
         if: steps.refresh.outcome != 'success'
@@ -88,33 +87,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p published
-          # Only a release that does not exist yet may be skipped. Any other error stops here.
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$REGION" --jq '.assets[] | select(.state == "uploaded") | .name' > names.txt 2> error.txt; then
-            # One can be missing when an earlier run failed while replacing it.
-            for name in hikes.json closures.geojson; do
-              if grep -qxF "$name" names.txt; then
-                gh release download "$REGION" --repo "$GITHUB_REPOSITORY" --dir published -p "$name"
-              fi
-            done
-          elif ! grep -q "HTTP 404" error.txt; then
-            cat error.txt; exit 1
-          fi
+          for file in regions/*.json; do
+            region=$(basename "$file" .json)
+            mkdir -p "published/$region"
+            # Only a release that does not exist yet may be skipped. Any other error stops here.
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$region" --jq '.assets[] | select(.state == "uploaded") | .name' > names.txt 2> error.txt; then
+              # One can be missing when an earlier run failed while replacing it.
+              for name in hikes.json closures.geojson; do
+                if grep -qxF "$name" names.txt; then
+                  gh release download "$region" --repo "$GITHUB_REPOSITORY" --dir "published/$region" -p "$name"
+                fi
+              done
+            elif ! grep -q "HTTP 404" error.txt; then
+              cat error.txt; exit 1
+            fi
+          done
           python -m trailgood.changes published out out/changes.md >> "$GITHUB_OUTPUT"
           cat out/changes.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: data
-          path: out
+          # Without the packs, which would fill the storage in a day. The publishing job makes them again.
+          path: |
+            out
+            !out/*/*.zip
           retention-days: 7
-          compression-level: 0
 
   # Apart from the build, so that nothing downloaded or installed there can write to the repository.
   publish:
     needs: build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: write
       issues: write
@@ -123,6 +127,9 @@ jobs:
       GH_REPO: ${{ github.repository }}
       HOLD: ${{ needs.build.outputs.hold == 'true' && !inputs.publish_anyway }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: data
@@ -139,12 +146,24 @@ jobs:
       - name: Stop when it looks wrong
         if: env.HOLD == 'true'
         run: echo "::error::Not published. See the issue." && exit 1
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SLOW }}
+          key: ${{ needs.build.outputs.slow }}
+          restore-keys: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py') }}-
+          fail-on-cache-miss: true
+      # The packs need only Python's standard library, so this job still installs nothing.
       - name: Publish
         run: |
-          gh release view "$REGION" > /dev/null 2>&1 || gh release create "$REGION" --target "$GITHUB_SHA" \
-            --title "Northeast Michigan" --notes "The newest data, replaced every day. Trails change and close: posted signs and official notices come first."
-          cd out
-          gh release upload "$REGION" --clobber closures.geojson hikes.json hikes.geojson report.md "$REGION.zip"
+          for folder in out/*/; do
+            region=$(basename "$folder")
+            python3 -m trailgood.pack "$region" ".cache/$region" "$folder"
+            gh release view "$region" > /dev/null 2>&1 || gh release create "$region" --target "$GITHUB_SHA" --latest=false \
+              --title "$(jq -r .name "regions/$region.json")" \
+              --notes "The newest data, replaced every day. Trails change and close: posted signs and official notices come first."
+            (cd "$folder" && gh release upload "$region" --clobber closures.geojson hikes.json hikes.geojson report.md "$region.zip")
+            rm "$folder/$region.zip"
+          done
 
   # A check that stops quietly would leave old closures looking new.
   alarm:

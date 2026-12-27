@@ -6,11 +6,16 @@ from pathlib import Path
 import osmium
 import shapely
 from osmium.filter import EntityFilter, IdFilter, KeyFilter, TagFilter
-from osmium.osm import NODE, RELATION, WAY
+from osmium.osm import AREA, NODE, RELATION, WAY
 
 TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestrian"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
-FORMAT = 2  # raise this whenever what extract() writes changes, so that an old file is not misread
+FORMAT = 4  # raise this whenever what extract() writes changes, so that an old file is not misread
+KEEP = (
+    *("highway", "name", "surface", "access", "foot", "bridge", "tunnel", "bicycle", "horse", "dog", "informal", "service"),
+    *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator"),
+)
+MICHIGAN = "26"  # neighbouring states have counties of the same name
 
 
 def walkable(tags) -> bool:
@@ -19,6 +24,22 @@ def walkable(tags) -> bool:
     if foot in ("yes", "designated", "permissive"):
         return True
     return foot not in ("no", "private", "customers") and tags.get("access") not in ("no", "private", "customers")
+
+
+def on_foot(tags) -> bool:
+    """Whether a way is one people walk for its own sake: allowed on foot, and not made for motors or golf."""
+    motors = {tags.get(k) for k in ("motor_vehicle", "motorcycle", "atv", "ohv")}
+    return walkable(tags) and not motors & {"yes", "designated", "permissive"} and "golf" not in tags and "indoor" not in tags
+
+
+def informal(tags) -> bool:
+    """Worn by use: nobody signs or repairs it, and whoever runs the land may not want it used."""
+    return tags.get("informal") == "yes"
+
+
+def road(tags) -> bool:
+    """A route can follow a road. Every way that is not a trail by itself is one."""
+    return tags.get("highway") not in TRAILS
 
 
 def _way_lines(pbf: Path, ids: set[int]) -> dict[int, list[tuple[float, float]]]:
@@ -33,6 +54,27 @@ def _way_lines(pbf: Path, ids: set[int]) -> dict[int, list[tuple[float, float]]]
         for n in osmium.FileProcessor(str(pbf), NODE).with_filter(EntityFilter(NODE)).with_filter(IdFilter(nodes))
     }
     return {w: [places[n] for n in way if n in places] for w, way in refs.items()}
+
+
+def _parks(pbf: Path, near) -> list[dict]:
+    """Named parks, nature reserves and other protected land."""
+    wkt, parks = osmium.geom.WKTFactory(), []
+    kinds = (("leisure", "park"), ("leisure", "nature_reserve"), ("boundary", "protected_area"), ("boundary", "national_park"))
+    for a in osmium.FileProcessor(str(pbf)).with_areas(TagFilter(*kinds)).with_filter(EntityFilter(AREA)).with_filter(TagFilter(*kinds)):
+        if "name" not in a.tags:
+            continue
+        try:
+            shape = shapely.from_wkt(wkt.create_multipolygon(a))
+        except RuntimeError:  # the outline is broken in the source
+            continue
+        middle = shape.representative_point()
+        if near(middle.x, middle.y):
+            tags = {k: a.tags[k] for k in ("name", "leisure", "boundary", "access", "operator", "dog") if k in a.tags}
+            if walkable(tags):  # the edge of private land has to stay exact, as a public path can follow it
+                shape = shapely.simplify(shape, 0.00005)
+            number = f"{'way' if a.from_way() else 'relation'}/{a.orig_id()}"
+            parks.append({"id": number, "tags": tags, "area": shapely.to_wkt(shape, rounding_precision=6)})
+    return parks
 
 
 def extract(pbf: Path, out: Path, region: dict) -> None:
@@ -50,7 +92,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
             routes.append({"id": r.id, "name": tags.get("name"), "ways": ways})
         elif tags.get("boundary") == "administrative" and tags.get("admin_level") == "6":
             county = tags.get("name", "").removesuffix(" County")
-            if county in region["counties"]:
+            if county in region["counties"] and tags.get("nist:state_fips", MICHIGAN) == MICHIGAN:
                 borders[county] = ways
     lines = _way_lines(pbf, {w for ways in borders.values() for w in ways})
     route_ways = {w for r in routes for w in r["ways"]}
@@ -75,8 +117,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
                 centre = shapely.centroid(shapely.linestrings(points))
                 parking.append({"id": f"way/{w.id}", "lon": centre.x, "lat": centre.y, "name": tags.get("name")})
             continue
-        keep = ("highway", "name", "surface", "access", "foot", "bridge", "tunnel")
-        kept = {"id": w.id, "tags": {k: tags[k] for k in keep if k in tags}, "line": points}
+        kept = {"id": w.id, "tags": {k: tags[k] for k in KEEP if k in tags}, "line": points}
         if "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
             crossings.append(kept)
         elif kind and tags.get("footway") != "sidewalk":
@@ -90,6 +131,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
                 {"id": f"node/{n.id}", "lon": n.location.lon, "lat": n.location.lat, "name": n.tags.get("name")}
             )
 
+    parks = _parks(pbf, near)
     counties = {}
     for county in region["counties"]:
         rings = shapely.polygonize([shapely.linestrings(lines[w]) for w in borders.get(county, []) if w in lines])
@@ -104,6 +146,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
         "crossings": crossings,
         "routes": [r for r in routes if r["ways"]],
         "parking": parking,
+        "parks": parks,
         "counties": counties,
     }
     part = out.with_suffix(".part")

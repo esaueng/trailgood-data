@@ -1,0 +1,6 @@
+{
+  "id": "south-central-michigan",
+  "name": "South Central Michigan",
+  "counties": ["Clinton", "Shiawassee", "Eaton", "Ingham", "Calhoun", "Jackson", "Branch", "Hillsdale", "Lenawee"],
+  "bbox": [-85.33, 41.67, -83.73, 43.16]
+}

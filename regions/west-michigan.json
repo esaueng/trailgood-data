@@ -1,0 +1,6 @@
+{
+  "id": "west-michigan",
+  "name": "West Michigan (Ludington to Muskegon)",
+  "counties": ["Mason", "Lake", "Osceola", "Oceana", "Newaygo", "Mecosta", "Muskegon", "Montcalm"],
+  "bbox": [-86.57, 43.09, -84.81, 44.21]
+}

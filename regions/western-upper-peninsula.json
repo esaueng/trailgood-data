@@ -1,0 +1,6 @@
+{
+  "id": "western-upper-peninsula",
+  "name": "Western Upper Peninsula",
+  "counties": ["Gogebic", "Ontonagon", "Iron", "Baraga", "Houghton", "Keweenaw"],
+  "bbox": [-90.45, 45.89, -87.56, 47.6]
+}

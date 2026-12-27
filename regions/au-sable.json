@@ -1,0 +1,6 @@
+{
+  "id": "au-sable",
+  "name": "Au Sable and Houghton Lake",
+  "counties": ["Crawford", "Oscoda", "Roscommon", "Ogemaw", "Iosco", "Arenac", "Gladwin", "Clare"],
+  "bbox": [-85.12, 43.78, -83.29, 44.89]
+}

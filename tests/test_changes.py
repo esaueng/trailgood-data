@@ -71,11 +71,11 @@ def test_a_new_official_trail_is_reported_once():
 @pytest.mark.parametrize("left", ["hikes.json", "closures.geojson"])
 def test_half_replaced_files_do_not_stop_the_next_run(tmp_path, capsys, left):
     old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
-    old.mkdir(), new.mkdir()
+    (old / "r").mkdir(parents=True), (new / "r").mkdir(parents=True)
     for name, content in (("hikes.json", data(hike())), ("closures.geojson", NONE)):
-        (new / name).write_text(json.dumps(content))
+        (new / "r" / name).write_text(json.dumps(content))
         if name == left:
-            (old / name).write_text(json.dumps(content))
+            (old / "r" / name).write_text(json.dumps(content))
     changes.main(old, new, report)
     assert capsys.readouterr().out == "changed=true\nhold=false\n"
     assert "incomplete" in report.read_text()
@@ -83,9 +83,10 @@ def test_half_replaced_files_do_not_stop_the_next_run(tmp_path, capsys, left):
 
 def test_the_report_and_what_the_workflow_reads(tmp_path, capsys):
     old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
-    old.mkdir(), new.mkdir()
 
-    def write(folder, content):
+    def write(folder, content, region="r"):
+        folder = folder / region
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / "hikes.json").write_text(json.dumps(content))
         (folder / "closures.geojson").write_text(json.dumps(NONE))
 
@@ -96,3 +97,13 @@ def test_the_report_and_what_the_workflow_reads(tmp_path, capsys):
     changes.main(old, new, report)
     assert capsys.readouterr().out == "changed=false\nhold=true\n"
     assert report.read_text().startswith("**Not published.**")
+    # Another region changes too, and one is new.
+    write(new, data(hike()))
+    write(old, data(hike()), "s")
+    write(new, data(hike(miles=6.0)), "s")
+    write(new, data(hike()), "t")
+    changes.main(old, new, report)
+    assert capsys.readouterr().out == "changed=true\nhold=false\n"
+    assert report.read_text().startswith("# s\n") and "# r" not in report.read_text() and "# t" not in report.read_text()
+    with pytest.raises(SystemExit, match="no region"):
+        changes.main(old, tmp_path, report)
