@@ -538,7 +538,8 @@ class Build:
             whole = dissolve(shapely.get_parts(shapely.intersection(whole, self.area)))
             if own:  # a bridge is all in the region or left out
                 kept = ~own[1] | shapely.covered_by(own[0], self.area)
-                own = shapely.intersection(own[0][kept], self.area), own[1][kept]
+                paths, bridges = own[0][kept], own[1][kept]
+                own = np.where(bridges, paths, shapely.intersection(paths, self.area)), bridges
         mapped, issues, remarks = whole, [], []
         whole, links, added = self._linked(mapped, own)
         for way in added if roads is not None else []:

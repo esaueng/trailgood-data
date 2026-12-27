@@ -277,6 +277,14 @@ def test_a_bridge_has_no_end_where_the_region_ends(hike, tags):
     assert shape((9000, 0), (8700, 360), (9000, 720)) == "one_way"
 
 
+@pytest.mark.parametrize("tags", [{"bridge": "yes"}, {"tunnel": "yes"}])
+def test_a_bridge_that_touches_the_edge_of_the_region_is_not_split_there(hike, tags):
+    # One piece of the trail ends below the bridge, just where both reach the corner of the region.
+    trails = [dnr("A", (0, 0), (9100, 9100)), dnr("A", (8900, 8600), (8900, 0), number=2)]
+    osm = [way(1, (8600, 8900), (9000, 9000), (8900, 8600), name="Oak", **tags)]
+    assert hike({"dnr": ["A"], "osm": ["Oak"], "within_region": True}, trails, osm)["shape"] == "disconnected"
+
+
 def test_a_difference_must_be_long_and_a_good_part_of_the_trail(hike):
     # OpenStreetMap has little of the trail: 330 m in a hole of 5.5 km are a sixth of that, but not of the hike.
     trails = [dnr("A", (0, 0), (3000, 0)), dnr("A", (3330, 0), (5500, 0), number=2)]
