@@ -498,3 +498,19 @@ def test_a_map_sheet_confirms_a_trail_only_when_it_is_close_enough(hike):
     assert (coarse["confidence"], coarse["sources"]) == ("unverified", ["OpenStreetMap"])
     assert coarse["remarks"] == ["The Park Service's map shows a trail along this one, within 100 m (a millimetre on the map)"]
     assert not hike({"osm": ["A"]}, osm=osm, sheet=line((0, 120), (2000, 120)))["remarks"]
+
+
+def test_the_paths_that_a_map_sheet_shows_around_a_place(hike):
+    osm = [
+        way(1, (0, 0), (2000, 0)),
+        way(2, (2000, 0), (2000, 900), highway="track", name="Old Road"),
+        way(3, (0, 0), (0, 900)),  # not on the map
+        way(4, (0, 9), (900, 9), access="private"),
+        way(5, (0, 12), (900, 12), highway="residential"),
+    ]
+    here = {"sheet": "p", "near": [-83.43, 45.06, 3]}
+    found = hike(here, osm=osm, sheet=line((0, 0), (2000, 0), (2000, 900)))
+    assert found["trail_miles"] == pytest.approx(2900 / 1609.344, abs=0.01)
+    assert found["confidence"] == "sources_agree" and found["shape"] == "one_way"
+    longer = hike(here, osm=osm, sheet=line((0, 0), (2000, 0), (2000, 2500)))
+    assert "The agency shows 1.0 mi of this trail where OpenStreetMap does not" in longer["issues"]

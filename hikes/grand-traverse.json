@@ -130,9 +130,7 @@
     {"id": "music-camp-trail", "name": "Music Camp Trail", "place": "Interlochen State Park", "dnr": ["Interlochen Music Camp Trail"]},
     {"id": "no-name-trail", "name": "No Name Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["No Name Trail"], "near": [-86.0751, 44.7953, 0.7]},
     {"id": "north-country-trail-grand-traverse", "name": "North Country Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail"]},
-    {"id": "north-manitou-island-main-trails", "name": "North Manitou Island Main Trails", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["North Manitou Island Main Trails"], "near": [-85.9775, 45.1284, 0.8]},
-    {"id": "north-manitou-island-main-trails-sleeping-bear-dunes-national-lakeshore", "name": "North Manitou Island Main Trails", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["North Manitou Island Main Trails"], "near": [-86.0522, 45.1132, 0.3]},
-    {"id": "north-manitou-island-main-trails-sleeping-bear-dunes-national-lakeshore-2", "name": "North Manitou Island Main Trails", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["North Manitou Island Main Trails"], "near": [-85.9848, 45.0772, 0.2]},
+    {"id": "north-manitou-island-trails", "name": "North Manitou Island trails", "place": "Sleeping Bear Dunes National Lakeshore", "sheet": "sleeping-bear", "near": [-86.02, 45.115, 7]},
     {"id": "north-point-park-trails", "name": "North Point Park trails", "place": "Manistee County", "park": "way/493786879"},
     {"id": "not-so-holy-grail", "name": "Not-So Holy Grail", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Not-So Holy Grail"], "near": [-85.417, 44.7184, 0.1]},
     {"id": "old-indian-trail", "name": "Old Indian Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Old Indian Trail"], "near": [-86.192, 44.7072, 0.8]},
@@ -239,7 +237,8 @@
   "skipped": {
     "osm": {
       "North Country National Scenic Trail (MI)": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
-      "North Country Trail": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line."
+      "North Country Trail": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
+      "North Manitou Island Main Trails": "Part of North Manitou Island trails."
     },
     "dnr": {
       "LP 3": "The name is a route number or a code."
