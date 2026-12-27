@@ -34,6 +34,7 @@ from .geometry import (
     to_metres,
     ways_off,
 )
+from .matching import along_paths
 from .osm import FORMAT, bridge, informal, on_foot, road, walkable
 from .sources import ALSO
 
@@ -450,6 +451,8 @@ class Build:
             sheet, lines = json.loads(path.read_text()), _load(path)
             everywhere[sheet["owner"]] = everywhere.get(sheet["owner"], []) + lines
             self.sheets[path.stem] = sheet["owner"], shapely.STRtree([f["g"] for f in lines]), sheet["scale"] / 1000
+        # Pictures of maps. They tell which paths a trail takes, but are too coarse to draw it or to confirm a route.
+        self.pictures = {p.stem: (json.loads(p.read_text()), _load(p)) for p in sorted((root / "pictures").glob("*.geojson"))}
         # Every agency's lines here, whatever it calls them.
         self.agencies = {name: [f["g"] for f in fs if self.area.intersects(f["g"])] for name, fs in everywhere.items()}
         self.agencies = {name: shapely.STRtree(lines) for name, lines in self.agencies.items() if lines}
@@ -773,19 +776,33 @@ class Build:
                 found.append(f"{h['id']}: its closed sections do not match its status, {access['status']}")
             if access["closed_miles"] and not any(s["kind"] == "closed" for s in sections):
                 found.append(f"{h['id']}: miles are closed, but no section is")
-            names, part = set(defined[h["id"]].get("dnr", [])), defined[h["id"]].get("within_region")
-            listed = [f for f in shut if self._trails(f["p"]) & names and (not part or self.area.intersects(f["g"]))]
+            names, inside = set(defined[h["id"]].get("dnr", [])), self._inside(defined[h["id"]], h["_g"])
+            listed = [f for f in shut if self._trails(f["p"]) & names and inside(f["g"])]
             if listed and access["status"] not in ("closed", "partly_closed"):
                 found.append(f"{h['id']}: the DNR lists a closure that the hike does not show")
         return found
+
+    def _inside(self, h: dict, whole=None):
+        """Which lines with the name of a hike are on it, as the name can stand for more than the hike has."""
+        if h.get("within_region"):  # a closure in another region says nothing about this part of a long trail
+            return self.area.intersects
+        if "picture" not in h:
+            return lambda line: True
+        around = whole.buffer(NEAR)
+
+        def follows(line) -> bool:
+            """Another path that only begins or crosses here is seldom this near for so long."""
+            near = max((p.length for p in _lines(shapely.intersection(line, around))), default=0)
+            return near > min(3 * NEAR, line.length / 2)
+
+        return follows
 
     def _hike(self, h: dict) -> dict:
         wanted, left_out = set(h.get("dnr", [])), {x["id"] for x in h.get("leave_out", [])}
         dnr = [f for i in _found(self.dnr_named, wanted) if (f := self.dnr[i])["p"]["GlobalID"] not in left_out]
         usfs = [f for f in self.usfs if any(fnmatchcase(f["p"]["trail_name"], n) for n in h.get("usfs", []))]
-        # A closure in another region says nothing about this part of a long trail.
-        inside = self.area.intersects if h.get("within_region") else lambda line: True
-        dnr, usfs = ([f for f in found if inside(f["g"])] for found in (dnr, usfs))
+        if h.get("within_region"):
+            dnr, usfs = ([f for f in found if self.area.intersects(f["g"])] for found in (dnr, usfs))
         official = dnr or usfs
         called = set(h.get("osm", []))
         named = _found(self.osm_named, called)
@@ -809,6 +826,13 @@ class Build:
             named = [i for i in named if on_foot(self.osm[i]["tags"])]
             lines = [self.osm_lines[i] for i in named if "near" in h or self.area.intersects(self.osm_lines[i])]
             roads = [self.osm_lines[i] for i in named if road(self.osm[i]["tags"])]
+        drawing = []
+        if "picture" in h:
+            printed_on, trails = self.pictures[h["picture"]]
+            drawing = [f["g"] for f in trails if f["p"]["name"] == h["trail"]]
+            lines = [] if drawn_by_osm else along_paths(drawing, lines)
+            band = shapely.union_all(shapely.buffer(lines, TOUCH, cap_style="flat"))
+            dnr, usfs = ([f for f in found if shapely.intersection(f["g"], band).length > STEP] for found in (dnr, usfs))
         if not lines:
             raise Gone(h["id"])
         whole = dissolve([p for g in lines for p in shapely.get_parts(g)])
@@ -826,6 +850,7 @@ class Build:
         if own and h.get("draw") == "both":
             whole, new, ways, extra = self._completed(whole, own, area)
             links, added = links + new, added + ways
+        inside = self._inside(h, whole)
         for way in [*added, *extra] if roads is not None else []:
             on = shapely.union_all(self.roads.geometries[self.roads.query(way, predicate="intersects")])
             roads += _lines(shapely.intersection(way, on.buffer(0.01)))
@@ -843,8 +868,16 @@ class Build:
 
         stated = sum((f["p"].get("SegmentLengthMiles") or f["p"].get("gis_miles") or 0) for f in official)
         measured = miles(mapped)
-        if not drawn_by_osm and not h.get("within_region") and abs(stated - measured) > max(0.1, stated * OFFICIAL_SLACK):
+        if not drawn_by_osm and not drawing and not h.get("within_region") and abs(stated - measured) > max(0.1, stated * OFFICIAL_SLACK):
             issues.append(f"The agency states {stated:.2f} mi but its own lines measure {measured:.2f} mi")
+
+        if drawing:
+            printed_by = f"the {printed_on['owner']}'s map of {printed_on['dated']}"
+            remarks.append(f"Which paths this trail takes is from {printed_by}. It may have changed since")
+            there, routed = shapely.union_all(drawing), miles(whole)
+            apart = [(1 - covered(a, [*shapely.get_parts(b)], LINK)) * miles(a) for a, b in ((there, whole), (whole, there))]
+            if max(apart[0] / miles(there), apart[1] / routed) > 1 - AGREE:
+                issues.append(f"{max(apart):.1f} mi of this trail is more than {LINK:.0f} m from where {printed_by} draws it")
 
         agencies = ["Michigan DNR"] * bool(dnr) + ["USDA Forest Service"] * bool(usfs)
         shown, conflict = None, False
@@ -879,7 +912,7 @@ class Build:
             if extra and alone >= 0.05:
                 remarks.append(f"Only OpenStreetMap shows {alone:.1f} mi of this trail. The agency leaves that part out")
         listed = dict.fromkeys(self.others, 0.0)  # miles of this trail that the DNR lists, but not for walkers
-        if same := [p for names, f in self.ridden if names & wanted and inside(f["g"]) for p in shapely.get_parts(f["g"])]:
+        if same := [p for names, f in self.ridden if names & wanted and not drawing and inside(f["g"]) for p in shapely.get_parts(f["g"])]:
             same = _lines(shapely.difference(dissolve(same), whole.buffer(NEAR)))
             listed["bikes or horses"] = sum(map(miles, same))
         others = [f["g"] for f in official] if drawn_by_osm else [self.osm_lines[i] for i in named]

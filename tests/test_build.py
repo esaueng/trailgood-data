@@ -10,6 +10,7 @@ from made_up import ORIGIN, dnr, line, way
 
 from trailgood import build as module
 from trailgood.build import Build, shared_by, stands_for
+from trailgood.geometry import to_metres
 from trailgood.osm import FORMAT, walkable
 
 
@@ -24,7 +25,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>"):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -45,6 +46,11 @@ def hike(tmp_path, monkeypatch):
         if sheet:
             features = [{"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": sheet}}]
             write("maps/p.geojson", {"owner": "Park Service", "scale": 100000, "features": features})
+        drawn = [
+            {"type": "Feature", "properties": {"name": name}, "geometry": {"type": "LineString", "coordinates": points}}
+            for name, points in picture
+        ]
+        write("pictures/p.geojson", {"owner": "Michigan DNR", "dated": "August 2002", "accuracy": 15, "features": drawn})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
@@ -1322,3 +1328,79 @@ def test_the_paths_that_a_map_sheet_shows_around_a_place(hike):
     assert found["confidence"] == "sources_agree" and found["shape"] == "one_way"
     longer = hike(here, osm=osm, sheet=line((0, 0), (2000, 0), (2000, 2500)))
     assert "The agency shows 1.0 mi of this trail where OpenStreetMap does not" in longer["issues"]
+
+
+NORTH = {"dnr": ["A"], "picture": "p", "trail": "North Trail"}
+PATHS = [dnr("A", (0, 0), (2000, 0), number=1), dnr("A", (2000, 0), (2000, 900), number=2), dnr("A", (0, 0), (0, -3000), number=3)]
+DRAWN = [("North Trail", line((0, 60), (1940, 60), (1940, 900))), ("South Trail", line((0, 0), (0, -3000)))]
+
+
+def test_a_picture_tells_which_of_the_paths_with_one_name_a_trail_takes(hike):
+    found = hike(NORTH, PATHS, picture=DRAWN)
+    assert found["trail_miles"] == pytest.approx(2900 / 1609.344, abs=0.01) and found["shape"] == "one_way"
+    # The agency's lines draw it, and not the picture.
+    drawn = shapely.LineString(line((0, 0), (2000, 0), (2000, 900)))
+    assert shapely.hausdorff_distance(to_metres(found["geometry"]), to_metres(drawn), densify=0.01) < 1
+    assert not found["issues"] and found["remarks"] == [
+        "Which paths this trail takes is from the Michigan DNR's map of August 2002. It may have changed since"
+    ]
+
+
+def test_a_picture_confirms_no_route(hike):
+    exact = [("North Trail", line((0, 0), (2000, 0), (2000, 900)))]
+    for definition, trails, osm in ((NORTH, PATHS, ()), ({"osm": ["A"]}, (), [way(1, (0, 0), (2000, 0), name="A")])):
+        found = hike(definition, trails, osm=osm, picture=exact)
+        assert found["confidence"] == "unverified" and len(found["sources"]) == 1
+    osm = [way(1, (0, 0), (2000, 0), (2000, 900))]
+    assert hike(NORTH, PATHS, osm=osm, picture=DRAWN)["confidence"] == "sources_agree"
+
+
+def test_a_picture_that_the_paths_do_not_fit_needs_review(hike):
+    longer = [("North Trail", line((0, 60), (1940, 60), (1940, 1500)))]
+    found = hike(NORTH, PATHS, picture=longer)
+    assert found["confidence"] == "needs_review"
+    assert found["issues"] == ["0.3 mi of this trail is more than 100 m from where the Michigan DNR's map of August 2002 draws it"]
+
+
+def test_a_hole_that_a_picture_leads_over_is_reported(hike):
+    paths = [dnr("A", (0, 0), (900, 0)), dnr("A", (1050, 0), (2000, 0))]
+    found = hike(NORTH, paths, picture=[("North Trail", line((0, 30), (2000, 30)))])
+    assert found["shape"] == "disconnected" and found["issues"] == ["The lines form 2 separate pieces, up to 150 m apart"]
+
+
+def test_closures_of_other_paths_with_the_same_name_are_not_on_a_pictured_trail(hike):
+    shut = {"OpenClosedStatusNonmotor": "Temporarily Closed"}
+    south, crossing = dnr("A", (0, 0), (0, -3000), number=3, **shut), dnr("A", (1000, -400), (1000, 400), number=4, **shut)
+    for closure in (south, crossing):
+        found = hike(NORTH, PATHS, closures=[closure], picture=DRAWN)
+        assert (found["access"]["status"], found["access"]["closed_miles"]) == ("no_closure_listed", 0)
+    assert hike(NORTH | {"trail": "South Trail"}, PATHS, closures=[south], picture=DRAWN)["access"]["status"] == "closed"
+    # The DNR can also list it only with the trail's own lines.
+    found = hike(NORTH, [*PATHS[:2], south], picture=DRAWN)
+    assert (found["access"]["status"], found["access"]["sections_placed"]) == ("no_closure_listed", None)
+    # One that is on the trail for only a part of its length, and one of a whole segment that the trail uses.
+    for closure in (dnr("A", (1900, 0), (2000, 0), (2600, 0), number=5, **shut), dnr("A", (2000, 0), (2000, 900), number=2, **shut)):
+        found = hike(NORTH, PATHS, closures=[closure], picture=DRAWN)
+        assert found["access"]["status"] == "partly_closed" and found["access"]["closed_miles"] > 0.05
+
+
+def test_a_closed_link_of_a_pictured_trail_counts(hike):
+    """The drawing of the side path begins 80 m from the trail. The closed segment with the same name fills that."""
+    side, status = ((1000, 0), (1000, -90)), {"OpenClosedStatusNonmotor": "Temporarily Closed"}
+    paths = [dnr("A", (0, 0), (2000, 0), number=1), dnr("A", *side, number=2), dnr("A", (1000, -90), (1000, -900), number=3)]
+    drawn = [("North Trail", line((0, 30), (2000, 30))), ("North Trail", line((1000, -80), (1000, -900)))]
+    found = hike(NORTH, paths, closures=[dnr("A", *side, number=2, **status)], picture=drawn)
+    assert found["trail_miles"] == pytest.approx(2900 / 1609.344, abs=0.01) and [x["source"] for x in found["links"]] == ["agency"]
+    assert found["access"]["status"] == "partly_closed" and found["access"]["closed_miles"] == pytest.approx(90 / 1609.344, abs=0.01)
+
+
+def test_a_closure_without_a_line_counts_for_every_trail_of_a_picture(hike):
+    lost = dnr("A", (0, 0), (9, 0), OpenClosedStatusNonmotor="Temporarily Closed") | {"geometry": None}
+    found = hike(NORTH, PATHS, closures=[lost], picture=DRAWN)["access"]
+    assert found["status"] == "partly_closed" and found["sections_placed"] is False
+
+
+def test_a_pictured_trail_is_gone_when_the_agency_lists_it_no_more(hike, tmp_path):
+    with pytest.raises(IndexError):  # no hike was built
+        hike(NORTH | {"osm": ["A"]}, [dnr("B", (0, 0), (2000, 0))], osm=[way(1, (0, 0), (2000, 0), name="A")], picture=DRAWN)
+    assert module.Build(tmp_path, "r").run() == []
