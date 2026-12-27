@@ -173,12 +173,24 @@ def test_a_line_that_leads_into_an_area_ends_there():
     assert lines[28:32, :39].all() and lines[28:32, 72:].all() and not lines[14:46, 44:66].any()
 
 
+def at(metres):
+    """Where the roads cross when a pixel covers this much."""
+    return {frozenset(names): [shapely.Point(ground(x * metres / METRES, y * metres / METRES))] for names, (x, y) in CORNERS.items()}
+
+
+def test_a_line_of_exactly_100_m_is_taken_at_every_scale():
+    """A pixel covers a share of that, which a computer rounds one way or the other."""
+    for pixels in range(10, 200):
+        fit, *_ = trace.fitted(plan()["points"], at(100 / pixels))
+        assert trace.scale(fit)[1] == pixels
+    image = Image.new("RGB", (800, 600), "white")
+    ImageDraw.Draw(image).rectangle((100, 300, 650, 323), fill=GREEN)
+    _, about = trace.traced(image, plan(trails={"Wide": [[[130, 312], [620, 312]]]}), at(100 / 24))
+    assert about["on_ink"] == 1
+
+
 def test_a_picture_with_too_few_pixels_is_refused():
     """At 40 m a pixel, a trail three pixels wide would be 120 m. Exactly 10 m is not too much."""
-
-    def at(metres):
-        return {frozenset(names): [shapely.Point(ground(x * metres / METRES, y * metres / METRES))] for names, (x, y) in CORNERS.items()}
-
     with pytest.raises(ValueError, match="A pixel covers 40 m"):
         trace.traced(picture(), plan(), at(40))
     for metres in (10, 5, 4, 2.5, 2, 1):

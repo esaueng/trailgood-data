@@ -112,6 +112,14 @@ def fitted(points: list[dict], found: dict[frozenset, list]):
     return best, without, miss, known
 
 
+def scale(fit) -> tuple[float, int]:
+    """How many metres a pixel covers, and how many pixels wide a line on the picture may be."""
+    metres, hair = float(np.sqrt(abs(np.linalg.det(fit[:2])))), 1e-6  # as no computed scale is exact
+    if metres > COARSE + hair:
+        raise ValueError(f"A pixel covers {metres:.0f} m, which is too much to tell one path from the next")
+    return metres, int(LINK / metres + hair)
+
+
 def on_ground(points, fit) -> np.ndarray:
     return np.c_[points, np.ones(len(points))] @ fit
 
@@ -271,11 +279,9 @@ def picture_of(path: Path, page: int = 0):
 def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tuple[str, object]], dict]:
     """The trails of a picture in longitude and latitude, by name, and how good they are."""
     fit, without, miss, known = fitted(plan["points"], found)
-    metres = round(float(np.sqrt(abs(np.linalg.det(fit[:2])))), 6)  # so that 10 m is not a hair more
-    if metres > COARSE:
-        raise ValueError(f"A pixel covers {metres:.0f} m, which is too much to tell one path from the next")
+    metres, widest = scale(fit)
     ink = inked(picture, **plan["ink"])
-    thin = _lines_of(ink, int(LINK / metres))
+    thin = _lines_of(ink, widest)
     lines, shares = [], []
     for name, ways in plan["trails"].items():
         for points in ways:
