@@ -93,8 +93,11 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> s
             shown += f", in whole or in part also in {' and '.join(more)}" if more else ""
             text.append(f"- **{h['name']}** ({h['place']}): {h['trail_miles']} mi, {h['shape'].replace('_', ' ')}{shown}")
             text += [f"  - {i}" for i in [*h["issues"], *h["remarks"], *(h["access"]["notes"] if h not in limited else [])]]
-            if h["links"]:
-                text.append(f"  - {len(h['links'])} small gaps closed along other mapped paths, {sum(x['metres'] for x in h['links'])} m in all")
+            own = [x["metres"] for x in h["links"] if "own" in x]
+            if gaps := [x["metres"] for x in h["links"] if "own" not in x]:
+                text.append(f"  - {len(gaps)} small gaps closed along other mapped paths and roads, {sum(gaps)} m in all")
+            if own:
+                text.append(f"  - {len(own)} holes in the agency's line filled with OpenStreetMap's line of the trail, {sum(own)} m in all")
             if level in ("needs_review", "unverified"):
                 text.append(f"  - To approve: `{h['id']}` digest `{h['digest']}`")
     return "\n".join(text) + "\n"

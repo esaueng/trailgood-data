@@ -118,7 +118,6 @@
     {"id": "clinton-river-trail-connector", "name": "Clinton River Trail connector", "place": "Oakland County", "osm": ["Clinton River Trail connector"], "near": [-83.2725, 42.6198, 2.0]},
     {"id": "clintonwood-park-trails", "name": "Clintonwood Park trails", "place": "Oakland County", "park": "way/1021648054"},
     {"id": "comstock-playground-trails", "name": "Comstock Playground trails", "place": "Wayne County", "park": "way/79583159"},
-    {"id": "connector", "name": "Connector", "place": "Orion Oaks County Park", "osm": ["Connector"], "near": [-83.3013, 42.7575, 0.9]},
     {"id": "connector-trail-addison-oaks-county-park", "name": "Connector Trail", "place": "Addison Oaks County Park", "osm": ["Connector Trail"], "near": [-83.1655, 42.8015, 1.6]},
     {"id": "connor-creek-greenway", "name": "Connor Creek Greenway", "place": "State trail, Wayne County", "dnr": ["Connor Creek Greenway"]},
     {"id": "conservancy-farm-smlc-trails", "name": "Conservancy Farm (SMLC) trails", "place": "Washtenaw County", "park": "relation/7633983"},
@@ -286,7 +285,7 @@
     {"id": "innovation-hills-park-trails", "name": "Innovation Hills Park trails", "place": "Oakland County", "park": "way/438201615"},
     {"id": "inwood-rustic-trails-blue-trail", "name": "Inwood Rustic Trails (Blue Trail)", "place": "Stony Creek Metropark", "osm": ["Inwood Rustic Trails (Blue Trail)"], "near": [-83.071, 42.7685, 0.1]},
     {"id": "inwood-rustic-trails-orange-trail", "name": "Inwood Rustic Trails (Orange Trail)", "place": "Stony Creek Metropark", "osm": ["Inwood Rustic Trails (Orange Trail)"], "near": [-83.0812, 42.7743, 0.5]},
-    {"id": "iron-belle-trail-southeast-michigan", "name": "Iron Belle Trail (Southeast Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-southeast-michigan", "name": "Iron Belle Trail (Southeast Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
     {"id": "island-ave-woods-trails", "name": "Island Ave Woods trails", "place": "Wayne County", "park": "way/1093190506"},
     {"id": "island-lake-paved-trail", "name": "Island Lake Paved Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake Paved Trail"], "about": "ff28e3f1-a46d-4bf1-a3df-13b22ef34f55"},
     {"id": "island-lake-river-trail", "name": "Island Lake River Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake River Trail"]},
@@ -536,7 +535,7 @@
     {"id": "shields-trail", "name": "Shields Trail", "place": "Holly Recreation Area", "dnr": ["Holly Shields Trail"]},
     {"id": "silver-lake-park-trails", "name": "Silver Lake Park trails", "place": "Genesee County", "park": "way/259815592"},
     {"id": "silver-lake-trail", "name": "Silver Lake Trail", "place": "Pinckney Recreation Area", "dnr": ["Pinckney Silver Lake Trail"], "osm": ["Silver Lake Trail"], "near": [-83.977, 42.4143, 2.7], "about": "71f55fc5-134d-45ae-954a-b47a2759f30f"},
-    {"id": "singletrack-mountain-bike", "name": "Singletrack Mountain Bike", "place": "Addison Oaks County Park", "osm": ["Singletrack Mountain Bike"], "near": [-83.1732, 42.8053, 0.7]},
+    {"id": "singletrack-mountain-bike", "name": "Singletrack Mountain Bike", "place": "Addison Oaks County Park", "osm": ["Singletrack Mountain Bike"], "near": [-83.1732, 42.8053, 0.7], "several": true},
     {"id": "sloan-preserve-trails", "name": "Sloan Preserve trails", "place": "Washtenaw County", "park": "relation/9425695"},
     {"id": "sorensen-park-trails", "name": "Sorensen Park trails", "place": "Oakland County", "park": "way/718247564"},
     {"id": "south-loop-trail", "name": "South Loop Trail", "place": "Wayne County", "osm": ["South Loop Trail"], "near": [-83.4695, 42.2789, 0.2]},
@@ -588,6 +587,7 @@
     {"id": "veterans-memorial-park-trails-washtenaw-county", "name": "Veterans Memorial Park trails", "place": "Washtenaw County", "park": "way/215582332"},
     {"id": "victory-park-trails", "name": "Victory Park trails", "place": "Oakland County", "park": "way/380686104"},
     {"id": "victory-park-trails-wayne-county", "name": "Victory Park trails", "place": "Wayne County", "park": "way/407093557"},
+    {"id": "vienna-road-pathway", "name": "Vienna Road Pathway", "place": "Genesee County", "osm": ["Vienna Road Pathway"], "near": [-83.7642, 43.1777, 0.5]},
     {"id": "volunteer-park-trail", "name": "Volunteer Park Trail", "place": "Oakland County", "osm": ["Volunteer Park Trail"], "near": [-83.6624, 42.436, 0.1]},
     {"id": "w-b-woods-nature-preserve-trail", "name": "W.B. Woods Nature Preserve Trail", "place": "West Bloomfield Woods Nature Preserve", "osm": ["W.B. Woods Nature Preserve Trail"], "near": [-83.3876, 42.5655, 0.5]},
     {"id": "warren-community-park-trails", "name": "Warren Community Park trails", "place": "Macomb County", "park": "way/577700875"},
@@ -613,7 +613,7 @@
     {"id": "wetzel-nature-trail", "name": "Wetzel Nature Trail", "place": "W.C. Wetzel Recreation Area", "dnr": ["Wetzel Nature Trail"], "about": "13fb869d-5783-4858-b174-e8fa5b33e361"},
     {"id": "whispering-woods-park-trails", "name": "Whispering Woods Park trails", "place": "Macomb County", "park": "way/479620816"},
     {"id": "white-park-trails", "name": "White Park trails", "place": "Monroe County", "park": "way/257373647"},
-    {"id": "white-trail", "name": "White Trail", "place": "Bald Mountain Recreation Area", "dnr": ["Bald Mountain White Trail"], "osm": ["White", "White Trail"], "near": [-83.2066, 42.7807, 6.0]},
+    {"id": "white-trail", "name": "White Trail", "place": "Bald Mountain Recreation Area", "dnr": ["Bald Mountain White Trail"], "osm": ["White", "White Trail"], "near": [-83.2066, 42.7807, 6.0], "several": true},
     {"id": "whiteford-stoneco-community-park-trails", "name": "Whiteford Stoneco Community Park trails", "place": "Monroe County", "park": "way/1066207433"},
     {"id": "whitmore-lake-preserve-trails", "name": "Whitmore Lake Preserve trails", "place": "Washtenaw County", "park": "way/675849941"},
     {"id": "wildlife-woods-park-trails", "name": "Wildlife Woods Park trails", "place": "Oakland County", "park": "way/246505234"},
@@ -636,7 +636,7 @@
     {"id": "yellow-monroe-county", "name": "Yellow", "place": "Monroe County", "osm": ["Yellow"], "near": [-83.452, 41.7665, 0.1]},
     {"id": "yellow-shortcut", "name": "Yellow Shortcut", "place": "Seven Lakes State Park", "dnr": ["Seven Lakes Yellow Shortcut"], "osm": ["Yellow Shortcut"], "near": [-83.6687, 42.8105, 1.7]},
     {"id": "yellow-trail", "name": "Yellow Trail", "place": "Holly Recreation Area", "dnr": ["Holly Yellow Trail"]},
-    {"id": "yellow-trail-bald-mountain-recreation-area", "name": "Yellow Trail", "place": "Bald Mountain Recreation Area", "dnr": ["Bald Mountain Yellow Trail"], "osm": ["Yellow Trail"], "near": [-83.2157, 42.7496, 5.8]},
+    {"id": "yellow-trail-bald-mountain-recreation-area", "name": "Yellow Trail", "place": "Bald Mountain Recreation Area", "dnr": ["Bald Mountain Yellow Trail"], "osm": ["Yellow Trail"], "near": [-83.2157, 42.7496, 5.8], "several": true},
     {"id": "yellow-trail-central-loop", "name": "Yellow Trail (Central Loop)", "place": "Hewen's Creek Park", "osm": ["Yellow Trail (Central Loop)"], "near": [-83.6278, 42.1781, 0.1]},
     {"id": "yellow-trail-island-lake-recreation-area", "name": "Yellow Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake Yellow Trail"], "osm": ["Yellow Trail"], "near": [-83.7057, 42.5107, 2.9], "about": "4fa1a7e4-0457-4c38-8283-bb91fe392560"},
     {"id": "yellow-trail-oakwoods-metropark", "name": "Yellow Trail", "place": "Oakwoods Metropark", "osm": ["Yellow Trail"], "near": [-83.337, 42.1097, 0.6]},
@@ -645,7 +645,8 @@
   ],
   "skipped": {
     "osm": {
-      "Chase Trail": "In a park that OpenStreetMap marks as private, though it says people may walk the trail."
+      "Chase Trail": "In a park that OpenStreetMap marks as private, though it says people may walk the trail.",
+      "Connector": "Short links between the trails of a park, not one trail."
     },
     "dnr": {
       "Holly Short Cut Trail": "Shorter than a tenth of a mile.",

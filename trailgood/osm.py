@@ -9,11 +9,14 @@ from osmium.filter import EntityFilter, IdFilter, KeyFilter, TagFilter
 from osmium.osm import AREA, NODE, RELATION, WAY
 
 TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestrian"}
+# Where people walk between two stretches of a trail. Roads for cars only, and drives to a house, are not among them.
+ROADS = {"road", "service", "living_street", "residential", "unclassified", "tertiary", "secondary", "primary"}
+DRIVES = {"driveway", "drive-through", "emergency_access"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
-FORMAT = 4  # raise this whenever what extract() writes changes, so that an old file is not misread
+FORMAT = 5  # raise this whenever what extract() writes changes, so that an old file is not misread
 KEEP = (
     *("highway", "name", "surface", "access", "foot", "bridge", "tunnel", "bicycle", "horse", "dog", "informal", "service"),
-    *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator"),
+    *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator", "footway"),
 )
 MICHIGAN = "26"  # neighbouring states have counties of the same name
 
@@ -35,6 +38,11 @@ def on_foot(tags) -> bool:
 def informal(tags) -> bool:
     """Worn by use: nobody signs or repairs it, and whoever runs the land may not want it used."""
     return tags.get("informal") == "yes"
+
+
+def bridge(tags) -> bool:
+    """A bridge or a tunnel: what it crosses is above or below it."""
+    return bool({tags.get("bridge"), tags.get("tunnel")} - {None, "no"})
 
 
 def road(tags) -> bool:
@@ -77,6 +85,13 @@ def _parks(pbf: Path, near) -> list[dict]:
     return parks
 
 
+def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict]) -> list[dict]:
+    """The roads and sidewalks that meet a trail, maybe over a crossing. The others are of no use, and there are many."""
+    met = {point for t in trails for point in t["line"]}
+    met.update(*(c["line"] for c in crossings if not met.isdisjoint(c["line"])))
+    return [w for w in ways if not met.isdisjoint(w["line"])]
+
+
 def extract(pbf: Path, out: Path, region: dict) -> None:
     west, south, east, north = region["bbox"]
     west, south, east, north = west - MARGIN, south - MARGIN, east + MARGIN, north + MARGIN
@@ -97,7 +112,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
     lines = _way_lines(pbf, {w for ways in borders.values() for w in ways})
     route_ways = {w for r in routes for w in r["ways"]}
 
-    trails, parking, crossings = [], [], []
+    trails, parking, crossings, beside = [], [], [], []
     everything = (
         osmium.FileProcessor(str(pbf), NODE | WAY)
         .with_locations()
@@ -106,7 +121,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
     )
     for w in everything:
         kind = w.tags.get("highway")
-        if not (kind in TRAILS or w.id in route_ways or w.tags.get("amenity") == "parking"):
+        if not (kind in TRAILS | ROADS or w.id in route_ways or w.tags.get("amenity") == "parking"):
             continue
         points = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]
         if len(points) < 2 or not near(*points[0]):
@@ -120,8 +135,11 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
         kept = {"id": w.id, "tags": {k: tags[k] for k in KEEP if k in tags}, "line": points}
         if "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
             crossings.append(kept)
-        elif kind and tags.get("footway") != "sidewalk":
+        elif kind and (w.id in route_ways or (kind in TRAILS and (tags.get("footway") != "sidewalk" or "name" in tags))):
             trails.append(kept)
+        elif kind and tags.get("service") not in DRIVES:
+            beside.append(kept)
+    beside = _meeting(beside, crossings, [t for t in trails if "name" in t["tags"] or t["id"] in route_ways])
     points_of_interest = osmium.FileProcessor(str(pbf), NODE).with_filter(
         TagFilter(("highway", "trailhead"), ("amenity", "parking"))
     )
@@ -144,6 +162,7 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
         "format": FORMAT,
         "trails": trails,
         "crossings": crossings,
+        "beside": beside,
         "routes": [r for r in routes if r["ways"]],
         "parking": parking,
         "parks": parks,

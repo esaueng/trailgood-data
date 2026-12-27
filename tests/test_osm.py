@@ -1,5 +1,7 @@
 """Reading a small OpenStreetMap file."""
 
+import json
+
 import pytest
 import shapely
 
@@ -17,3 +19,29 @@ def test_the_edge_of_private_land_is_exact(tmp_path, access, points):
     path.write_text(f'<osm version="0.6">{nodes}<way id="9" version="1">{refs}{tags}</way></osm>')
     (park,) = osm._parks(path, lambda lon, lat: True)
     assert park["id"] == "way/9" and shapely.get_num_coordinates(shapely.from_wkt(park["area"])) == points
+
+
+def test_which_roads_and_sidewalks_are_kept(tmp_path):
+    ways = {
+        1: ((1, 2), {"highway": "path", "name": "A"}),
+        2: ((2, 3), {"highway": "footway", "footway": "crossing"}),
+        3: ((3, 4), {"highway": "footway", "footway": "sidewalk"}),  # meets the trail over the crossing
+        4: ((4, 5), {"highway": "footway", "footway": "sidewalk", "name": "A"}),  # is the trail
+        5: ((5, 6), {"highway": "residential"}),
+        6: ((1, 6), {"highway": "service", "service": "driveway"}),
+        7: ((1, 7), {"highway": "motorway"}),
+        8: ((7, 8), {"highway": "residential"}),  # meets no trail
+        9: ((8, 9), {"highway": "path"}),
+        10: ((9, 10), {"highway": "residential"}),  # meets a path without a name
+    }
+    nodes = "".join(f'<node id="{n}" version="1" lon="{-84 + n / 100}" lat="45"/>' for n in range(1, 11))
+    lines = "".join(
+        f'<way id="{n}" version="1">{"".join(f"""<nd ref="{r}"/>""" for r in refs)}'
+        f'{"".join(f"""<tag k="{k}" v="{v}"/>""" for k, v in tags.items())}</way>'
+        for n, (refs, tags) in ways.items()
+    )
+    path = tmp_path / "small.osm"
+    path.write_text(f'<osm version="0.6">{nodes}{lines}</osm>')
+    osm.extract(path, tmp_path / "osm.json", {"bbox": [-84, 44.9, -83.9, 45.1], "counties": []})
+    found = json.loads((tmp_path / "osm.json").read_text())
+    assert [[w["id"] for w in found[k]] for k in ("trails", "crossings", "beside")] == [[1, 4, 9], [2], [3, 5]]

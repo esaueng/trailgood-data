@@ -15,8 +15,16 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from .build import NEAR, _load, dnr_trails, mapped_paths, park_paths, stands_for
-from .geometry import METRES_PER_MILE, covered, dissolve, to_degrees, to_metres
+from .build import (
+    NEAR,
+    _load,
+    dnr_trails,
+    mapped_paths,
+    park_paths,
+    shared_by,
+    stands_for,
+)
+from .geometry import METRES_PER_MILE, SNAP, covered, dissolve, to_degrees, to_metres
 from .osm import informal, on_foot, road
 from .sources import MOTOR
 
@@ -323,6 +331,8 @@ class Proposals:
             if any(whole.distance(point) <= reach for point, reach in listed[name]):
                 chosen.append((name, whole))
                 continue
+            if any(n in shared_by(name) and whole.distance(g) <= SNAP for n, _, g, _ in found):
+                continue  # a stretch that several trails share is part of each
             least = IN_PARK if shapely.intersection(whole, inside).length > 0.5 * whole.length else NAMED
             if SMALL.search(name):
                 least = max(least, 2 * MILE)
