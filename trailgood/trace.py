@@ -271,7 +271,7 @@ def picture_of(path: Path, page: int = 0):
 def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tuple[str, object]], dict]:
     """The trails of a picture in longitude and latitude, by name, and how good they are."""
     fit, without, miss, known = fitted(plan["points"], found)
-    metres = float(np.sqrt(abs(np.linalg.det(fit[:2]))))
+    metres = round(float(np.sqrt(abs(np.linalg.det(fit[:2])))), 6)  # so that 10 m is not a hair more
     if metres > COARSE:
         raise ValueError(f"A pixel covers {metres:.0f} m, which is too much to tell one path from the next")
     ink = inked(picture, **plan["ink"])

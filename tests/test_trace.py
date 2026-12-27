@@ -174,10 +174,15 @@ def test_a_line_that_leads_into_an_area_ends_there():
 
 
 def test_a_picture_with_too_few_pixels_is_refused():
-    """A trail three pixels wide would be 120 m."""
-    far = {frozenset(names): [shapely.Point(ground(8 * x, 8 * y))] for names, (x, y) in CORNERS.items()}
+    """At 40 m a pixel, a trail three pixels wide would be 120 m. Exactly 10 m is not too much."""
+
+    def at(metres):
+        return {frozenset(names): [shapely.Point(ground(x * metres / METRES, y * metres / METRES))] for names, (x, y) in CORNERS.items()}
+
     with pytest.raises(ValueError, match="A pixel covers 40 m"):
-        trace.traced(picture(), plan(), far)
+        trace.traced(picture(), plan(), at(40))
+    for metres in (10, 5, 4, 2.5, 2, 1):
+        assert trace.traced(picture(), plan(), at(metres))[1]["metres_per_pixel"] == metres
 
 
 @pytest.mark.parametrize("squeezed", [lambda x, y: (x + y / 5, 0), lambda x, y: (x, y / 2)])
