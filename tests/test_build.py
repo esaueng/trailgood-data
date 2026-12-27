@@ -78,7 +78,7 @@ def test_a_gap_is_closed_along_a_mapped_path_only(hike):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0))]
     alone = hike({"dnr": ["A"]}, trails, [way(1, (0, 400), (900, 400))])
     assert alone["shape"] == "disconnected" and alone["issues"] and not alone["links"]
-    by_crossing = hike({"dnr": ["A"]}, trails, [way(1, (0, 400), (900, 400))], [line((998, 2), (1042, 2))])
+    by_crossing = hike({"dnr": ["A"]}, trails, [way(1, (0, 400), (900, 400))], [way(2, (998, 2), (1042, 2))])
     assert by_crossing["shape"] == "one_way" and not by_crossing["issues"]
     assert by_crossing["links"] == [{"source": "OpenStreetMap", "metres": pytest.approx(45, abs=6)}]
     private = hike({"dnr": ["A"]}, trails, [way(1, (998, 2), (1042, 2), access="private")])
@@ -133,10 +133,34 @@ def test_a_gap_closed_along_a_closed_trail_is_closed(hike, listed):
     assert found["access"]["sections_placed"] is False and found["access"]["notes"] == ["Bridge out"]
 
 
+def test_a_short_closure_on_a_link_counts(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1090, 0), (2000, 0), number=2), dnr("B", (1000, 0), (1090, 0), number=3)]
+    closed = dnr("B", (1000, 0), (1012, 0), number=4, **CLOSED)
+    assert hike({"dnr": ["A"]}, trails, closures=[closed])["access"]["status"] == "partly_closed"
+    assert hike({"dnr": ["A"]}, [*trails, closed])["access"]["status"] == "partly_closed"
+
+
+def test_a_link_does_not_cross_the_trail_it_joins(hike):
+    # The way passes over the trail before it comes down to the other piece.
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (985, -30), (985, -900))]
+    osm = [way(1, (960, 5), (960, 12)), way(2, (960, 12), (975, 12), (975, -30), bridge="yes"), way(3, (975, -30), (985, -30))]
+    assert not hike({"dnr": ["A"]}, trails, osm)["links"]
+
+
 @pytest.mark.parametrize("tags", [{"foot": "no"}, {"access": "customers"}, {"access": "no"}])
 def test_a_gap_is_not_closed_where_walking_is_not_allowed(hike, tags):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0))]
-    assert hike({"dnr": ["A"]}, trails, [way(1, (1000, 0), (1040, 0), **tags)])["shape"] == "disconnected"
+    path = way(1, (1000, 0), (1040, 0), **tags)
+    assert hike({"dnr": ["A"]}, trails, [path])["shape"] == "disconnected"
+    assert hike({"dnr": ["A"]}, trails, [way(2, (0, 400), (900, 400))], [path])["shape"] == "disconnected"
+
+
+def test_a_crossing_on_a_bridge_is_not_entered_from_below(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (500, 60), (500, 900))]
+    away = [way(1, (0, 400), (300, 400))]
+    points = (500, -30), (500, 60)
+    assert hike({"dnr": ["A"]}, trails, away, [way(2, *points)])["links"]
+    assert not hike({"dnr": ["A"]}, trails, away, [way(2, *points, bridge="yes")])["links"]
 
 
 def test_a_left_out_line_does_not_come_back_as_a_link(hike):

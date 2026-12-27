@@ -159,18 +159,15 @@ class Build:
         self.osm = osm["trails"]
         self.osm_lines = to_metres(np.array([shapely.linestrings(t["line"]) for t in self.osm], dtype=object))
         self.osm_tree = shapely.STRtree(self.osm_lines)
-        public = [(t["tags"], g) for t, g in zip(self.osm, self.osm_lines, strict=True) if walkable(t["tags"])]
-        sealed = [bool({t.get("bridge"), t.get("tunnel")} - {None, "no"}) for t, _ in public]
-        crossings = to_metres(np.array([shapely.linestrings(c) for c in osm["crossings"]], dtype=object))
+        public = [t for t in [*self.osm, *osm["crossings"]] if walkable(t["tags"])]
+        public_lines = to_metres(np.array([shapely.linestrings(t["line"]) for t in public], dtype=object))
+        sealed = [bool({t["tags"].get("bridge"), t["tags"].get("tunnel")} - {None, "no"}) for t in public]
         # Paths that may close a small gap in a trail, the most trusted first, and which of them are bridges.
         stray = {x["id"] for h in self.hikes for x in h.get("leave_out", [])}
         agency = [f["g"] for f in self.dnr if f["p"]["GlobalID"] not in stray] + [f["g"] for f in self.usfs]
         self.paths = {
             "agency": (shapely.STRtree(agency), np.zeros(len(agency), dtype=bool)),
-            "OpenStreetMap": (
-                shapely.STRtree([*(g for _, g in public), *crossings]),
-                np.array([*sealed, *[False] * len(crossings)], dtype=bool),
-            ),
+            "OpenStreetMap": (shapely.STRtree(public_lines), np.array(sealed, dtype=bool)),
         }
         routes = {}
         for r in osm["routes"]:
@@ -223,7 +220,9 @@ class Build:
             for source, (tree, sealed) in self.paths.items():
                 found = tree.query(around, predicate="intersects")
                 close = shapely.intersection(tree.geometries[found], around)
-                if (way := link(parts[i], parts[j], close[~sealed[found]], close[sealed[found]])) is not None:
+                way = link(parts[i], parts[j], close[~sealed[found]], close[sealed[found]])
+                # Where it crosses the trail on the way, one may be a bridge over the other.
+                if way is not None and way.intersection(whole).difference(shapely.boundary(way).buffer(SNAP)).is_empty:
                     links.append({"source": source, "metres": round(way.length)})
                     added.append(way)
                     group = [group[i] if g == group[j] else g for g in group]
@@ -345,9 +344,8 @@ class Build:
         """What the sources say about closures, and where on the route each closure and reroute is."""
 
         def on_link(line) -> bool:
-            """A link may follow a short part of another trail that is closed."""
-            beside = [shapely.intersection(x, line.buffer(SNAP)).length / x.length for x in links]
-            return any(share > 0.25 for share in beside)
+            """A link may follow another trail, so a closure that comes this near one counts."""
+            return any(line.distance(x) <= SNAP for x in links)
 
         band = whole.buffer(NEAR)
         shapely.prepare(band)

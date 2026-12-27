@@ -73,12 +73,13 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
             if tags.get("access") not in ("private", "no", "customers"):
                 centre = shapely.centroid(shapely.linestrings(points))
                 parking.append({"id": f"way/{w.id}", "lon": centre.x, "lat": centre.y, "name": tags.get("name")})
-        elif "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
-            if walkable(tags):
-                crossings.append(points)
+            continue
+        keep = ("highway", "name", "surface", "access", "foot", "bridge", "tunnel")
+        kept = {"id": w.id, "tags": {k: tags[k] for k in keep if k in tags}, "line": points}
+        if "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
+            crossings.append(kept)
         elif kind and tags.get("footway") != "sidewalk":
-            keep = ("highway", "name", "surface", "access", "foot", "bridge", "tunnel")
-            trails.append({"id": w.id, "tags": {k: tags[k] for k in keep if k in tags}, "line": points})
+            trails.append(kept)
     points_of_interest = osmium.FileProcessor(str(pbf), NODE).with_filter(
         TagFilter(("highway", "trailhead"), ("amenity", "parking"))
     )
