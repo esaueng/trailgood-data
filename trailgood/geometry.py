@@ -51,17 +51,47 @@ class Shape:
     circuit_miles: float | None = None  # network only: see circuit()
 
 
+def _groups(count: int, pairs) -> list[int]:
+    """Which group each of `count` things is in, when each pair is in one group."""
+    parent = list(range(count))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b in pairs:
+        parent[root(a)] = root(b)
+    return [root(i) for i in range(count)]
+
+
 def join(geometry) -> shapely.MultiLineString:
-    """Bridge gaps up to SNAP between a line's end and any other line, along its side or at its end."""
+    """Bridge gaps up to SNAP between a line's end and any other line, along its side or at its end.
+
+    Lines that already meet that close to the end count as one, so that an end among many short paths, as in a
+    labyrinth, is not joined to each of them.
+    """
     lines = [p for p in shapely.get_parts(geometry) if p.length > 0]
-    tree = shapely.STRtree(lines)
+    ends = [{p.coords[0], p.coords[-1]} for p in lines]
+    places = sorted(set().union(*ends))
+    points = shapely.points(places) if places else []
+    near = defaultdict(list)
+    for at, j in shapely.STRtree(lines).query(points, predicate="dwithin", distance=SNAP).T:
+        near[at].append(j)
     bridges = []
-    for i, line in enumerate(lines):
-        for at in (0, -1):
-            end = shapely.Point(line.coords[at])
-            for j in tree.query(end, predicate="dwithin", distance=SNAP):
-                if j != i and (gap := shapely.shortest_line(end, lines[j])).length > 0:
-                    bridges.append(gap)
+    for at, found in near.items():
+        x, y = places[at]
+        meet, pairs = {}, []
+        for n, j in enumerate(found):
+            for c in ends[j]:
+                if (c[0] - x) ** 2 + (c[1] - y) ** 2 <= SNAP**2:
+                    pairs.append((n, meet.setdefault(c, n)))
+        nearest = {}
+        away = shapely.distance(points[at], [lines[j] for j in found])
+        for group, far, j in zip(_groups(len(found), pairs), away, found, strict=True):
+            nearest[group] = min(nearest.get(group, (far, j)), (far, j))
+        bridges += [shapely.shortest_line(points[at], lines[j]) for far, j in nearest.values() if far > 0]
     merged = shapely.union_all([*lines, *bridges], grid_size=0.01)
     return shapely.multilinestrings([p for p in shapely.get_parts(merged) if p.geom_type == "LineString"])
 
@@ -69,20 +99,12 @@ def join(geometry) -> shapely.MultiLineString:
 def pieces(geometry) -> list:
     """The separate parts of a trail once gaps up to SNAP are closed, longest first."""
     lines = list(shapely.get_parts(join(geometry)))
-    parent = list(range(len(lines)))
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            i = parent[i]
-        return i
-
     # Joined lines meet at their ends: join() cuts every line where another one touches it.
-    ends = [shapely.Point(p.coords[i]) for p in lines for i in (0, -1)]
-    for a, b in shapely.STRtree(ends).query(ends, predicate="dwithin", distance=SNAP).T:
-        parent[root(a // 2)] = root(b // 2)
+    first = {}
+    pairs = [(i, first.setdefault(p.coords[at], i)) for i, p in enumerate(lines) for at in (0, -1)]
     groups = defaultdict(list)
-    for i, line in enumerate(lines):
-        groups[root(i)].append(line)
+    for group, line in zip(_groups(len(lines), pairs), lines, strict=True):
+        groups[group].append(line)
     return sorted((shapely.multilinestrings(g) for g in groups.values()), key=lambda g: -g.length)
 
 
@@ -166,19 +188,10 @@ def circuit(edges) -> float | None:
 def shape_of(geometry) -> Shape:
     joined = join(geometry)
     lines = list(shapely.get_parts(joined))
-    ends = [shapely.Point(p.coords[i]) for p in lines for i in (0, -1)]
-    parent = list(range(len(ends)))
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    tree = shapely.STRtree(ends)
-    for a, b in tree.query(ends, predicate="dwithin", distance=SNAP).T:
-        parent[root(a)] = root(b)
-    edges = [(root(2 * i), root(2 * i + 1), line) for i, line in enumerate(lines)]
+    nodes = {c: n for n, c in enumerate(sorted({p.coords[i] for p in lines for i in (0, -1)}))}
+    ends = shapely.points(list(nodes))
+    group = _groups(len(nodes), shapely.STRtree(ends).query(ends, predicate="dwithin", distance=SNAP).T)
+    edges = [(group[nodes[p.coords[0]]], group[nodes[p.coords[-1]]], p) for p in lines]
     edges = [e for e in edges if not (e[0] == e[1] and e[2].length < 2 * SNAP)]
     edges = _without_stubs(edges)
 
@@ -264,12 +277,13 @@ def _walk(edges, start: int, back: bool) -> shapely.LineString:
 
 
 def covered(lines, others, distance: float = 25.0, step: float = 25.0) -> float:
-    """Share of `lines` that lies within `distance` metres of `others`."""
+    """Share of `lines` that lies within `distance` metres of `others`, a list or an STRtree of lines."""
     points = []
     for line in shapely.get_parts(lines):
         at = np.arange(min(step / 2, line.length / 2), line.length, step)
         points.extend(shapely.line_interpolate_point(line, at))
     if not len(others) or not points:
         return 0.0
-    hits, _ = shapely.STRtree(others).query(points, predicate="dwithin", distance=distance)
+    tree = others if isinstance(others, shapely.STRtree) else shapely.STRtree(others)
+    hits, _ = tree.query(points, predicate="dwithin", distance=distance)
     return len(set(hits.tolist())) / len(points)

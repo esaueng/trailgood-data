@@ -1,0 +1,19 @@
+{
+  "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
+  "claims": [
+    {"hikes": ["au-sable-river-trail"], "miles": 3, "measures": "total", "record": "090650cb-9a90-4507-92c0-7520eca49af7", "quote": "The 3-mile Au Sable River Trail passes crosses over the"},
+    {"hikes": ["green-pine-lake-pathway"], "miles": 13, "measures": "total", "record": "83f300b9-8529-4644-8d73-4e00f8b1ee6e", "quote": "The 13-mile Green Pine Lake Pathway winds through mature hardwood forests and by Mud, Pike and Green Lakes"},
+    {"hikes": ["lost-twin-lakes-pathway"], "miles": 3.3, "measures": "total", "record": "ce015657-8170-4c58-92a7-7197774cce35", "quote": "This 3.3-mile loop offers a diverse hiking and biking experience, with rugged terrain featuring ridges, wetlands and swamps"},
+    {"hikes": ["mason-tract-pathway"], "miles": 8.7, "measures": "total", "record": "6a488264-376f-42d2-a52b-2057e4d9f38a", "quote": "The 8.7 mile Mason Tract Pathway runs through the Mason Tract"},
+    {"hikes": ["mertz-grade-trail"], "miles": 2, "measures": "total", "record": "7044963f-2af5-45e3-bd20-86486e62b198", "quote": "The 2-mile Mertz Grade Trail passes crosses over the East"},
+    {"hikes": ["north-higgins-beaver-creek-trail"], "miles": 6.5, "measures": "total", "record": "64055e45-d363-4ea1-a29d-bd03da77e68b", "quote": "Embark on the 6.5-mile Beaver Creek Trail, the park's northernmost loop"},
+    {"hikes": ["north-higgins-bosom-pines-trail"], "miles": 3.8, "measures": "total", "record": "e7747870-fa99-4b8b-9929-cd7215e11ff7", "quote": "Embark on the 3.8-mile Bosom Pines Trail, a scenic loop connecting the Upland Nature and Beaver Creek Trails"},
+    {"hikes": ["ogemaw-hills-pathway"], "miles": 15, "measures": "total", "record": "1cad983f-f8ac-4116-99a2-8cdbc871bf6a", "quote": "Explore the 15-mile Ogemaw Hills Pathway, a scenic loop trail through the Au Sable State Forest near West Branch"},
+    {"hikes": ["old-growth-forest-trail"], "miles": 1.25, "measures": "total", "record": "aee2c187-4fb0-4568-bb0e-615cb7a1ca5f", "quote": "The 1.25-mile Old Growth Forest Trail is an accessible, paved"},
+    {"hikes": ["red-pine-natural-area-pathway"], "miles": 1.4, "measures": "total", "record": "b3c8d76c-2d29-4406-a1a8-d77332dcd289", "quote": "This 1.4-mile pathway winds through the Roscommon Red Pines Natural Area in Au Sable State Forest"},
+    {"hikes": ["rifle-river-multi-use-trail"], "miles": 14, "measures": "total", "record": "4925a9c3-ad34-4328-ba7c-63782dbc5757", "quote": "There are 14 miles of interconnected trail loops that meander throughout the park"},
+    {"hikes": ["sandy-hook-nature-trail"], "miles": 1.5, "measures": "total", "record": "2a7e9fd4-f902-4057-a920-0cb793f3ba34", "quote": "The 1.5-mile Sandy Hook Nature Trail is an interpretive loop that winds through the stunning coastal landscape of Tawas Point State Park"},
+    {"hikes": ["tisdale-triangle-pathway"], "miles": 8.4, "measures": "total", "record": "2f8c8d34-ef2e-45bf-98a9-2aac4ccb7b2f", "quote": "The Tisdale Triangle Pathway offers 8.4 miles of beautiful, wooded trails near Roscommon"},
+    {"hikes": ["trout-lake-pathway"], "miles": 2.8, "measures": "total", "record": "38474585-c773-42e9-b73b-ffd1d41c6860", "quote": "Escape to the Trout Lake Pathway, a well-marked 2.8-mile trail in Gladwin County"}
+  ]
+}

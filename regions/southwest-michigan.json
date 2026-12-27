@@ -1,0 +1,6 @@
+{
+  "id": "southwest-michigan",
+  "name": "Southwest Michigan",
+  "counties": ["Ottawa", "Kent", "Ionia", "Allegan", "Barry", "Van Buren", "Kalamazoo", "Berrien", "Cass", "Saint Joseph"],
+  "bbox": [-86.86, 41.73, -84.81, 43.32]
+}

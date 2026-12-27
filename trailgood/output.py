@@ -1,23 +1,12 @@
-"""Write the built hikes as open data, a review report and an offline pack."""
+"""Write the built hikes as open data and a review report."""
 
-import hashlib
 import json
-import zipfile
 from collections import Counter
 from datetime import date
 from pathlib import Path
 
 import shapely
 
-ATTRIBUTION = """TrailGood Data
-Hike data: (c) TrailGood Data contributors and (c) OpenStreetMap contributors, under the Open Database License 1.0
-  https://opendatacommons.org/licenses/odbl/1-0/  https://www.openstreetmap.org/copyright
-Trail sources: Michigan Department of Natural Resources; USDA Forest Service
-Base map: Protomaps, (c) OpenStreetMap contributors (ODbL)
-Elevation: (c) Mapterhorn, https://mapterhorn.com/attribution
-
-Provided as is. Trails change and close. Not a substitute for posted signs or official notices.
-"""
 ORDER = ["needs_review", "unverified", "sources_agree", "checked"]
 TITLES = {
     "needs_review": "Needs review: something disagrees",
@@ -31,7 +20,7 @@ def public(hike: dict) -> dict:
     return {k: v for k, v in hike.items() if not k.startswith("_") and k not in ("geometry", "blind_label")}
 
 
-def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dict, listed: dict, out: Path) -> None:
+def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dict, listed: dict, out: Path, gone=()) -> None:
     out.mkdir(parents=True, exist_ok=True)
     head = {
         "region": region["id"],
@@ -41,6 +30,7 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
         "retrieved": retrieved,
         "listed": listed,
         "unassigned": unassigned,
+        "gone": list(gone),
     }
     (out / "hikes.json").write_text(json.dumps({**head, "hikes": [public(h) for h in hikes]}, indent=1, ensure_ascii=False))
     features = [
@@ -60,10 +50,10 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
     (out / "closures.geojson").write_text(
         json.dumps({"type": "FeatureCollection", **head, "features": sections}, ensure_ascii=False)
     )
-    (out / "report.md").write_text(report(hikes, unassigned, region))
+    (out / "report.md").write_text(report(hikes, unassigned, region, gone))
 
 
-def report(hikes: list[dict], unassigned: list[str], region: dict) -> str:
+def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> str:
     counts = Counter(h["confidence"] for h in hikes)
     text = [f"# {region['name']}: review report", "", f"Built {date.today().isoformat()}. {len(hikes)} hikes.", ""]
     text += [f"- {TITLES[k]}: **{counts[k]}**" for k in ORDER]
@@ -85,6 +75,8 @@ def report(hikes: list[dict], unassigned: list[str], region: dict) -> str:
         text.append("None listed.")
     if unassigned:
         text += ["", "## Official trails no hike uses", "", *(f"- {n}" for n in unassigned)]
+    if gone:
+        text += ["", "## Hikes that no source has any more", "", *(f"- `{i}`" for i in gone)]
     for level in ORDER:
         group = [h for h in hikes if h["confidence"] == level]
         if not group:
@@ -100,36 +92,3 @@ def report(hikes: list[dict], unassigned: list[str], region: dict) -> str:
             if level in ("needs_review", "unverified"):
                 text.append(f"  - To approve: `{h['id']}` digest `{h['digest']}`")
     return "\n".join(text) + "\n"
-
-
-def pack(region_id: str, cache: Path, out: Path) -> Path:
-    """One file with everything the app needs without a connection."""
-    files = {
-        "hikes.json": out / "hikes.json",
-        "hikes.geojson": out / "hikes.geojson",
-        "closures.geojson": out / "closures.geojson",
-        "basemap.pmtiles": cache / "basemap.pmtiles",
-        "terrain.pmtiles": cache / "terrain.pmtiles",
-    }
-    manifest = {"format": 1, "region": region_id, "files": {}}
-    for name, path in files.items():
-        with path.open("rb") as f:
-            manifest["files"][name] = {"bytes": path.stat().st_size, "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
-    target = out / f"{region_id}.zip"
-    part = target.with_suffix(".part")
-    with zipfile.ZipFile(part, "w") as z:
-        z.writestr("manifest.json", json.dumps(manifest, indent=1))
-        z.writestr("ATTRIBUTION.txt", ATTRIBUTION)
-        for name, path in files.items():
-            squeeze = zipfile.ZIP_STORED if name.endswith(".pmtiles") else zipfile.ZIP_DEFLATED
-            z.write(path, name, compress_type=squeeze)
-    part.replace(target)
-    return target
-
-
-def verify_pack(path: Path) -> None:
-    with zipfile.ZipFile(path) as z:
-        for name, want in json.loads(z.read("manifest.json"))["files"].items():
-            data = z.read(name)
-            if len(data) != want["bytes"] or hashlib.sha256(data).hexdigest() != want["sha256"]:
-                raise ValueError(f"{name} in {path.name} is damaged")

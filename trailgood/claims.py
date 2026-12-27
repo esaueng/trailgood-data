@@ -4,7 +4,9 @@ import html
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from .sources import get
+from .sources import PLACES, get
+
+WORDS = ["half", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 
 
 def plain(page: str) -> str:
@@ -12,8 +14,25 @@ def plain(page: str) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
 
 
-def check(claims: list[dict], fetch=get) -> list[str]:
-    urls = sorted({c["url"] for c in claims})
+def description(place: dict) -> str:
+    """The DNR's own text about a place. A link or bold print inside a word is not a space."""
+    return plain(re.sub(r"</?(a|b|em|i|span|strong|u)\b[^>]*>", "", place["Description2"] or ""))
+
+
+def record_url(record: str) -> str:
+    """Where anyone can read a place record of the DNR."""
+    where = f"where=ID%3D%27{record}%27&outFields=Title%2CDescription2&returnGeometry=false&f=html"
+    return f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0/query?{where}"
+
+
+def numbers(quote: str) -> set[float]:
+    said = {float(n) for n in re.findall(r"\d*\.?\d+", quote)}
+    return said | {float(i or 0.5) for i, word in enumerate(WORDS) if re.search(rf"\b{word}\b", quote, re.IGNORECASE)}
+
+
+def check(claims: list[dict], places: dict[str, dict], fetch=get) -> list[str]:
+    """`places` are the DNR's place records. A claim cites one of them by `record`, or a page by `url`."""
+    urls = sorted({c["url"] for c in claims if "record" not in c})
 
     def load(url: str) -> str | None:
         try:
@@ -25,10 +44,14 @@ def check(claims: list[dict], fetch=get) -> list[str]:
         pages = dict(zip(urls, pool.map(load, urls), strict=True))
     problems = []
     for c in claims:
-        if f"{c['miles']:g}" not in c["quote"]:
+        if c["miles"] not in numbers(c["quote"]):
             problems.append(f"{c['miles']:g} mi is not in the quote {c['quote']!r}")
-        if pages[c["url"]] is None:
-            problems.append(f"could not open {c['url']}")
-        elif " ".join(c["quote"].split()) not in pages[c["url"]]:
-            problems.append(f"quote no longer on {c['url']}: {c['quote']!r}")
+        if "record" in c:
+            where, text = record_url(c["record"]), description(places[c["record"]]) if c["record"] in places else None
+        else:
+            where, text = c["url"], pages[c["url"]]
+        if text is None:
+            problems.append(f"could not open {where}")
+        elif " ".join(c["quote"].split()) not in text:
+            problems.append(f"quote no longer on {where}: {c['quote']!r}")
     return problems

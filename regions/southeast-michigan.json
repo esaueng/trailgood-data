@@ -1,0 +1,6 @@
+{
+  "id": "southeast-michigan",
+  "name": "Southeast Michigan",
+  "counties": ["Genesee", "Livingston", "Oakland", "Macomb", "Washtenaw", "Wayne", "Monroe"],
+  "bbox": [-84.19, 41.69, -82.68, 43.25]
+}

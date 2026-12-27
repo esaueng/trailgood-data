@@ -11,7 +11,7 @@ import shapely.affinity
 
 ROOT = Path(__file__).resolve().parent.parent
 
-pytestmark = pytest.mark.skipif(not (ROOT / ".cache" / "osm.json").exists(), reason="no downloaded data")
+pytestmark = pytest.mark.skipif(not (ROOT / ".cache" / "northeast-michigan" / "osm.json").exists(), reason="no downloaded data")
 
 
 @pytest.fixture(scope="module")

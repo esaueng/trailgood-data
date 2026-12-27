@@ -4,30 +4,11 @@ import json
 
 import pytest
 import shapely
+from made_up import dnr, line, way
 
 from trailgood import build as module
 from trailgood.build import Build, stands_for
-from trailgood.geometry import to_degrees, to_metres
 from trailgood.osm import FORMAT, walkable
-
-ORIGIN = to_metres(shapely.Point(-83.43, 45.06))
-
-
-def line(*points):
-    """Metres from the middle of the region, as longitude and latitude."""
-    moved = shapely.LineString([(ORIGIN.x + x, ORIGIN.y + y) for x, y in points])
-    return [list(p) for p in to_degrees(moved).coords]
-
-
-def dnr(name, *points, use="Nonmotorized", number=1, **more):
-    path = shapely.LineString([(x, y) for x, y in points])
-    properties = {"OBJECTID": number, "GlobalID": f"{{{name} {points[0]}}}", "Hiking": "Hiking", "HikingName": name}
-    properties |= {"SegmentLengthMiles": path.length / 1609.344, "OpenClosedStatusNonmotor": "Open", "TrailUseCategory": use, **more}
-    return {"type": "Feature", "properties": properties, "geometry": {"type": "LineString", "coordinates": line(*points)}}
-
-
-def way(number, *points, **tags):
-    return {"id": number, "tags": {"highway": "path", **tags}, "line": line(*points)}
 
 
 @pytest.fixture
@@ -41,23 +22,29 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), form=FORMAT):
         def write(name, body):
-            (tmp_path / name).parent.mkdir(exist_ok=True)
+            (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
 
-        write("regions/r.json", {"id": "r", "counties": ["C"]})
-        write("hikes/r.json", {"hikes": [{"id": "h", "name": "H", "place": "P", **definition}], "skipped": {"dnr": [], "usfs": []}})
+        write("regions/r.json", {"id": "r", "counties": ["C"], "bbox": [-84, 44, -83, 46]})
+        write("hikes/r.json", {"hikes": [{"id": "h", "name": "H", "place": "P", **definition}], "skipped": {}})
         write("claims/r.json", {"claims": []})
         write("reviews/r.json", {"reviews": []})
-        layers = {"dnr_hiking": trails, "dnr_motorized": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
+        layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
+        layers |= {"dnr_partner": partner, "dnr_hunter": hunter}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "routes": [], "parking": parking}
-        write(".cache/osm.json", body | {"counties": {"C": area.wkt}})
-        return Build(tmp_path, "r").run()[0]
+        write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
+        places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": "Flat &amp; <b>sandy</b>.<br>"}}]
+        write(".cache/dnr_places.json", {"features": places})
+        build = Build(tmp_path, "r")
+        hikes = build.run()
+        assert build.faults(hikes) == []
+        return hikes[0]
 
     return make
 
@@ -209,6 +196,54 @@ def test_a_left_out_line_does_not_come_back_as_a_link(hike):
     assert found["shape"] == "disconnected" and not found["links"]
 
 
+def test_trails_from_the_other_layers_of_the_dnr(hike):
+    rail = dnr("Grade", (0, 0), (1000, 0), Hiking="Hiking Permissible", Snowmobile="Snowmobile")
+    assert hike({"dnr": ["Grade"]}, motorized=[rail])["trail_miles"] == pytest.approx(1000 / 1609.344, abs=0.01)
+    walk = dnr(None, (0, 0), (900, 0), TrailNamePrimary="GEM 01")
+    del walk["properties"]["Hiking"], walk["properties"]["HikingName"]
+    closed = dnr(None, (0, 0), (900, 0), TrailNamePrimary="GEM 01", Hiking="Hiking Permissible", **CLOSED)
+    found = hike({"dnr": ["GEM 01"]}, hunter=[walk], closures=[closed])
+    assert found["sources"] == ["Michigan DNR"] and found["access"]["status"] == "closed"
+
+
+def test_a_line_in_two_layers_counts_once(hike):
+    line = dnr("A", (0, 0), (1000, 0))
+    assert not hike({"dnr": ["A"]}, [line], motorized=[line])["issues"]
+
+
+def test_only_the_trail_of_that_name_nearby_is_meant(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="Blue Trail"), way(2, (7000, 0), (8000, 0), name="Blue Trail")]
+    found = hike({"osm": ["Blue Trail"], "near": [-83.43, 45.06, 2]}, osm=osm)
+    assert found["trail_miles"] == pytest.approx(1000 / 1609.344, abs=0.01) and found["shape"] == "one_way"
+
+
+def test_private_stretches_of_a_mapped_trail_are_left_out(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="T"), way(2, (1000, 0), (1500, 0), name="T", access="private")]
+    osm.append(way(3, (0, 0), (0, 900), name="T", atv="designated"))
+    assert hike({"osm": ["T"]}, osm=osm)["trail_miles"] == pytest.approx(1000 / 1609.344, abs=0.01)
+
+
+def test_the_paths_of_a_park(hike):
+    park = {"id": "way/9", "tags": {"name": "P"}, "area": shapely.Polygon(line((-500, -500), (500, -500), (500, 500), (-500, 500))).wkt}
+    osm = [
+        way(1, (-2000, 0), (400, 0)),  # cut at the edge of the park
+        way(2, (400, 0), (400, 400)),
+        way(3, (-200, 300), (-100, 300)),  # a scrap
+        way(4, (-400, -300), (400, -300), highway="track"),
+        way(5, (0, -400), (400, -400), foot="no"),
+        way(6, (-400, 400), (-400, 100)),
+    ]
+    found = hike({"park": "way/9"}, osm=osm, parks=[park])
+    assert found["trail_miles"] == pytest.approx((520 + 400 + 400 + 300) / 1609.344, abs=0.01)
+    assert found["shape"] == "network" and not found["issues"] and "2 separate parts" in found["remarks"][0]
+
+
+def test_the_agency_describes_its_trail(hike):
+    trails = [dnr("A", (0, 0), (1000, 0))]
+    assert hike({"dnr": ["A"], "about": "d"}, trails)["about"] == {"text": "Flat & sandy.", "source": "Michigan DNR"}
+    assert hike({"dnr": ["A"]}, trails)["about"] is None
+
+
 def test_openstreetmap_draws_a_trail_the_agency_has_only_in_part(hike):
     trails, osm = [dnr("A", (0, 0), (1000, 0))], [way(1, (0, 0), (4000, 0), name="A")]
     found = hike({"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}, trails, osm)
@@ -223,3 +258,41 @@ def test_openstreetmap_draws_a_trail_the_agency_has_only_in_part(hike):
 def test_who_may_walk_a_way():
     assert walkable({}) and walkable({"access": "private", "foot": "yes"})
     assert not walkable({"access": "private"}) and not walkable({"foot": "no"})
+
+
+def test_a_long_trail_shows_only_the_closures_of_its_own_region(hike):
+    trails = [dnr("A", (-8000, 0), (8000, 0)), dnr("A", (8000, 0), (20000, 0), number=2)]
+    far, near = (dnr("A", *points, number=n, **CLOSED) for n, points in ((3, ((12000, 0), (13000, 0))), (4, ((0, 0), (1000, 0)))))
+    part = {"dnr": ["A"], "within_region": True}
+    assert hike(part, trails, closures=[far])["access"]["status"] == "no_closure_listed"
+    assert hike({"dnr": ["A"]}, trails, closures=[far])["access"]["status"] == "partly_closed"
+    assert hike(part, trails, closures=[far, near])["access"]["closed_miles"] == pytest.approx(0.62, abs=0.01)
+
+
+def test_contradictions_are_noticed(hike, monkeypatch):
+    trails, closed = [dnr("A", (0, 0), (3000, 0))], [dnr("A", (0, 0), (1000, 0), number=2, **CLOSED)]
+    real = Build._access
+
+    def forgetful(self, *args):
+        access, _ = real(self, *args)
+        return access | {"status": "no_closure_listed", "closed_miles": 0.0, "sections_placed": None}, []
+
+    monkeypatch.setattr(Build, "_access", forgetful)
+    with pytest.raises(AssertionError, match="lists a closure that the hike does not show"):
+        hike({"dnr": ["A"]}, trails, closures=closed)
+
+
+def test_miles_along_a_road_are_counted(hike):
+    trails = [dnr("A", (0, 0), (1609, 0), TrailOnRoad="No"), dnr("A", (1609, 0), (3218, 0), number=2, TrailOnRoad="County Road")]
+    assert hike({"dnr": ["A"]}, trails)["road_miles"] == pytest.approx(1, abs=0.03)
+    osm = [way(1, (0, 0), (1609, 0), name="A"), way(2, (1609, 0), (3218, 0), name="A", highway="residential")]
+    assert hike({"osm": ["A"]}, osm=osm)["road_miles"] == pytest.approx(1, abs=0.03)
+    assert hike({"osm": ["A"]}, osm=osm[:1])["road_miles"] == 0
+
+
+def test_an_informal_stretch_belongs_to_a_named_trail_but_not_to_a_park(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="A"), way(2, (1000, 0), (1100, 0), name="A", informal="yes"), way(3, (1100, 0), (3000, 0), name="A")]
+    assert hike({"osm": ["A"]}, osm=osm)["shape"] == "one_way"
+    park = {"id": "way/9", "tags": {"name": "P"}, "area": shapely.Polygon(line((-50, -500), (3050, -500), (3050, 500), (-50, 500))).wkt}
+    paths = [way(1, (0, 0), (2000, 0)), way(2, (0, 100), (0, 400), (900, 400), informal="yes")]
+    assert hike({"park": "way/9"}, osm=paths, parks=[park])["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)

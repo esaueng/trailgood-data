@@ -1,13 +1,12 @@
 import json
 
 import pytest
+import shapely
 
 from trailgood import claims, sources
 from trailgood.build import along, claim_issue, closure_kind, digest, label, undrawn
 from trailgood.elevation import climb
-from trailgood.output import pack, verify_pack
-
-import shapely
+from trailgood.pack import pack, verify
 
 
 @pytest.mark.parametrize(
@@ -151,9 +150,23 @@ def test_short_answer_from_a_source_is_an_error():
 def test_claims_need_their_exact_quote():
     page = b"<script>10 miles</script><p>has 10&nbsp;miles of <b>trail</b></p>"
     good = {"miles": 10, "url": "u", "quote": "has 10 miles of trail"}
-    assert claims.check([good], fetch=lambda _: page) == []
-    assert claims.check([{**good, "quote": "has 10 miles of path"}], fetch=lambda _: page)
-    assert claims.check([{**good, "miles": 12}], fetch=lambda _: page)
+    assert claims.check([good], {}, fetch=lambda _: page) == []
+    assert claims.check([{**good, "quote": "has 10 miles of path"}], {}, fetch=lambda _: page)
+    assert claims.check([{**good, "miles": 12}], {}, fetch=lambda _: page)
+
+
+def test_a_claim_can_cite_a_dnr_record():
+    places = {"d": {"Description2": "The <b>half-mile</b> Dune Trail &amp; the .75-mile Bog Trail. All nine miles are open."}}
+
+    def check(**claim):
+        return claims.check([{"record": "d", **claim}], places, fetch=None)
+
+    assert check(miles=0.5, quote="The half-mile Dune Trail") == []
+    assert check(miles=0.75, quote="Trail & the .75-mile Bog") == []
+    assert check(miles=9, quote="All nine miles") == []
+    assert check(miles=1, quote="All nine miles")
+    assert check(miles=9, quote="All nine miles are closed")
+    assert claims.check([{"record": "gone", "miles": 9, "quote": "All nine miles"}], places, fetch=None)
 
 
 def test_damaged_pack_is_caught(tmp_path):
@@ -161,8 +174,11 @@ def test_damaged_pack_is_caught(tmp_path):
         (tmp_path / d).mkdir()
     for name in ("out/hikes.json", "out/hikes.geojson", "out/closures.geojson", "cache/basemap.pmtiles", "cache/terrain.pmtiles"):
         (tmp_path / name).write_bytes(b"x" * 100)
+    (tmp_path / "out/hikes.json").write_text('{"region": "r"}')
+    with pytest.raises(ValueError, match="not other"):  # the maps of one region with the hikes of another
+        pack("other", tmp_path / "cache", tmp_path / "out")
     made = pack("r", tmp_path / "cache", tmp_path / "out")
-    verify_pack(made)
+    verify(made)
     import zipfile
 
     bad = tmp_path / "bad.zip"
@@ -170,4 +186,26 @@ def test_damaged_pack_is_caught(tmp_path):
         for n in a.namelist():
             b.writestr(n, b"y" * 100 if n == "basemap.pmtiles" else a.read(n))
     with pytest.raises(ValueError, match="basemap"):
-        verify_pack(bad)
+        verify(bad)
+
+
+def test_a_download_that_breaks_off_is_tried_again(tmp_path, monkeypatch):
+    import io
+
+    class Reply(io.BytesIO):
+        headers = {"Content-Length": "6"}
+
+    replies = [OSError("timed out"), Reply(b"abc"), Reply(b"abcdef")]
+
+    def urlopen(request, timeout):
+        if isinstance(reply := replies.pop(0), Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    sources.download("https://example.org/a", tmp_path / "a", waits=(0, 0))
+    assert (tmp_path / "a").read_bytes() == b"abcdef"
+    replies[:] = [Reply(b"abc")] * 1
+    with pytest.raises(OSError, match="expected 6 bytes, got 3"):
+        sources.download("https://example.org/b", tmp_path / "b", waits=())
+    assert not (tmp_path / "b").exists()

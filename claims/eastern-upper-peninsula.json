@@ -1,0 +1,24 @@
+{
+  "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
+  "claims": [
+    {"hikes": ["algonquin-pathway"], "miles": 9, "measures": "total", "record": "e9689b53-2b97-4da4-827f-59bdae55f07b", "quote": "All nine miles of trail are groomed for cross-country skiing during the winter months"},
+    {"hikes": ["blind-sucker-pathway"], "miles": 7.3, "measures": "total", "record": "72b6cc41-84bc-40dd-9a69-9f053503b358", "quote": "All 7.3 miles of trail are open to mountain biking"},
+    {"hikes": ["bodi-lake-pathway"], "miles": 1.25, "measures": "total", "record": "96cd8428-94d2-4c82-adb4-016b51de7346", "quote": "The Bodi Lake Pathway, a 1.25-mile loop in northern Luce County, winds through dense forest and along the scenic shoreline of Bodi Lake"},
+    {"hikes": ["canada-lakes-pathway"], "miles": 8.9, "measures": "total", "record": "c61801de-7837-4828-aa77-1abe6a12b0d8", "quote": "The 8.9-mile Canada Lakes Pathway, located in Newberry in the Upper Peninsula, takes visitors through dense forests and wildflowers"},
+    {"hikes": ["clark-lake-loop"], "miles": 5.2, "measures": "total", "record": "73e7de9c-5f16-4db4-9591-33c3005d3bf4", "quote": "The 5.2-mile Clark Lake Loop travels offers views of picturesque Clark Lake"},
+    {"hikes": ["giant-pines-trail"], "miles": 3.8, "measures": "total", "record": "51375276-2601-4d6a-ba7c-b6f63d48f1a8", "quote": "The 3.8-mile Giant Pines Loop offers visitors the sights and sounds of hemlocks, bubbling streams and surrounding wildlife"},
+    {"hikes": ["marsh-lake-pathway"], "miles": 1.5, "measures": "total", "record": "65eb51ea-6624-41b5-a63a-58bf8e75f9bf", "quote": "The Marsh Lake Pathway, a 1.5-mile loop trail, is situated within the Big Knob Forest Campground in Gould City"},
+    {"hikes": ["muskallonge-hiking-trail"], "miles": 1.5, "measures": "total", "record": "41c89b2a-5f92-49bf-ae13-0bd4ed257dfb", "quote": "Enjoy the park's 1.5 mile trail"},
+    {"hikes": ["paradise-pathway"], "miles": 8.2, "measures": "total", "record": "6f7a350c-1ab3-4ac6-af54-38b7ac7a523e", "quote": "Immerse yourself in the natural beauty of the Upper Peninsula on the 8.2-mile Paradise Pathway located near Paradise"},
+    {"hikes": ["pine-bowl-pathway"], "miles": 5.9, "measures": "total", "record": "b974527f-0289-4c3e-a1fc-d63f7392d3cf", "quote": "Embark on a year-round adventure on the 5.9-mile Pine Bowl Pathway, located just minutes from Sault Ste"},
+    {"hikes": ["pretty-lake-pathway"], "miles": 2.2, "measures": "total", "record": "20c0b619-fe7a-426d-9200-6a8bae960310", "quote": "Embark on a 2.2-mile adventure along the Pretty Lake Pathway, located near Muskallonge Lake State Park in Luce County"},
+    {"hikes": ["straits-main-trail"], "miles": 0.5, "measures": "total", "record": "4609ed9c-e1c0-481d-a8bd-d4ed1639e6c0", "quote": "The Straits State Park Main Trail offers a challenging, half-mile linear hike (1-mile roundtrip) with breathtaking rewards"},
+    {"hikes": ["switchback-ridge-pathway"], "miles": 2.25, "measures": "total", "record": "426c9abc-b339-4664-a27e-1317b0644b46", "quote": "The 2.25-mile Switchback Ridge Pathway, situated near Brevort, offers a diverse hiking experience"},
+    {"hikes": ["tahquamenon-falls-nature-trail"], "miles": 0.5, "measures": "total", "record": "c3e05e20-5961-4526-973c-ecd1688828d9", "quote": "The Nature Trail is a half-mile, forested trail offering an alternative route from the Upper Falls viewing area back to the parking lot"},
+    {"hikes": ["tahquamenon-falls-river-trail"], "miles": 4, "measures": "total", "record": "7ae8a0a1-3650-4aa5-b4c6-c1a714b94c2b", "quote": "The 4-mile River Trail connects the Upper and Lower Tahquamenon Falls and is a must-do for many visitors"},
+    {"hikes": ["wilderness-loop"], "miles": 7, "measures": "total", "record": "9cc746d1-61b3-4fc6-b4c6-e196944253b3", "quote": "The 7-mile Wilderness Loop can be accessed from the North Country, Clark Lake Loop or Giant Pines Loop trail"}
+  ],
+  "left_out": [
+    {"hike": "big-knob-and-crow-lake-pathways", "why": "The page gives the two pathways separately."}
+  ]
+}

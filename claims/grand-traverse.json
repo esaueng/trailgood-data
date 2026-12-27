@@ -1,0 +1,16 @@
+{
+  "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
+  "claims": [
+    {"hikes": ["betsie-river-pathway"], "miles": 10, "measures": "total", "record": "433fdd11-961e-4a0d-998d-6f1a6b9fb811", "quote": "The Betsie River Pathway, a 10-mile trail winding along the Betsie River south of"},
+    {"hikes": ["betsie-valley-trail"], "miles": 22, "measures": "total", "record": "8a3d1a79-aecd-40b5-8b7d-375e0986ffa8", "quote": "The 22-mile Betsie Valley Trail follows the former Ann Arbor"},
+    {"hikes": ["cadillac-pathway"], "miles": 11.3, "measures": "total", "record": "ac124fd2-9d73-4f0f-88b2-599543e307c0", "quote": "The Cadillac Pathway, just three miles east of the Cadillac, stretches 11.3 miles"},
+    {"hikes": ["heritage-nature-trail"], "miles": 2.5, "measures": "total", "record": "c37e3ac4-9fb1-4aee-86ac-1221cc221302", "quote": "The 2.5-mile looped trail passes a lookout tower, a fishing pier and several boardwalks that are adjacent to Lake Cadillac"},
+    {"hikes": ["lost-lake-pathway"], "miles": 6.3, "measures": "total", "record": "9cdf5f78-ce79-479f-807b-69088983b99c", "quote": "This 6.3-mile Lost Lake Pathway connects to Lake Dubonnet State Forest Campground, passing three lakes and several open bogs"},
+    {"hikes": ["muncie-lake-pathway"], "miles": 9.8, "measures": "total", "record": "ab8b28dc-14da-4d7e-86ca-d221e0da3466", "quote": "Explore the popular 9.8-mile Muncie Lakes Pathway, winding through the picturesque Pere Marquette State Forest"},
+    {"hikes": ["orchard-beach-nature-trails"], "miles": 3.5, "measures": "total", "record": "fcdd6659-bb73-429c-8166-61483c509f35", "quote": "The park is home to 3.5 miles of trails that traverse an old-growth forest and former farmland"},
+    {"hikes": ["sand-lakes-quiet-area-pathway"], "miles": 7.4, "measures": "total", "record": "8cf70a0f-08cc-4de1-9bdc-249349f2ec0e", "quote": "The 7.4-mile Sand Lakes Quiet Area pathway winds through the serene Pere Marquette State Forest in Grand Traverse and Kalkaska counties"}
+  ],
+  "left_out": [
+    {"hike": "vasa-pathway", "why": "The page describes several separate trail systems."}
+  ]
+}

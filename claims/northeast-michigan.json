@@ -16,6 +16,17 @@
     {"hikes": ["thompsons-harbor-loop-2"], "miles": 1.4, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/thompsons-harbor-state-park", "quote": "1.4 miles (Loop 2) to 2.6 miles (Loop 3)"},
     {"hikes": ["thompsons-harbor-loop-3"], "miles": 2.6, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/thompsons-harbor-state-park", "quote": "1.4 miles (Loop 2) to 2.6 miles (Loop 3)"},
     {"hikes": ["thompsons-harbor-loop-1", "thompsons-harbor-loop-2", "thompsons-harbor-loop-3"], "miles": 5.2, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/thompsons-harbor-state-park", "quote": "easily combined for a 5.2-mile hike"},
-    {"hikes": ["huron-sunrise-trail"], "miles": 11, "measures": "total", "url": "https://rogerscity.com/huron-sunrise-trail.html", "quote": "An 11-mile paved system"}
+    {"hikes": ["huron-sunrise-trail"], "miles": 11, "measures": "total", "url": "https://rogerscity.com/huron-sunrise-trail.html", "quote": "An 11-mile paved system"},
+    {"hikes": ["onaway-hiking-trail"], "miles": 3, "measures": "total", "record": "5867b132-3f14-459e-b0db-6e08d77dcadb", "quote": "The 3-mile trail goes around the perimeter of the park"},
+    {"hikes": ["black-mountain-pathway"], "miles": 30, "measures": "total", "record": "e0194db6-dd7a-4306-bf43-61fb22db2c77", "quote": "The Black Mountain Pathway, a 30-mile trail system with six access points, winds through"},
+    {"hikes": ["buttles-road-pathway"], "miles": 6, "measures": "total", "record": "74844a71-6bb8-4b44-9267-53e082da53c4", "quote": "The Buttles Road Pathway, located north of Lewiston, offers over 6 miles of trails through scenic forests and sinkhole lakes"},
+    {"hikes": ["canada-creek-nature-trail"], "miles": 4.5, "measures": "total", "record": "c28e4f39-25ec-4517-9e80-d8d1437af9f7", "quote": "The 4.5-mile Canada Creek Nature Trail is made up several loops"},
+    {"hikes": ["cedar-run-nature-trail"], "miles": 2, "measures": "total", "record": "821cb384-0f6e-48aa-8193-9a127665b9ca", "quote": "The 2-mile Cedar Run Nature Trail winds through towering pines and cedar trees"},
+    {"hikes": ["chippewa-hills-pathway"], "miles": 9, "measures": "total", "record": "ffe78f51-bfc0-40a6-9753-8f197a1e734f", "quote": "The 9-mile Chippewa Hills Pathway, located near Alpena, offers four loops winding through a beautifully dense forest"},
+    {"hikes": ["norway-ridge-pathway"], "miles": 7, "measures": "total", "record": "a58d7eb4-0f34-4aa3-af54-efd3d4db8e07", "quote": "Embark on a 7-mile adventure along the Norway Ridge Pathway in Alpena County"},
+    {"hikes": ["ocqueoc-falls-pathway"], "miles": 6, "measures": "total", "record": "e4941ab8-af1b-4c79-87e4-bc4af0d8695c", "quote": "The pathway The nearly 6-mile pathway consists of four loops of varying lengths"},
+    {"hikes": ["ossineke-pathway"], "miles": 0.9, "measures": "total", "record": "e1f90e8d-966b-463e-8c02-5e1844edcd2c", "quote": "The 0.9-mile Ossineke Pathway winds along Lake Huron, offering stunning views and easy access to local shops and restaurants"},
+    {"hikes": ["potawatomi-trail-negwegon"], "miles": 3.6, "measures": "total", "record": "07341eca-08f4-4b83-bf69-34b65b6259be", "quote": "Hike the 3.6-mile Potawatomi Trail, a scenic loop along Lake Huron's coast"},
+    {"hikes": ["sinkhole-pathway"], "miles": 2.5, "measures": "total", "record": "79f4d0f1-149b-4a7a-bcb1-8cf3358424ce", "quote": "The 2.5-mile Sinkhole Pathway in Presque Isle County, encircling 5 sinkholes in a heavily wooded forest, provides a hike unlike any other"}
   ]
 }

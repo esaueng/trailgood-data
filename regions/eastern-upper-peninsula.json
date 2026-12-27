@@ -1,0 +1,6 @@
+{
+  "id": "eastern-upper-peninsula",
+  "name": "Eastern Upper Peninsula",
+  "counties": ["Luce", "Mackinac", "Chippewa"],
+  "bbox": [-85.9, 45.69, -83.44, 46.8]
+}

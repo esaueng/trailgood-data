@@ -1,0 +1,24 @@
+{
+  "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
+  "claims": [
+    {"hikes": ["baraga-nature-trail"], "miles": 0.75, "measures": "total", "record": "e4897090-f4c8-4a79-a5aa-070d44b6b609", "quote": "The .75-mile, looped trail goes through the forest and is considered relatively easy"},
+    {"hikes": ["bear-lake-trail"], "miles": 4, "measures": "total", "record": "1c711045-2d2b-47be-bb54-bfee8bbfafa7", "quote": "The 4-mile Bear Lake Trail varies from flat, open spaces to wooded hills and often offers scenic views of Lake Superior"},
+    {"hikes": ["beaver-creek-trail"], "miles": 2, "measures": "total", "record": "b17839f4-78fd-4bc4-810e-f96ba3755eab", "quote": "Start your hike at the Summit Peak Road parking area and follow the 2-mile trail to the serene Lily Pond"},
+    {"hikes": ["bewabic-nature-trail"], "miles": 2, "measures": "total", "record": "6ff9e2a1-6536-4c19-8efa-dd0a599a55aa", "quote": "This 2-mile trail takes visitors through the park"},
+    {"hikes": ["big-carp-river-trail"], "miles": 9.6, "measures": "total", "record": "ee00b0bb-7f2f-4408-bef0-7ec9fe545096", "quote": "The 9.6-mile Big Carp River Trail travels the escarpment ridge"},
+    {"hikes": ["escarpment-trail"], "miles": 4.3, "measures": "total", "record": "86c1e7ce-c313-4a19-a4b5-9e8126ae4015", "quote": "start to finish, you must travel 4.3 miles in and 4.3 miles back, however it can"},
+    {"hikes": ["forest-trail"], "miles": 2.5, "measures": "total", "record": "3d42dacb-4674-467e-840b-0e96eb3ccbcb", "quote": "Located within Lake Gogebic State Park, this 2.5-mile trail offers year-round adventure, whether you're on foot or skis"},
+    {"hikes": ["lake-superior-trail"], "miles": 16.6, "measures": "total", "record": "c4099db5-923e-4f49-8b59-2a49240d0750", "quote": "This out-and-back, 16.6-mile trail will give you a picturesque view of the lake and several chances to view wildlife in the area"},
+    {"hikes": ["lily-pond-trail"], "miles": 2.5, "measures": "total", "record": "5908fa4b-ce34-4f5d-adff-4a5f7233bbcd", "quote": "The Lily Pond Trail itself is 2.5 miles long and gains 643 ft"},
+    {"hikes": ["lost-lake-trail-porcupine-mountains-wilderness-state-park"], "miles": 3.4, "measures": "total", "record": "0741ece6-30d3-4167-8b15-f1de3decc9e5", "quote": "out-and-back journey of about 6 miles (3.4 miles each way) and includes some climbing if you"},
+    {"hikes": ["nonesuch-trail"], "miles": 3, "measures": "total", "record": "35bc5b64-1a9a-4fa8-8801-05319332b5a1", "quote": "The Nonesuch trail stretches for 3 miles through the rolling hills and wilderness of the Porcupine Mountains"},
+    {"hikes": ["north-country-trail"], "miles": 7, "measures": "total", "record": "f3a4ed9a-9636-4edc-9f87-dea50a178ba7", "quote": "Craig Lake State Park boasts a 7-mile stretch of the North Country National Scenic Trail"},
+    {"hikes": ["pinkerton-trail"], "miles": 2.6, "measures": "total", "record": "1b807b0c-318a-4ce3-b779-bca0f3e2379c", "quote": "It is a 2.6-mile in-and-out trail and is the shortest route to the cabins and campsites near the mouth of the Big Carp River"},
+    {"hikes": ["south-mirror-lake-trail"], "miles": 3, "measures": "total", "record": "8c4c86a4-f81e-4964-a5f4-e6c6be75e0ec", "quote": "The Southern Loop is the shorter of the two loops, as it is only 3 miles"},
+    {"hikes": ["twin-lakes-nature-trail"], "miles": 1.5, "measures": "total", "record": "1d057346-797a-4cc7-9688-633f35864f21", "quote": "The Twin Lakes Nature trail is 1.5 miles long and goes through old stands of oak and maple"},
+    {"hikes": ["union-spring-trail"], "miles": 4, "measures": "total", "record": "f5ffb80f-8dbf-48af-9402-39443451f1a2", "quote": "Access the Government Peak Trail by way of the 4-mile Union Spring Trail, located in the Porcupine Mountains Wilderness State Park"}
+  ],
+  "left_out": [
+    {"hike": "cross-trail-correction-line-trail", "why": "The page describes two trails; the DNR line is one of them."}
+  ]
+}

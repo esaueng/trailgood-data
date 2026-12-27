@@ -1,0 +1,27 @@
+{
+  "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
+  "claims": [
+    {"hikes": ["coast-guard-trail"], "miles": 1, "measures": "total", "record": "0fd8b350-cd6b-444c-aa60-a61078853059", "quote": "The 1-mile Coast Guard Trail begins in the Beechwood Campground and leads visitors to stunning views of Lake Michigan"},
+    {"hikes": ["devils-kitchen-trail"], "miles": 1, "measures": "total", "record": "4c2a8403-c17a-4800-94ad-dcc5f8ee18f5", "quote": "This 1-mile-long trail follows the Muskegon Lake shoreline"},
+    {"hikes": ["dune-ridge-trail"], "miles": 1.75, "measures": "total", "record": "38c03760-1688-42b8-a2da-aeb7c23adcce", "quote": "This 1.75-mile trail travels through open and wooded dunes with"},
+    {"hikes": ["island-trail"], "miles": 2, "measures": "total", "record": "2a40a7f0-8d6f-439d-970c-37d659c6cb0a", "quote": "The Island Trail stretches approximately 2 miles along the shores of Lost and Hamlin lakes"},
+    {"hikes": ["lighthouse-path"], "miles": 1.8, "measures": "total", "record": "330f7bb5-ede3-4d05-83ee-95c0e4fd6b92", "quote": "Reach the iconic Big Sable Point Lighthouse via a 1.8-mile (one-way) sand-and-gravel pathway, accessible by foot or bike"},
+    {"hikes": ["lighthouse-trail"], "miles": 2, "measures": "total", "record": "448f7f11-7f3f-42ad-8add-7872c921e573", "quote": "The Lighthouse Trail stretches 2 miles through the park with the Big Sable Point Lighthouse as the destination"},
+    {"hikes": ["logging-trail"], "miles": 3.5, "measures": "total", "record": "f2104875-1365-47ec-b7cb-9fc1c2d488cc", "quote": "The 3.5-mile, out-and-back Logging Trail takes visitors along an old"},
+    {"hikes": ["loop-to-loop-trail"], "miles": 5, "measures": "total", "record": "5657a007-b72c-4bb3-bc3d-7a02b46388fa", "quote": "This 5-mile trail offers a mostly flat, easy hike with a few challenging uphill sections"},
+    {"hikes": ["lost-lake-trail"], "miles": 0.75, "measures": "total", "record": "ed6b00fa-83dd-4695-a40c-06f81c8dab52", "quote": "This short .75-mile trail winds through a scenic lowland to Lost"},
+    {"hikes": ["lost-lake-trail-ludington-state-park"], "miles": 1, "measures": "total", "record": "34791f91-d3f3-4524-a882-4dfdb7efb76d", "quote": "The 1-mile Lost Lake Trail winds through woods and sand dunes and leads to a scenic overlook of Lost Lake"},
+    {"hikes": ["pine-forest-pathway"], "miles": 0.9, "measures": "total", "record": "da647306-1a50-4363-b74f-8b4030055cb9", "quote": "Embark on a serene 0.9-mile hike along the Pine Forest Pathway, located near Baldwin in Lake County"},
+    {"hikes": ["pine-valley-pathway"], "miles": 8.3, "measures": "total", "record": "e7cd1874-8a77-4b43-8fba-651807711584", "quote": "Embark on a 8.3-mile adventure on the Pine Valley Pathway, located just north of Baldwin in Lake County"},
+    {"hikes": ["ridge-trail"], "miles": 2.75, "measures": "total", "record": "2ca68f2a-dbdd-4500-b266-9e4b332022bc", "quote": "The 2.75-mile Ridge Trail follows the top of a series of wooded sand dunes for more than a mile"},
+    {"hikes": ["sable-river-trail"], "miles": 1.5, "measures": "total", "record": "e2264884-8a5b-4429-a1eb-c6aa13a957a1", "quote": "The Sable River Trail is paved and stretches approximately 1.5 miles"},
+    {"hikes": ["sheep-ranch-pathway"], "miles": 4.5, "measures": "total", "record": "88cb5670-a597-402c-85a2-1314a12db0ec", "quote": "This 4.5-mile trail, located two miles east of Baldwin in"},
+    {"hikes": ["silver-creek-pathway"], "miles": 4.5, "measures": "total", "record": "720870c9-8199-4139-94db-3d6a9d1f0873", "quote": "This 4.5-mile loop connects Silver Creek and Lincoln Bridge campgrounds, picturesque views of both sides of the river"},
+    {"hikes": ["skyline-trail"], "miles": 0.5, "measures": "total", "record": "a45a1e16-a2b5-4fde-ae3b-a2514c71b6df", "quote": "The .5-mile Skyline Trail is an elevated boardwalk that follows"},
+    {"hikes": ["walk-a-mile-trail"], "miles": 1.6, "measures": "total", "record": "c703f797-4e2c-431e-a010-cbe169c68ce6", "quote": "The Walk-a-Mile trail is a 1.6-mile loop that climbs through areas of sassafras, oak"},
+    {"hikes": ["william-field-memorial-hart-montague-trail-state-park"], "miles": 22, "measures": "total", "record": "e6c915f3-605e-49b1-9a5e-3715653ef66f", "quote": "This 22-mile trail, converted from an old railroad line by"}
+  ],
+  "left_out": [
+    {"hike": "dune-overlook-trail", "why": "The page gives a round trip with no word on whether it is a loop."}
+  ]
+}

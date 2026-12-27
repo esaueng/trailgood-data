@@ -1,0 +1,20 @@
+{
+  "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
+  "claims": [
+    {"hikes": ["blazing-star-trail"], "miles": 0.5, "measures": "total", "record": "9443ae58-d707-48cb-9fa2-ae484720302d", "quote": "The Blazing Star Trail is a half-mile interpretive trail with a variety of wildflowers that"},
+    {"hikes": ["bridge-to-bay-trail-saint-clair-county"], "miles": 54, "measures": "total", "record": "2e585238-2cfb-456c-8e62-1e7709967210", "quote": "The 54-mile Bridge to Bay Trail follows the St"},
+    {"hikes": ["candlestick-trail"], "miles": 0.63, "measures": "total", "record": "23a8bb3a-ae96-4b77-89ef-6890b959cf9a", "quote": "The Candlestick Trail winds for a quick .63 miles and connects to the park's other three trails"},
+    {"hikes": ["deer-run-trail-albert-e-sleeper-state-park"], "miles": 2, "measures": "total", "record": "c8c93035-ec08-42e8-9c3e-9e032659e1a2", "quote": "The Deer Run Trail is a 2-mile loop that connects to the park's trail network via the Huron Trail"},
+    {"hikes": ["dunes-nature-trail"], "miles": 0.75, "measures": "total", "record": "c9a1f3e6-2911-4b09-aaa5-db069394955c", "quote": "Visitors will experience the dunes ecosystem along this relatively flat and easy-to-walk .75-mile trail"},
+    {"hikes": ["huron-trail"], "miles": 0.2, "measures": "total", "record": "0ba5601d-43b1-4bd2-a30b-090287358213", "quote": "The Huron Trail, a quick 0.2-mile connector between the Candlestick and Deer Run Trails"},
+    {"hikes": ["metamora-hadley-nature-trails"], "miles": 6, "measures": "total", "record": "596b6b9c-23d0-4c4c-bb69-280ddd26edbf", "quote": "The park's 6-mile trail consists of three loops"},
+    {"hikes": ["oak-savanna-trail"], "miles": 2.4, "measures": "total", "record": "a875d12d-cc53-4c17-b637-91c6708a7288", "quote": "This 2.4-mile loop travels through an oak savanna and is home to a wide variety of plants and wildlife"},
+    {"hikes": ["pine-haven-pathway"], "miles": 10, "measures": "total", "record": "84bbba6d-528d-4f43-af8f-aa4d80d3887f", "quote": "The 10-mile Pine Haven Pathway is a beautifully wooded trail among some of the most diverse terrain in Midland County"},
+    {"hikes": ["port-crescent-day-use-trail"], "miles": 2.3, "measures": "total", "record": "2ec73909-cc41-49b0-9839-b1a9e778c72c", "quote": "The 2.3-mile Day-Use Trail takes visitors through wooded areas of pine and oak and rolling sand dunes"},
+    {"hikes": ["tobico-lagoon-trail"], "miles": 1, "measures": "total", "record": "6e8e7fc1-2371-494a-a986-508f2d9cc640", "quote": "The 1-mile Tobico Lagoon Trail is perfect for a quick stroll, circling the lagoon and providing beach access"},
+    {"hikes": ["tobico-marsh-trail"], "miles": 3.5, "measures": "total", "record": "4c602909-9986-486b-9537-08c7f9e5a6ad", "quote": "The 3.5-mile Tobico Marsh Trail winds through the expansive Tobico Marsh, one of the largest remaining coastal wetlands on the Great Lakes"}
+  ],
+  "left_out": [
+    {"hike": "andersen-nature-trail", "why": "The page gives the length of the longer trail it belongs to."}
+  ]
+}

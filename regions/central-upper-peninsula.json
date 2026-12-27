@@ -1,0 +1,6 @@
+{
+  "id": "central-upper-peninsula",
+  "name": "Central Upper Peninsula",
+  "counties": ["Marquette", "Dickinson", "Menominee", "Delta", "Alger", "Schoolcraft"],
+  "bbox": [-88.17, 45.06, -85.83, 47.0]
+}

@@ -1,0 +1,31 @@
+{
+  "hikes": [
+    {"id": "daisy-farm-trail", "name": "Daisy Farm Trail", "place": "Isle Royale National Park", "osm": ["Daisy Farm Trail"], "near": [-88.6134, 48.0964, 0.5]},
+    {"id": "east-chickenbone-lake-trail", "name": "East Chickenbone Lake Trail", "place": "Isle Royale National Park", "osm": ["East Chickenbone Lake Trail"], "near": [-88.7046, 48.0783, 0.7]},
+    {"id": "east-huginnin-cove-trail", "name": "East Huginnin Cove Trail", "place": "Isle Royale National Park", "osm": ["East Huginnin Cove Trail"], "near": [-89.1602, 47.9394, 0.1]},
+    {"id": "feldtmann-lake-trail", "name": "Feldtmann Lake Trail", "place": "Isle Royale National Park", "osm": ["Feldtmann Lake Trail"], "near": [-89.191, 47.8815, 5.6]},
+    {"id": "feldtmann-ridge-trail", "name": "Feldtmann Ridge Trail", "place": "Isle Royale National Park", "osm": ["Feldtmann Ridge Trail"], "near": [-89.0915, 47.8611, 6.9]},
+    {"id": "greenstone-ridge-trail", "name": "Greenstone Ridge Trail", "place": "Isle Royale National Park", "osm": ["Greenstone Ridge Trail"], "near": [-88.8118, 48.0343, 28.9]},
+    {"id": "hatchet-lake-trail", "name": "Hatchet Lake Trail", "place": "Isle Royale National Park", "osm": ["Hatchet Lake Trail"], "near": [-88.8345, 48.0274, 0.1]},
+    {"id": "hunnigan-cove-trail", "name": "Hunnigan Cove Trail", "place": "Isle Royale National Park", "osm": ["Hunnigan Cove Trail"], "near": [-89.1508, 47.9323, 1.3]},
+    {"id": "indian-portage-trail", "name": "Indian Portage Trail", "place": "Isle Royale National Park", "osm": ["Indian Portage Trail"], "near": [-88.7015, 48.0509, 4.2]},
+    {"id": "ishpeming-trail", "name": "Ishpeming Trail", "place": "Isle Royale National Park", "osm": ["Ishpeming Trail"], "near": [-88.861, 47.9762, 4.5]},
+    {"id": "island-mine-trail", "name": "Island Mine Trail", "place": "Isle Royale National Park", "osm": ["Island Mine Trail"], "near": [-89.0163, 47.9157, 2.6]},
+    {"id": "lake-richie-trail", "name": "Lake Richie Trail", "place": "Isle Royale National Park", "osm": ["Lake Richie Trail"], "near": [-88.663, 48.0589, 0.1]},
+    {"id": "minong-ridge-trail", "name": "Minong Ridge Trail", "place": "Isle Royale National Park", "osm": ["Minong Ridge Trail"], "near": [-88.9404, 48.0075, 17.6]},
+    {"id": "mott-island-trail", "name": "Mott Island Trail", "place": "Isle Royale National Park", "osm": ["Mott Island Trail"], "near": [-88.5362, 48.1122, 0.2]},
+    {"id": "mount-franklin-trail", "name": "Mount Franklin Trail", "place": "Isle Royale National Park", "osm": ["Mount Franklin Trail"], "near": [-88.5454, 48.1274, 0.6]},
+    {"id": "mount-ojibway-trail", "name": "Mount Ojibway Trail", "place": "Isle Royale National Park", "osm": ["Mount Ojibway Trail"], "near": [-88.6006, 48.1014, 1.2]},
+    {"id": "rainbow-cove-trail", "name": "Rainbow Cove Trail", "place": "Isle Royale National Park", "osm": ["Rainbow Cove Trail"], "near": [-89.1858, 47.8439, 0.1]},
+    {"id": "rock-harbor-trail", "name": "Rock Harbor Trail", "place": "Isle Royale National Park", "osm": ["Rock Harbor Trail"], "near": [-88.567, 48.1034, 7.8]},
+    {"id": "stoll-trail", "name": "Stoll Trail", "place": "Isle Royale National Park", "osm": ["Stoll Trail"], "near": [-88.4693, 48.1535, 1.3]},
+    {"id": "tobin-harbor-trail", "name": "Tobin Harbor Trail", "place": "Isle Royale National Park", "osm": ["Tobin Harbor Trail"], "near": [-88.5116, 48.1365, 2.2]},
+    {"id": "west-huginnin-cove-trail", "name": "West Huginnin Cove Trail", "place": "Isle Royale National Park", "osm": ["West Huginnin Cove Trail"], "near": [-89.1682, 47.919, 1.5]},
+    {"id": "windigo-nature-trail", "name": "Windigo Nature Trail", "place": "Isle Royale National Park", "osm": ["Windigo Nature Trail"], "near": [-89.1573, 47.9109, 0.3]}
+  ],
+  "skipped": {
+    "osm": {},
+    "dnr": {},
+    "usfs": {}
+  }
+}

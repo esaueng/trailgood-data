@@ -1,0 +1,77 @@
+"""The steps of `python -m trailgood`, for one region or many at once.
+
+They are not in __main__.py because other processes, which do most of the work, cannot import from there.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from pathlib import Path
+
+from . import osm, output, pack, sources
+from .build import Build
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE, OUT = ROOT / ".cache", ROOT / "out"
+REGIONS = sorted(p.stem for p in (ROOT / "regions").glob("*.json"))
+
+
+def region(name: str) -> dict:
+    return json.loads((ROOT / "regions" / f"{name}.json").read_text())
+
+
+def extract(name: str) -> None:
+    osm.extract(CACHE / "osm.pbf", CACHE / name / "osm.json", region(name))
+
+
+def fetch(names: list[str]) -> None:
+    tool = shutil.which("pmtiles", path=str(ROOT / ".tools")) or shutil.which("pmtiles")
+    if not tool:
+        sys.exit("Install the pmtiles command first: https://github.com/protomaps/go-pmtiles/releases")
+    for name in names:
+        (CACHE / name).mkdir(parents=True, exist_ok=True)
+    newest = max(json.loads(sources.get("https://build-metadata.protomaps.dev/builds.json")), key=lambda b: b["key"])
+    maps = {
+        "basemap": (f"https://build.protomaps.com/{newest['key']}",),
+        "terrain": ("https://download.mapterhorn.com/planet.pmtiles", "--maxzoom=12"),
+    }
+
+    def cut(name: str, kind: str) -> None:
+        url, *extra = maps[kind]
+        part = CACHE / name / f"{kind}.part.pmtiles"
+        box = f"--bbox={','.join(map(str, region(name)['bbox']))}"
+        subprocess.run([tool, "extract", url, str(part), box, *extra], check=True, capture_output=True)
+        part.replace(CACHE / name / f"{kind}.pmtiles")
+
+    with ThreadPoolExecutor(4) as pool:
+        jobs = [pool.submit(sources.fetch_all, CACHE), *(pool.submit(cut, n, kind) for n in names for kind in maps)]
+        for job in jobs:
+            job.result()
+    spread(extract, names)
+
+
+def build(name: str) -> tuple[str, list[str]]:
+    """Build one region. Returns what to print and what is not accounted for."""
+    made = Build(ROOT, name)
+    hikes, unassigned = made.run(), made.unassigned()
+    if faults := made.faults(hikes):
+        raise RuntimeError("\n".join([f"{name} contradicts itself:", *faults]))
+    out = OUT / name
+    output.write(hikes, unassigned, made.region, made.retrieved, made.listed, out, made.gone)
+    packed = pack.pack(name, CACHE / name, out)
+    pack.verify(packed)
+    said = f"{name}: {len(hikes)} hikes {dict(Counter(h['confidence'] for h in hikes))}, {packed.stat().st_size / 1e6:.0f} MB"
+    problems = [f"{name}: no hike uses {n}. Add it to hikes/ or to `skipped`." for n in unassigned]
+    return said, problems + [f"{name}: no source has {i} any more" for i in made.gone]
+
+
+def spread(step, names: list[str]) -> list:
+    """`step` for every region, a few at a time. Each needs about a gigabyte of memory."""
+    if len(names) == 1:
+        return [step(names[0])]
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1, len(names))) as pool:
+        return list(pool.map(step, names))
