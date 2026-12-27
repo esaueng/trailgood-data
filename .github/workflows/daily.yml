@@ -1,8 +1,7 @@
 name: Daily check
 
 # Reads the closures again twice a day, tests and builds every region, and publishes each as the release named after
-# it. The second time only if a source says something else than the first time. An issue says what changed, and
-# another says when this stops working.
+# it. An issue says what changed, and another says when this stops working.
 
 on:
   schedule:
@@ -45,8 +44,6 @@ jobs:
       slow: ${{ steps.slow.outputs.cache-primary-key }}
       changed: ${{ steps.changes.outputs.changed }}
       hold: ${{ steps.changes.outputs.hold }}
-      published: ${{ steps.mark.outputs.key }}
-      again: ${{ steps.again.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,30 +82,11 @@ jobs:
         if: steps.refresh.outcome != 'success'
         run: python -m trailgood fetch --quick
 
-      # The publishing job leaves this mark. The day is part of it, so that every morning's data has a new date.
-      - id: mark
-        env:
-          SLOW_KEY: ${{ steps.slow.outputs.cache-primary-key }}
-        run: |
-          said=$(python -c 'from trailgood import sources, steps; print(sources.fingerprint(steps.CACHE))')
-          echo "key=published-$(date -u +%F)-$GITHUB_SHA-$SLOW_KEY-$said" >> "$GITHUB_OUTPUT"
-      - id: again
-        name: Is this what was published earlier today?
-        if: github.event_name == 'schedule' && steps.refresh.outcome != 'success'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: published.txt
-          key: ${{ steps.mark.outputs.key }}
-          lookup-only: true
-
       # A new official trail must not keep closures from going out. The issue about changes names it.
-      - if: steps.again.outputs.cache-hit != 'true'
-        run: python -m pytest -q --deselect tests/test_real_data.py::test_every_official_trail_is_used_or_skipped_on_purpose
-      - if: steps.again.outputs.cache-hit != 'true'
-        run: python -m trailgood build --allow-unassigned
+      - run: python -m pytest -q --deselect tests/test_real_data.py::test_every_official_trail_is_used_or_skipped_on_purpose
+      - run: python -m trailgood build --allow-unassigned
       - id: changes
         name: Compare with the published data
-        if: steps.again.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -129,8 +107,7 @@ jobs:
           done
           python -m trailgood.changes published out out/changes.md >> "$GITHUB_OUTPUT"
           cat out/changes.md >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.again.outputs.cache-hit != 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: data
           # Without the packs, which would fill the storage in a day. The publishing job makes them again.
@@ -142,7 +119,7 @@ jobs:
   # Apart from the build, so that nothing downloaded or installed there can write to the repository.
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.again != 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -190,24 +167,20 @@ jobs:
             (cd "$folder" && gh release upload "$region" --clobber closures.geojson hikes.json hikes.geojson report.md "$region.zip")
             rm "$folder/$region.zip"
           done
-      - run: date -u > published.txt
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: published.txt
-          key: ${{ needs.build.outputs.published }}
       - name: End the alarm
         run: |
-          for number in $(gh issue list --label check-failing --state open --json number --jq '.[].number'); do
+          open=$(gh issue list --label check-failing --state open --json number --jq '.[].number')
+          for number in $open; do
             gh issue close "$number" --comment "Working again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           done
 
-  # A check that stops quietly would leave old closures looking new.
+  # A check that stops quietly would leave old closures looking new. Not failure(), which may leave out a job that
+  # took too long.
   alarm:
     needs: [build, publish]
-    # Not failure(), which may leave out a job that took too long.
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      (needs.build.result != 'success' || (needs.publish.result != 'success' && needs.build.outputs.again != 'true'))
+      (needs.build.result != 'success' || needs.publish.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

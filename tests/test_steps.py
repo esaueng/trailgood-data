@@ -42,15 +42,6 @@ def test_a_failed_download_leaves_every_file_as_it_was(cache, monkeypatch):
     assert {p.name: p.read_text() for p in cache.iterdir()} == dict.fromkeys(FILES, "new")
 
 
-def test_the_fingerprint_is_about_what_the_sources_say_and_not_when(tmp_path):
-    def read(status, retrieved):
-        (tmp_path / "dnr_closures.json").write_text(json.dumps({"retrieved": retrieved, "features": [{"status": status}]}))
-        return sources.fingerprint(tmp_path)
-
-    first = read("closed", "2026-12-27T09:20:00")
-    assert read("closed", "2026-12-27T17:20:00") == first != read("open", "2026-12-27T09:20:00")
-
-
 def test_a_pack_is_made_again_only_with_the_same_maps(tmp_path, monkeypatch):
     maps, out = tmp_path / "maps", tmp_path / "out"
     maps.mkdir()

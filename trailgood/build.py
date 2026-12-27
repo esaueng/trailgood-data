@@ -6,6 +6,7 @@ import json
 import re
 from collections import Counter
 from fnmatch import fnmatchcase
+from functools import cache
 from itertools import combinations, product
 from math import inf
 from pathlib import Path
@@ -778,8 +779,9 @@ class Build:
         shown, conflict = None, False
         if drawn_by_osm:
             shares = dict.fromkeys(agencies, covered(mapped, [f["g"] for f in official], NEAR)) if official else {}
+            around = mapped.buffer(NEAR)
             for name, tree in self.agencies.items():
-                lines = tree.geometries[np.unique(tree.query(mapped, predicate="dwithin", distance=NEAR))]
+                lines = tree.geometries[np.unique(tree.query(around))]
                 if name not in shares and (share := covered(mapped, lines, NEAR)) > 0.1:
                     shares[name] = share
             # One source must show the trail by itself. Several that each show a part of it do not confirm it.
@@ -791,7 +793,7 @@ class Build:
                     remarks.append(f"The {owner}'s map shows a trail along this one, within {millimetre:.0f} m (a millimetre on the map)")
         else:
             sources = agencies
-            nearby = np.unique(self.osm_tree.query(mapped, predicate="dwithin", distance=NEAR))
+            nearby = np.unique(self.osm_tree.query(mapped.buffer(NEAR)))
             shown = covered(mapped, self.osm_lines[[i for i in nearby if walkable(self.osm[i]["tags"])]], NEAR)
             barred = covered(mapped, self.osm_lines[nearby], NEAR) - shown
             if conflict := barred > 1 - AGREE and barred * measured > 0.2:
@@ -890,11 +892,16 @@ class Build:
 
         shapely.prepare(whole)
 
+        @cache
+        def around():
+            """Only drawn when a closure is near, which few are."""
+            return whole.buffer(NEAR)
+
         def on_route(line) -> bool:
             """Whether a closure listed for another trail is on this one, and does not only cross it."""
-            if not shapely.dwithin(whole, line, NEAR):
+            if not (shapely.dwithin(whole, line, NEAR) and shapely.intersects(around(), line)):
                 return False
-            near = shapely.intersection(line, whole.buffer(NEAR))
+            near = shapely.intersection(line, around())
             longest = max((p.length for p in shapely.get_parts(near)), default=0)
             beside = shapely.intersection(whole, line.buffer(NEAR)).length
             return near.length > 0.5 * line.length or beside > 0.5 * whole.length or longest >= BESIDE

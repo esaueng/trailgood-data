@@ -1,6 +1,5 @@
 """Download the open data the build uses. Every file is stored with where and when it came from."""
 
-import hashlib
 import json
 import time
 import urllib.parse
@@ -113,14 +112,6 @@ def save(path: Path, url: str, features: list[dict]) -> None:
     part = path.with_suffix(".part")
     part.write_text(json.dumps(body))
     part.replace(path)
-
-
-def fingerprint(cache: Path) -> str:
-    """The same for as long as every source says the same, whenever it was read."""
-    mark = hashlib.sha256()
-    for path in sorted(cache.glob("*.json")):
-        mark.update(json.dumps([path.name, json.loads(path.read_text())["features"]], sort_keys=True).encode())
-    return mark.hexdigest()
 
 
 def fetch_all(cache: Path, quick: bool = False) -> None:
