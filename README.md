@@ -54,7 +54,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | Label | Meaning |
 |---|---|
 | `checked` | A person reviewed this exact route and access status. Any change to either cancels the review. |
-| `sources_agree` | An agency and OpenStreetMap show at least 90% of the same route, and nothing disagrees. |
+| `sources_agree` | OpenStreetMap and at least one agency or county show at least 90% of the same route, and nothing disagrees. |
 | `unverified` | Nothing disagrees, but no second source confirms it. |
 | `needs_review` | Something disagrees. `issues` says what. |
 
@@ -109,6 +109,9 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 |---|---|---|
 | [Michigan DNR open trail data](https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer) | Routes, surfaces, closures, reroutes, descriptions | Public record, no restriction on use or redistribution; provided as is, and users agree to cover the State against claims from their use |
 | [USDA Forest Service trails](https://data.fs.usda.gov/geodata/edw/datasets.php) | Routes and seasons in the national forests | US government data |
+| [U.S. Fish and Wildlife Service trails](https://www.arcgis.com/home/item.html?id=a0120cfde3dd4082bbee9deb280f2cfa) | Confirming mapped trails in wildlife refuges | US government data |
+| [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
+| [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines | ODbL |
 | [Protomaps](https://protomaps.com/) | Offline base map | ODbL |
 | [Mapterhorn](https://mapterhorn.com/attribution) | Elevation | See its attribution page |

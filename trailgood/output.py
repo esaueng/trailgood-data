@@ -7,6 +7,8 @@ from pathlib import Path
 
 import shapely
 
+from .sources import ALSO
+
 ORDER = ["needs_review", "unverified", "sources_agree", "checked"]
 TITLES = {
     "needs_review": "Needs review: something disagrees",
@@ -26,7 +28,7 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
         "region": region["id"],
         "built": date.today().isoformat(),
         "license": "ODbL-1.0",
-        "attribution": "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service",
+        "attribution": "© OpenStreetMap contributors; " + "; ".join(["Michigan DNR", "USDA Forest Service", *(name for name, *_ in ALSO.values())]),
         "retrieved": retrieved,
         "listed": listed,
         "unassigned": unassigned,
@@ -83,8 +85,8 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> s
             continue
         text += ["", f"## {TITLES[level]}", ""]
         for h in group:
-            other = "the DNR" if h["sources"][0] == "OpenStreetMap" else "OpenStreetMap"
-            shown = "" if h["other_source_shows"] is None else f", {other} shows {h['other_source_shows']:.0%}"
+            others = h["sources"][1:] or ["OpenStreetMap"]
+            shown = "" if h["other_source_shows"] is None else f", {h['other_source_shows']:.0%} also in {' and '.join(others)}"
             text.append(f"- **{h['name']}** ({h['place']}): {h['trail_miles']} mi, {h['shape'].replace('_', ' ')}{shown}")
             text += [f"  - {i}" for i in [*h["issues"], *h["remarks"]]]
             if h["links"]:

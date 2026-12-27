@@ -16,6 +16,28 @@ FORESTS = ("0904", "0907", "0910")  # Huron-Manistee, Ottawa and Hiawatha
 AGENT = {"User-Agent": "trailgood-data/0.1"}
 
 
+# Official lines that can confirm a trail drawn from OpenStreetMap: who says so, the layer, which lines, and its number field.
+ALSO = {
+    "oakland": (
+        "Oakland County",
+        "https://gisservices.oakgov.com/arcgis/rest/services/Enterprise/EnterpriseRecreationDataMapService/MapServer/1",
+        "Status='Existing' AND Type IN ('Park Path','Trail/Shared-Use Path') AND PublicPrivate<>'Private' AND Pedestrian<>'No'",
+        "OBJECTID",
+    ),
+    "ottawa": (
+        "Ottawa County",
+        "https://gis.miottawa.org/arcgis/rest/services/HostedServices/NonMotorizedPathways/FeatureServer/2",
+        "Status='Existing' AND RouteType='Separated Pathway/Shared Use Path'",
+        "OBJECTID",
+    ),
+    "usfws": (
+        "U.S. Fish and Wildlife Service",
+        "https://services.arcgis.com/QVENGdaPbd4LUkLV/arcgis/rest/services/FWS_HQ_Trails_Cycle_3_Public_View/FeatureServer/1",
+        "STATE='MI' AND TRUSE LIKE '%Hiker%'",
+        "OBJECTID",
+    ),
+}
+
 MOTOR = {"orv_routes": 11, "orv_trails": 12, "motorcycle": 13, "cycle_trail": 14, "snowmobile": 15}
 
 
@@ -110,6 +132,7 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
             ("dnr_places", f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0", {}, "OBJECTID"),
             ("dnr_parks", f"{PLACES}/DNRManagementBoundariesOPENDATA/FeatureServer/8", {}, "OBJECTID"),
             *((f"dnr_{name}", f"{DNR}/{n}", {}, "OBJECTID") for name, n in MOTOR.items()),
+            *((f"also_{name}", url, {"where": where}, oid) for name, (_, url, where, oid) in ALSO.items()),
         ]
 
     def run(job):

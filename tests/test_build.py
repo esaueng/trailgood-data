@@ -22,7 +22,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), form=FORMAT):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -32,7 +32,7 @@ def hike(tmp_path, monkeypatch):
         write("claims/r.json", {"claims": []})
         write("reviews/r.json", {"reviews": []})
         layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
-        layers |= {"dnr_partner": partner, "dnr_hunter": hunter}
+        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": ()}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), (9000, 9000), (-9000, 9000)))
@@ -466,3 +466,19 @@ def test_an_informal_stretch_belongs_to_a_named_trail_but_not_to_a_park(hike):
     park = {"id": "way/9", "tags": {"name": "P"}, "area": shapely.Polygon(line((-50, -500), (3050, -500), (3050, 500), (-50, 500))).wkt}
     paths = [way(1, (0, 0), (2000, 0)), way(2, (0, 100), (0, 400), (900, 400), informal="yes")]
     assert hike({"park": "way/9"}, osm=paths, parks=[park])["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
+
+
+def test_a_county_can_confirm_a_trail_that_only_openstreetmap_has(hike):
+    osm = [way(1, (0, 0), (2000, 0), name="A")]
+
+    def county(length):
+        return [{"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": line((0, 9), (length, 9))}}]
+
+    alone = hike({"osm": ["A"]}, osm=osm)
+    assert (alone["confidence"], alone["sources"], alone["other_source_shows"]) == ("unverified", ["OpenStreetMap"], None)
+    whole = hike({"osm": ["A"]}, osm=osm, oakland=county(2000))
+    assert (whole["confidence"], whole["sources"]) == ("sources_agree", ["OpenStreetMap", "Oakland County"])
+    assert whole["digest"] == alone["digest"]  # it says how far to trust the route, and does not change it
+    half = hike({"osm": ["A"]}, osm=osm, oakland=county(1000))
+    assert half["confidence"] == "unverified" and half["other_source_shows"] == pytest.approx(0.5, abs=0.03)
+    assert hike({"osm": ["A"]}, osm=osm, oakland=county(100))["sources"] == ["OpenStreetMap"]

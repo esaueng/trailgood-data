@@ -13,7 +13,10 @@ from pathlib import Path
 ATTRIBUTION = """TrailGood Data
 Hike data: (c) TrailGood Data contributors and (c) OpenStreetMap contributors, under the Open Database License 1.0
   https://opendatacommons.org/licenses/odbl/1-0/  https://www.openstreetmap.org/copyright
-Trail sources: Michigan Department of Natural Resources; USDA Forest Service
+Trail sources: Michigan Department of Natural Resources; USDA Forest Service; U.S. Fish and Wildlife Service;
+  Oakland County, Michigan
+Data provided by Ottawa County, Michigan (Geospatial Insights & Solutions). It was changed: only its lines were
+  compared with other maps. The date it was retrieved is in hikes.json.
 Base map: Protomaps, (c) OpenStreetMap contributors (ODbL)
 Elevation: (c) Mapterhorn, https://mapterhorn.com/attribution
 

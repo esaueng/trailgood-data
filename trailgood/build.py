@@ -25,6 +25,7 @@ from .geometry import (
     to_metres,
 )
 from .osm import FORMAT, informal, on_foot, road, walkable
+from .sources import ALSO
 
 NEAR = 25.0  # m: two sources show the same trail when their lines are this close
 AGREE = 0.90  # share of a trail another source must show
@@ -306,10 +307,15 @@ class Build:
         shapely.prepare(self.area)
         self.parks = {p["id"]: p for p in osm["parks"]}
         self.places = {f["properties"]["ID"]: f["properties"] for f in json.loads((self.cache / "dnr_places.json").read_text())["features"]}
+        everywhere = {"Michigan DNR": self.dnr, "USDA Forest Service": self.usfs}
+        everywhere |= {name: _load(self.cache / f"also_{key}.json") for key, (name, *_) in ALSO.items()}
+        # Every agency's lines here, whatever it calls them.
+        self.agencies = {name: [f["g"] for f in fs if self.area.intersects(f["g"])] for name, fs in everywhere.items()}
+        self.agencies = {name: shapely.STRtree(lines) for name, lines in self.agencies.items() if lines}
         self.terrain = Terrain(local / "terrain.pmtiles")
         downloads = {
             name: json.loads((self.cache / f"{name}.json").read_text())
-            for name in (*DNR_LAYERS, "dnr_closures", "dnr_reroutes", "usfs_trails")
+            for name in (*DNR_LAYERS, "dnr_closures", "dnr_reroutes", "usfs_trails", *(f"also_{key}" for key in ALSO))
         }
         self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
         named = [f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]] + self.undrawn
@@ -471,9 +477,14 @@ class Build:
         agencies = ["Michigan DNR"] * bool(dnr) + ["USDA Forest Service"] * bool(usfs)
         shown, conflict = None, False
         if drawn_by_osm:
-            sources = ["OpenStreetMap", *agencies]
-            if official:
-                shown = covered(mapped, [f["g"] for f in official], NEAR)
+            sources, seen = ["OpenStreetMap", *agencies], [f["g"] for f in official]
+            for name, tree in self.agencies.items():
+                lines = tree.geometries[np.unique(tree.query(mapped.buffer(NEAR)))]
+                if name not in sources and covered(mapped, lines, NEAR) > 0.1:
+                    sources.append(name)
+                    seen += list(lines)
+            if seen:
+                shown = covered(mapped, seen, NEAR)
         else:
             sources = agencies
             nearby = np.unique(self.osm_tree.query(mapped.buffer(NEAR)))
