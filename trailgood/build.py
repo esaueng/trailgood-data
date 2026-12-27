@@ -816,12 +816,14 @@ class Build:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.
 
         The map is `drawing`, good to within `reach`. Where the two are so close that it shows both, that speaks against it.
-        What is left may be no more than the two could differ by without a map, and no stretch of the other one is on it.
+        What is left may be no more than the two could differ by without a map, and not all in one place.
         """
         theirs, ours = _lines(shapely.difference(other, mapped.buffer(NEAR))), _lines(shapely.difference(mapped, other.buffer(NEAR)))
         around = drawing.buffer(reach)
-        shown = shapely.line_merge(shapely.union_all([p for g in theirs for p in _lines(shapely.intersection(g, around))]))
-        against = [miles(p) for p in _lines(shown)]
+        shown = [p for g in theirs for p in _lines(shapely.intersection(g, around))]
+        # A branch can have forks of its own, and the map can lose it for a moment. It is one branch all the same.
+        places = shapely.get_parts(shapely.union_all(shapely.buffer(shown, LINK / 2)))
+        against = [sum(miles(p) for p in shown if p.intersects(place)) for place in places]
         missing = sum(miles(p) for g in ours for p in _lines(shapely.difference(g, around)))
         few = max(0.2, (1 - AGREE) * min(miles(mapped), miles(other)))
         return max(against, default=0) <= 0.2 and max(sum(against), missing) <= few

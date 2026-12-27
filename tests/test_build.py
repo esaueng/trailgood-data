@@ -1482,6 +1482,10 @@ def test_a_branch_that_the_map_shows_is_not_dismissed_on_a_long_trail(hike):
     # One stretch is enough, however little it is of all that the two differ by.
     far = ((3000, 0), (3000, -1500), (6000, -1500))
     assert built(far, branch, on_map=[branch], half=7000)["issues"] and not built(far, branch, on_map=[], half=7000)["issues"]
+    # A spur halfway along it does not make two of it, and neither does a break of 90 m where the map is off.
+    spur = ((3000, 250), (3075, 250))
+    assert built(far, branch, spur, on_map=[branch, spur], half=7000)["issues"]
+    assert built(far, branch, on_map=[((3000, 0), (3000, 180)), ((3000, 320), (3000, 500))], half=7000)["issues"]
 
 
 def test_a_map_does_not_vouch_for_a_hole_that_openstreetmap_filled(hike):

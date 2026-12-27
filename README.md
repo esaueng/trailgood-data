@@ -147,8 +147,8 @@ goes. The rest is measured:
    - It looks for the agency's lines that go the way the trail is drawn, out of all those with one name.
    - Where the agency's lines and OpenStreetMap disagree, it tells which of the two the map shows. That settles it only if
      almost nothing of the other one is on the map, and almost nothing of this one is missing there: a tenth of the shorter
-     one, or 0.2 miles, within the map's `accuracy`. If the map shows more than 0.2 miles of the other one in one stretch,
-     nothing is settled. The disagreement stays as a remark.
+     one, or 0.2 miles, within the map's `accuracy`, or 25 m if that is better. If the map shows more than 0.2 miles of the
+     other one in one place, forks and short breaks included, nothing is settled. The disagreement stays as a remark.
 
    Either way the route is from the open data, not from the map. If more than a tenth is over 100 m from the drawing, the hike
    needs review.
