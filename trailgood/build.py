@@ -1,6 +1,7 @@
 """Combine the sources into hikes, compare them, and label how far each hike can be trusted."""
 
 import hashlib
+import heapq
 import json
 import re
 from collections import Counter
@@ -16,7 +17,6 @@ from shapely.geometry import shape
 from .claims import description, record_url
 from .elevation import FEET, Terrain, climb
 from .geometry import (
-    GRID,
     LINK,
     SNAP,
     covered,
@@ -24,6 +24,7 @@ from .geometry import (
     link,
     miles,
     pieces,
+    route,
     shape_of,
     to_degrees,
     to_metres,
@@ -366,6 +367,14 @@ class Build:
         self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
         named = [f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]] + self.undrawn
         self.stands_for = stands_for({p["HikingName"] for p in named if p.get("HikingName")})
+        # The paths and roads along which the DNR lists a closure. Without a line, one may be anywhere on its trail.
+        unsure = set().union(*(self._trails(p) for p in self.undrawn))
+        shut = [f["g"] for f in self.closures if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
+        shut = shapely.STRtree([*shut, *(f["g"] for f in self.dnr if self._trails(f["p"]) & unsure)])
+        ways = self.paths["road"][0]
+        self.listed_closed = np.zeros(len(ways.geometries), dtype=bool)
+        for k in np.unique(ways.query(shut.geometries, predicate="dwithin", distance=NEAR)[1]):
+            self.listed_closed[k] = any(self._follows(p, shut, NEAR) for p in shapely.get_parts(ways.geometries[k]))
         self.retrieved = {name: d["retrieved"] for name, d in downloads.items()}
         self.listed = {name: len(d["features"]) for name, d in downloads.items()}
 
@@ -398,10 +407,10 @@ class Build:
             reached, left = reached | new, left - new
         return sorted(reached)
 
-    def _follows_closed(self, way) -> bool:
-        """Whether `way` runs along a path or road that OpenStreetMap closes to walkers, and does not only cross it."""
-        near, metres = way.buffer(SNAP, cap_style="flat"), 0.0
-        for line in self.shut.geometries[self.shut.query(near, predicate="intersects")]:
+    def _follows(self, way, closed, reach: float = SNAP) -> bool:
+        """Whether `way` runs along one of the `closed` lines, and does not only cross it."""
+        near, metres = way.buffer(reach, cap_style="flat"), 0.0
+        for line in closed.geometries[closed.query(near, predicate="intersects")]:
             for part in _lines(shapely.intersection(line, near)):
                 points = shapely.points(shapely.get_coordinates(shapely.segmentize(part, 1.0)))
                 at = shapely.line_locate_point(way, points)
@@ -415,7 +424,7 @@ class Build:
         """Whether a link avoids the paths that are closed to walkers. OpenStreetMap's open paths do, but not the steps onto them."""
         steps = [shapely.LineString(way.coords[:2]), shapely.LineString(way.coords[-2:])]
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
-        return not any(self._follows_closed(x) for x in parts)
+        return not any(self._follows(x, self.shut) for x in parts)
 
     def _linked(self, whole, own=None) -> tuple:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links.
@@ -461,24 +470,37 @@ class Build:
         parts, found = pieces(whole), []
         group = list(range(len(parts)))
         tree, sealed = self.paths["road"]
+
+        def way(i: int, j: int, longest: float) -> tuple | None:
+            close = np.intersect1d(*(tree.query(parts[k], predicate="dwithin", distance=longest) for k in (i, j)))
+            close = close[~self.listed_closed[close]]
+            close = [close[~sealed[close]], close[sealed[close]]]
+            shortest = route(parts[i], parts[j], *(tree.geometries[k] for k in close), longest)
+            if shortest is None or not self._open(shortest[0], "OpenStreetMap"):
+                return None
+            along = Counter()
+            for k, metres in shortest[1]:
+                along[self.known_as[np.concatenate(close)[k]]] += metres
+            return shortest[0].length, along
+
         near = shapely.STRtree(parts).query(parts, predicate="dwithin", distance=APART).T
-        for gap, i, j in sorted((parts[i].distance(parts[j]), i, j) for i, j in near if i < j):
+        # The shortest ways first, so that none leads along a third part. Until one is found, `length` is what it exceeds.
+        queue = [(parts[i].distance(parts[j]), i, j, None) for i, j in near if i < j]
+        heapq.heapify(queue)
+        while queue:
+            length, i, j, along = heapq.heappop(queue)
             if group[i] == group[j]:
                 continue
-            around = shapely.shortest_line(parts[i], parts[j]).buffer(gap + LINK)
-            close = tree.query(around, predicate="intersects")
-            way = link(parts[i], parts[j], tree.geometries[close[~sealed[close]]], tree.geometries[close[sealed[close]]], APART)
-            if way is None or not self._open(way, "OpenStreetMap"):
+            if along is None:
+                longest = min(max(2 * length, 5 * LINK), APART)
+                if shortest := way(i, j, longest):
+                    heapq.heappush(queue, (shortest[0], i, j, shortest[1]))
+                elif longest < APART:
+                    heapq.heappush(queue, (longest, i, j, None))
                 continue
-            # It may run along a third part, which it then joins as well. Only what is off the trail counts.
-            shared = shapely.intersection(parts, way.buffer(TOUCH))
-            on = {group[i], group[j], *(group[k] for k, metres in enumerate(shapely.length(shared)) if metres > SNAP)}
-            group, along = [group[i] if g in on else g for g in group], Counter()
-            off = shapely.difference(way, shapely.union_all(shared).buffer(GRID))
-            for k in close:
-                along[self.known_as[k]] += shapely.intersection(tree.geometries[k], off.buffer(0.01)).length
-            names = [name for name, metres in along.most_common(3) if metres > SNAP] or [along.most_common(1)[0][0]]
-            found.append(f"{off.length:.0f} m along {', '.join(names)}")
+            group = [group[i] if g == group[j] else g for g in group]
+            names = [name for name, metres in along.most_common(3) if metres > SNAP] or [name for name, _ in along.most_common(1)]
+            found.append(f"{length:.0f} m along {', '.join(names)}")
         return found if len(set(group)) == 1 else []
 
     def run(self) -> list[dict]:

@@ -323,9 +323,39 @@ def test_a_trail_whose_parts_another_trail_or_a_road_joins(hike):
     assert parts["remarks"] == ["The trail is in 2 separate parts. Between them: 800 m along roads"]
     assert "2 separate pieces" in found(closed)["issues"][0] and not found(closed)["remarks"]
     third = [way(3, (1000, 450), (1400, 450), name="Oak"), *(way(k, (x, 0), (x, 450), name="Elm") for k, x in ((4, 1000), (5, 1400)))]
-    assert found(*third)["remarks"] == ["The trail is in 3 separate parts. Between them: 900 m along Elm"]
+    assert found(*third)["remarks"] == ["The trail is in 3 separate parts. Between them: 450 m along Elm; 450 m along Elm"]
     away = way(3, (1000, 0), (1000, 1400), (1400, 1400), (1400, 0), name="Elm")  # 3.2 km
     assert "2 separate pieces" in found(away)["issues"][0]
+
+
+@pytest.mark.parametrize("listed", ["with a line", "without a line"])
+def test_no_way_between_parts_follows_a_closure(hike, listed):
+    osm = [way(1, (0, 0), (1000, 0), name="Oak"), way(2, (1400, 0), (2400, 0), name="Oak"), way(3, (1000, 0), (1400, 0), name="Elm")]
+    elm = dnr("Elm", (1000, 9), (1400, 9))
+    closed = dnr("Elm", (1000, 9), (1400, 9), number=2, **CLOSED)
+    if listed == "without a line":
+        closed["geometry"] = None
+    assert not hike({"osm": ["Oak"]}, [elm], osm)["issues"]
+    assert "2 separate pieces" in hike({"osm": ["Oak"]}, [elm], osm, closures=[closed])["issues"][0]
+    road = way(4, (1000, 0), (1000, 200), (1400, 200), (1400, 0), highway="residential")
+    round_it = hike({"osm": ["Oak"]}, [elm], osm, beside=[road], closures=[closed])["remarks"]
+    assert round_it == ["The trail is in 2 separate parts. Between them: 800 m along roads"]
+
+
+def test_a_way_between_parts_on_or_under_a_bridge(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="Oak"), way(2, (1400, 0), (2400, 0), name="Oak")]
+    bridge = way(3, (1000, 0), (1400, 0), name="Elm", bridge="yes")
+    assert hike({"osm": ["Oak"]}, osm=[*osm, bridge])["remarks"][0].endswith("Between them: 400 m along Elm")
+    below = way(4, (1101, 0), (1299, 0), name="Oak")  # nothing leads to it
+    assert "3 separate pieces" in hike({"osm": ["Oak"]}, osm=[*osm, bridge, below])["issues"][0]
+    elm, over = way(3, (1000, 0), (1400, 0), name="Elm"), way(4, (1100, 0), (1300, 0), name="Overpass", bridge="yes")
+    assert hike({"osm": ["Oak"]}, osm=[*osm, elm, over])["remarks"][0].endswith("Between them: 400 m along Elm")
+
+
+def test_a_way_between_parts_may_start_anywhere(hike):
+    osm = [way(1, (0, 0), (2000, 0), name="Oak"), way(2, (0, 400), (2000, 900), name="Oak")]
+    elm = way(3, (1500, 0), (1500, 775), name="Elm")
+    assert hike({"osm": ["Oak"]}, osm=[*osm, elm])["remarks"][0].endswith("Between them: 775 m along Elm")
 
 
 @pytest.mark.parametrize("part", [{}, {"within_region": True}])

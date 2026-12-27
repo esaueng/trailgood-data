@@ -66,9 +66,10 @@ shows a trail there.
 ## Fields worth knowing
 
 - `shape`: every shape except `disconnected` can be walked from a single start. `disconnected` is an issue, except where it is
-  only a remark: the paths of a park or of a place on a map sheet, and several trails with one name, need not meet. And from
-  part to part of a trail an open path or road of at most 3 km may lead. The remark says how far it is and along what. That
-  stretch is not part of the hike.
+  only a remark:
+  - The paths of a park or of a place on a map sheet, and several trails with one name, need not meet.
+  - The parts of any other trail may be joined by open paths and roads that are not part of it, at most 3 km at a time. The
+    remark says how far it is and along what. A path or road with a listed closure does not count.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
 - `walk_miles`: the full walk for a `loop`, `near_loop` or `lollipop`; one direction only for `one_way`.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.
