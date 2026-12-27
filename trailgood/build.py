@@ -257,13 +257,9 @@ def _ends(lines):
     return shapely.multipoints(np.column_stack([shapely.get_point(lines, 0), shapely.get_point(lines, -1)]))
 
 
-def _each_metre(line):
-    return shapely.points(shapely.get_coordinates(shapely.segmentize(line, 1.0)))
-
-
 def _beside(way, part) -> tuple[float, float]:
     """How many metres `part`, which is beside `way`, heads the same way as it: within 37 degrees, and within 18."""
-    points = _each_metre(part)
+    points = shapely.points(shapely.get_coordinates(shapely.segmentize(part, 1.0)))
     at = shapely.line_locate_point(way, points)
     along, walked = abs(np.diff(at)), shapely.distance(points[1:], points[:-1])
     whole, direct = abs(at[-1] - at[0]), points[0].distance(points[-1])
@@ -479,27 +475,36 @@ class Build:
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
         return not any(self._follows(x, self.shut) for x in parts)
 
+    def _closest_to(self, deck, part) -> list:
+        """`part` of a trail, or if other paths and bridges are closer to most of it than `deck`, only what is left.
+
+        They have to head the same way, within 18 degrees.
+        """
+        tree, corners = self.paths["road"][0], shapely.get_coordinates(shapely.segmentize(part, 1.0))
+        steps = shapely.linestrings(np.stack([corners[:-1], corners[1:]], axis=1))
+        middle, walked, points = shapely.centroid(steps), shapely.length(steps), shapely.points(corners)
+        off, closer = shapely.distance(middle, deck), np.zeros(len(steps), dtype=bool)
+        for other in tree.geometries[tree.query(part, predicate="dwithin", distance=off.max())]:
+            along = abs(np.diff(shapely.line_locate_point(other, points)))
+            closer |= (along > 0.95 * walked) & (shapely.distance(middle, other) < off)
+        return _stretches(shapely.multilinestrings(steps[~closer])) if walked[closer].sum() > part.length / 2 else [part]
+
     def _decks(self, whole) -> list[tuple]:
         """The stretches of a trail that are on a bridge, each with that bridge and the ways off it.
 
-        An agency's line may run up to SNAP beside its bridge. It is on the ground if a path there runs along it closer.
+        An agency's line may run up to SNAP beside its bridge.
         """
         tree, sealed = self.paths["road"]
         near, found = np.unique(tree.query(shapely.get_parts(whole), predicate="dwithin", distance=SNAP)[1]), []
-        ground = shapely.STRtree(tree.geometries[near[~sealed[near]]])
         for deck in tree.geometries[near[sealed[near]]]:
             if not shapely.dwithin(_ends([deck])[0], whole, SNAP):
                 continue
-            on, metres = [], 0.0
-            for part in _stretches(shapely.intersection(whole, deck.buffer(SNAP, cap_style="flat"))):
-                same, _ = _beside(deck, part)
-                if same > TOUCH and not self._follows(part, ground, np.mean(shapely.distance(_each_metre(part), deck))):
-                    on.append(part)
-                    metres += same
-            if metres > min(STEP, deck.length / 2):
+            beside = _stretches(shapely.intersection(whole, deck.buffer(SNAP, cap_style="flat")))
+            on = {p: _beside(deck, p)[0] for part in beside for p in self._closest_to(deck, part)}
+            if sum(on.values()) > min(STEP, deck.length / 2):
                 meets = tree.query(deck, predicate="dwithin", distance=GRID)
                 off, *_ = ways_off([deck, *tree.geometries[meets[sealed[meets]]]], tree.geometries[meets[~sealed[meets]]])
-                found += [(part, deck, off) for part in on]
+                found += [(part, deck, off) for part, metres in on.items() if metres > TOUCH]
         return found
 
     def _linked(self, whole, own=None, area=None) -> tuple:

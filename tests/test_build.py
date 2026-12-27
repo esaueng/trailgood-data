@@ -281,6 +281,35 @@ def test_a_trail_drawn_beside_its_bridge_is_left_at_the_end(hike):
     assert [x["metres"] for x in hike({"dnr": ["A"]}, trails, osm)["links"]] == [52]
 
 
+@pytest.mark.parametrize(("path", "metres"), [([(957, -60), (957, 60)], []), ([(950, 0), (957, 8), (957, 60)], [52])])
+def test_a_trail_drawn_beside_its_bridge_is_left_only_by_a_path_that_meets_the_bridge(hike, path, metres):
+    # Both cross the agency's line 7 m from the end of the bridge. The first one is below it.
+    trails = [dnr("A", (0, 8), (2000, 8)), dnr("A", (957, 60), (957, 1000), number=2)]
+    osm = [way(1, (0, 0), (950, 0)), way(2, (950, 0), (1050, 0), bridge="yes"), way(3, (1050, 0), (2000, 0)), way(4, *path)]
+    assert [x["metres"] for x in hike({"dnr": ["A"]}, trails, osm)["links"]] == metres
+
+
+@pytest.mark.parametrize("east", [940, 965, 975])
+def test_a_path_beside_one_end_of_a_bridge_does_not_matter(hike, east):
+    # The agency's line begins beside the bridge, where the path is, and goes on along the bridge.
+    trails = [dnr("A", (930, 5), (960, 5), (963, 0), (990, 0)), dnr("A", (980, 60), (980, 1000), number=2)]
+    osm, road = [way(1, (930, 5), (east, 5)), way(2, (980, -60), (980, 60))], way(3, (930, 0), (1050, 0), highway="residential", bridge="yes")
+    assert not hike({"dnr": ["A"]}, trails, osm, beside=[road])["links"]
+
+
+def test_a_bridge_beside_the_bridge_of_a_trail_does_not_matter(hike):
+    # Its middle is beside the end of the other one.
+    osm = [way(1, (800, 0), (1000, 0), name="Oak", bridge="yes"), way(2, (1000, 60), (1000, 1000), name="Oak"), way(3, (1000, 0), (1000, 60))]
+    assert [x["metres"] for x in hike({"osm": ["Oak"]}, osm=[*osm, way(4, (800, 8), (1050, 8), bridge="yes")])["links"]] == [60]
+
+
+@pytest.mark.parametrize(("middle", "tags", "links"), [([], {"tunnel": "yes"}, 0), ([], {"bridge": "yes"}, 0), ([(1000, 0)], {"bridge": "yes"}, 1)])
+def test_a_trail_that_ends_on_a_bridge_goes_on_only_along_what_meets_the_bridge(hike, middle, tags, links):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1000, 60), (1000, 1000), number=2)]
+    osm = [way(1, (0, 0), (950, 0)), way(2, (950, 0), *middle, (1050, 0), bridge="yes"), way(3, (1000, 0), (1000, 60), **tags)]
+    assert len(hike({"dnr": ["A"]}, trails, osm)["links"]) == links
+
+
 def test_a_trail_on_a_path_beside_a_bridge_is_on_the_ground(hike):
     trails = [dnr("A", (0, 2), (2000, 2)), dnr("A", (1000, 60), (1000, 1000), number=2)]
     osm, road = [way(1, (0, 0), (2000, 0)), way(2, (1000, 0), (1000, 60))], way(3, (950, 8), (1050, 8), highway="residential", bridge="yes")
