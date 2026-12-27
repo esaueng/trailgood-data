@@ -71,8 +71,9 @@ def download(url: str, target: Path, waits=(10, 60, 180), timeout: float = 60) -
                 raise OSError(f"{url}: expected {size} bytes, got {got}")
             part.replace(target)
             return
-        except OSError:
+        except OSError as error:
             if wait is None:
+                error.add_note(f"While downloading {url}")
                 raise
             time.sleep(wait)
 

@@ -107,7 +107,8 @@ def main(old: Path, new: Path, report: Path) -> None:
     late = {}
     for name in found:
         was, now = (stale(folder / name / "hikes.json") for folder in (old, new))
-        late |= {source: day for source, day in now.items() if source not in was}  # said once
+        late |= {source: day for source, day in now.items() if source not in was}
+    # Like any change, this is said until it is published. A hold repeats it, as `publish_anyway` can end one at any time.
     if late:
         text = "\n".join(["# Old copies\n", *(f"- {quoted(s)} could not be read since {day}" for s, day in sorted(late.items())), "", text])
     hold = next((why for _, why in found.values() if why), None)

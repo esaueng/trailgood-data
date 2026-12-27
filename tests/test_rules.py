@@ -346,6 +346,7 @@ def test_a_download_that_breaks_off_is_tried_again(tmp_path, monkeypatch):
     sources.download("https://example.org/a", tmp_path / "a", waits=(0, 0))
     assert (tmp_path / "a").read_bytes() == b"abcdef"
     replies[:] = [Reply(b"abc")] * 1
-    with pytest.raises(OSError, match="expected 6 bytes, got 3"):
+    with pytest.raises(OSError, match="expected 6 bytes, got 3") as error:
         sources.download("https://example.org/b", tmp_path / "b", waits=())
+    assert error.value.__notes__ == ["While downloading https://example.org/b"]
     assert not (tmp_path / "b").exists()
