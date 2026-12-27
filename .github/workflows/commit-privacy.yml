@@ -1,0 +1,55 @@
+name: Commit privacy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  commit-privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      # Not actions/checkout: it prints branch names, file names and the last commit message before anything has
+      # checked them. Files are written to disk only after the check has passed.
+      - name: Fetch the whole history quietly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b check .
+          git -c credential.helper='!gh auth git-credential' fetch -q --no-tags \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$HEAD_SHA" ${BASE:+"$BASE"}
+      - name: Check commit identities, paths and contents
+        run: |
+          scanner=tools/commit_privacy.py
+          copy=$RUNNER_TEMP/commit_privacy.py
+          # Only the scanner's own sentences are printed: the error of a damaged scanner would show the broken line.
+          sentences='Commit privacy passed for [0-9]+ commits and [0-9]+ distinct blobs\.'
+          sentences+='|Privacy check failed at [0-9a-f]{12} \([a-z ]+\)\. Details redacted\.'
+          sentences+='|Could not inspect complete Git history\. Details redacted\.'
+          scan_with() {
+            git cat-file blob "$1:$scanner" > "$copy"
+            result=0
+            python3 -I "$copy" "$HEAD_SHA" > "$copy.log" 2>&1 || result=$?
+            grep -xE "$sentences" "$copy.log" || echo "The scanner printed something else. Details withheld."
+            return "$result"
+          }
+          # The scanner on the base goes first: a pull request which changes the scanner still meets the old rules.
+          if [[ -n "$BASE" ]]; then
+            old=$(git ls-tree "$BASE" -- "$scanner")
+            if [[ -n "$old" ]]; then
+              scan_with "$BASE"
+            fi
+          fi
+          scan_with "$HEAD_SHA"
+      - name: Test the rules with made-up data
+        run: |
+          git checkout -q --detach "$HEAD_SHA"
+          python3 -I tests/test_commit_privacy.py

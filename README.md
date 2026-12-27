@@ -113,7 +113,8 @@ shows a trail there.
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
-| `.github/workflows/` | Tests, and the daily check |
+| `tools/commit_privacy.py` | Looks through every commit for private email addresses, key files and tokens |
+| `.github/workflows/` | Tests, the daily check, and the commit privacy check |
 | `SOURCES.md` | Every source looked at, and whether its terms allow using it |
 | `out/`, `.cache/` | Built files and downloads (not in git) |
 
