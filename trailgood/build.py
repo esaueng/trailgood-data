@@ -252,6 +252,12 @@ def _meets_only_at_ends(way, trail, sealed=()) -> bool:
     return all(part.distance(ends) < 0.01 for part in shapely.get_parts(shared))
 
 
+def _touches_only_at_ends(way, trail) -> bool:
+    """Whether `dissolve` would put the two together nowhere but at the ends of `way`."""
+    ends, meet = shapely.boundary(way), shapely.intersection(way, trail, grid_size=GRID)
+    return all(part.distance(ends) <= GRID for part in shapely.get_parts(meet))
+
+
 def _load(path: Path) -> list[dict]:
     """Features with their lines in metres."""
     features = [f for f in json.loads(path.read_text())["features"] if _is_drawn(f)]
@@ -747,10 +753,11 @@ class Build:
                 if way is None or drawing.length - way.length > SNAP or not stays(way) or self._follows(way, self.shut, good, careful=True):
                     continue
             # It has to join the two parts and nothing else, not even a third part that ends beside it. Nobody can tell
-            # whether that one meets it or is on a bridge there.
+            # whether that one meets it or is on a bridge there. What is within SNAP counts as one place, so where they
+            # touch is asked as well.
             together = dissolve([*shapely.get_parts(whole), way])
             count, rounds = parts_and_rounds(whole)
-            if parts_and_rounds(together) != (count - 1, rounds):
+            if parts_and_rounds(together) != (count - 1, rounds) or not _touches_only_at_ends(way, whole):
                 continue
             if source is None:
                 sketched.append((way, good))

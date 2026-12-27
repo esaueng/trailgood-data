@@ -1892,6 +1892,15 @@ def test_a_drawing_does_not_join_what_ends_beside_it_on_a_bridge(hike, off, star
     assert hike(OVER, trails, picture=straight)["from_map"]
 
 
+def test_a_drawing_does_not_join_a_bridge_a_few_metres_on(hike):
+    """The trail itself goes on over the bridge, and the drawing leaves it 5 m before and passes below."""
+    bent = [dnr("A", (0, 0), (1000, 0), (1005, 3), (1005, 200), number=1), BROKEN[1]]
+    bridge, below = way(1, (1005, 3), (1005, 100), bridge="yes"), ((1000, 0), (1005, 5), (1250, 50), (1500, 0))
+    assert hike(OVER, bent, [bridge], picture=over(*below, off=0))["shape"] == "disconnected"
+    away = (1000, 0), (1005, -5), (1250, -50), (1500, 0)
+    assert hike(OVER, bent, [bridge], picture=over(*away, off=0))["from_map"]
+
+
 def test_a_step_onto_a_path_does_not_lead_far_out_of_the_region(hike):
     """The path goes south, and there is a gap of 7 m in the region at both of its legs."""
     path = (1000, 9), (1000, -100), (1500, -100), (1500, 9)
