@@ -27,6 +27,7 @@ from .geometry import (
     groups_of,
     link,
     miles,
+    parts_and_rounds,
     pieces,
     route,
     shape_of,
@@ -249,12 +250,6 @@ def _meets_only_at_ends(way, trail, sealed=()) -> bool:
         return False
     shared = shapely.intersection(way, shapely.intersection(trail, way.buffer(2 * TOUCH)).buffer(TOUCH))
     return all(part.distance(ends) < 0.01 for part in shapely.get_parts(shared))
-
-
-def _joins_only_at_ends(way, trail) -> bool:
-    """Whether only the ends of `way` become part of `trail` where `dissolve` puts the two together, however near they are."""
-    ends, meet = shapely.boundary(way), shapely.intersection(way, trail, grid_size=GRID)
-    return all(part.distance(ends) <= GRID for part in shapely.get_parts(meet))
 
 
 def _load(path: Path) -> list[dict]:
@@ -710,7 +705,7 @@ class Build:
         to two parts of the trail that nothing joins yet, or it is left out. Where the agency or OpenStreetMap has a path all
         along it, that is the way, also while the DNR lists it as closed: the route is the same then, and the closure is on
         it. Else it is the drawing, with its ends moved onto the trail, but not where a path that is closed to walkers may be
-        the one that the map means. None joins the trail in the middle of a bridge, crosses it, or leaves the `area`.
+        the one that the map means. None joins the trail in the middle of a bridge, joins a third part of it, or leaves the `area`.
         """
         links, added, sketched = [], [], []
 
@@ -728,16 +723,20 @@ class Build:
             loose = [p for p in _loose_ends(part) if p.distance(end) <= good]
             return min(loose, key=end.distance) if loose else shapely.shortest_line(part, end).interpolate(0)
 
+        def stays(way) -> bool:
+            """Whether it is in the `area`, but for a step onto a path at its edge."""
+            return area is None or shapely.difference(way, area).length <= SNAP
+
         for line, good in ways:
             parts, ends = pieces(whole), [shapely.get_point(line, k) for k in (0, -1)]
             i, j = (int(np.argmin(shapely.distance(parts, end))) for end in ends)
             near = parts[i], parts[j]
-            if i == j or any(part.distance(end) > good for part, end in zip(near, ends, strict=True)):
+            if any(part.distance(end) > good for part, end in zip(near, ends, strict=True)):
                 continue
             around = line.buffer(good)
             inside = around if area is None else shapely.intersection(around, area)
             found = ((mapped(near, inside, source), source) for source in ("agency", "OpenStreetMap"))
-            way, source = next((x for x in found if x[0] is not None), (None, None))
+            way, source = next((x for x in found if x[0] is not None and stays(x[0])), (None, None))
             if way is None:
                 # Where open data has a way, but one that leaves the region, the drawing would be a wrong one inside.
                 if area is not None and any(mapped(near, around, source) is not None for source in ("agency", "OpenStreetMap")):
@@ -745,19 +744,20 @@ class Build:
                 drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
                 way = link(*near, [drawing], longest=inf, decks=self._decks(whole))
                 # One that comes back to the trail before its end is no way over a hole.
-                if way is None or drawing.length - way.length > SNAP or self._follows(way, self.shut, good, careful=True):
+                if way is None or drawing.length - way.length > SNAP or not stays(way) or self._follows(way, self.shut, good, careful=True):
                     continue
-                if area is not None and shapely.difference(way, area).length > SNAP:
-                    continue
-            # Nor is one that crosses a third part, as nobody can tell whether they meet there or one passes over the other.
-            if not _joins_only_at_ends(way, whole):
+            # It has to join the two parts and nothing else, not even a third part that ends beside it. Nobody can tell
+            # whether that one meets it or is on a bridge there.
+            together = dissolve([*shapely.get_parts(whole), way])
+            count, rounds = parts_and_rounds(whole)
+            if parts_and_rounds(together) != (count - 1, rounds):
                 continue
             if source is None:
                 sketched.append((way, good))
             else:
                 links.append({"source": source, "metres": round(way.length), "map": True})
                 added.append((way, good))
-            whole = dissolve([*shapely.get_parts(whole), way])
+            whole = together
         return whole, links, added, sketched
 
     def _ways_between(self, whole) -> list[str]:

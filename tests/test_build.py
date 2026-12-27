@@ -1880,6 +1880,28 @@ def test_a_drawing_does_not_join_a_bridge_that_begins_beside_the_trail(hike):
     assert found["shape"] == "disconnected" and not found["from_map"]
 
 
+@pytest.mark.parametrize("off", [0.4, 8])
+@pytest.mark.parametrize("start", [[], [(800, 0), (800, 900)]])
+def test_a_drawing_does_not_join_what_ends_beside_it_on_a_bridge(hike, off, start):
+    """A third part of the trail, or a branch of the first one. A small gap at the end of a line is closed."""
+    trails, bridge = [*BROKEN, dnr("A", *start, (1250, 900), (1250, off), number=3)], way(1, (1250, -100), (1250, 140), bridge="yes")
+    straight = over((1000, 0), (1250, 0), (1500, 0))
+    found = hike(OVER, trails, [bridge, way(2, (1250, 140), (1250, 900))], picture=straight)
+    assert found["shape"] == "disconnected" and not found["from_map"]
+    trails[-1] = dnr("A", *start, (1250, 900), (1250, 12), number=3)
+    assert hike(OVER, trails, picture=straight)["from_map"]
+
+
+def test_a_step_onto_a_path_does_not_lead_far_out_of_the_region(hike):
+    """The path goes south, and there is a gap of 7 m in the region at both of its legs."""
+    path = (1000, 9), (1000, -100), (1500, -100), (1500, 9)
+    trails = [dnr("A", (0, 9), (1000, 9), number=1), dnr("A", (1500, 9), (3000, 9), number=2)]
+    for low, joined in ((1, False), (6, True)):
+        gap = ((9000, low), (900, low), (900, 8), (9000, 8))
+        found = hike(OVER | {"within_region": True}, trails, [way(1, *path)], picture=over(*path, off=0), notch=gap)
+        assert bool(found["links"]) is joined and (found["shape"] != "disconnected") is joined and not found["from_map"]
+
+
 def test_every_hole_has_its_own_drawing(hike):
     trails = [*BROKEN, dnr("A", (3500, 0), (4000, 0), number=3)]
     more = ("Lake Trail over the hole", line((3000, 0), (3250, 200), (3500, 0)), {"accuracy": 44.2})
