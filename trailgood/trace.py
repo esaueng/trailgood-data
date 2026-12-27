@@ -113,7 +113,7 @@ def fitted(points: list[dict], found: dict[frozenset, list]):
 
 
 def scale(fit) -> tuple[float, int]:
-    """How many metres a pixel covers, and how many pixels wide a line on the picture may be."""
+    """How many metres a pixel covers, and how many pixels LINK is: the widest a line may be, and the longest gap in it."""
     metres, hair = float(np.sqrt(abs(np.linalg.det(fit[:2])))), 1e-6  # as no computed scale is exact
     if metres > COARSE + hair:
         raise ValueError(f"A pixel covers {metres:.0f} m, which is too much to tell one path from the next")
@@ -220,8 +220,11 @@ def _leg(ink: np.ndarray, a: tuple[int, int], b: tuple[int, int]) -> list[tuple[
     return [(row + top, column + left) for row, column in reversed(way)]
 
 
-def follow(ink: np.ndarray, thin: np.ndarray, points: list, metres: float) -> tuple[np.ndarray, float]:
-    """The line of ink along these points, in pixels, and the share of it that is on the ink where that is `thin`."""
+def follow(ink: np.ndarray, thin: np.ndarray, points: list, metres: float, most: int) -> tuple[np.ndarray, float]:
+    """The line of ink along these points, in pixels, and the share of it that is on the ink where that is `thin`.
+
+    It may leave that for `most` pixels at a time.
+    """
     stops = [_onto(ink, p) for p in points]
     way = [stops[0]]
     for a, b in pairwise(stops):
@@ -233,7 +236,7 @@ def follow(ink: np.ndarray, thin: np.ndarray, points: list, metres: float) -> tu
         missing = 0 if step else missing + 1
         longest = max(longest, missing)
     share = float(on.mean())
-    if share < ON_INK or longest * metres > LINK:
+    if share < ON_INK or longest > most:
         raise ValueError(f"{share:.0%} of the line is on the trail's colour, with a gap of {longest * metres:.0f} m near {points[0]}")
     line = np.c_[columns, rows].astype(float)
     # The way goes from pixel to pixel, so it is longer than the line it follows. The mean over a few of them is not.
@@ -279,13 +282,13 @@ def picture_of(path: Path, page: int = 0):
 def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tuple[str, object]], dict]:
     """The trails of a picture in longitude and latitude, by name, and how good they are."""
     fit, without, miss, known = fitted(plan["points"], found)
-    metres, widest = scale(fit)
+    metres, most = scale(fit)
     ink = inked(picture, **plan["ink"])
-    thin = _lines_of(ink, widest)
+    thin = _lines_of(ink, most)
     lines, shares = [], []
     for name, ways in plan["trails"].items():
         for points in ways:
-            line, share = follow(ink, thin, points, metres)
+            line, share = follow(ink, thin, points, metres, most)
             if not known.covers(shapely.LineString(line)):
                 raise ValueError(f"{name} is too far outside the road crossings")
             lines.append((name, line))

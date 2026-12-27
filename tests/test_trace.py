@@ -189,6 +189,20 @@ def test_a_line_of_exactly_100_m_is_taken_at_every_scale():
     assert about["on_ink"] == 1
 
 
+@pytest.mark.parametrize("pixels", [10, 23, 24, 25, 27, 49])
+def test_a_gap_of_exactly_100_m_is_taken_at_every_scale(pixels):
+    def drawn(gap):
+        image = Image.new("RGB", (800, 600), "white")
+        pen = ImageDraw.Draw(image)
+        pen.line([(100, 300), (650, 300)], fill=GREEN, width=5)
+        pen.rectangle((350, 200, 349 + gap, 400), fill="white")
+        return trace.traced(image, plan(trails={"Gap": [[[130, 300], [620, 300]]]}), at(100 / pixels))
+
+    drawn(pixels)
+    with pytest.raises(ValueError, match="with a gap of"):
+        drawn(pixels + 1)
+
+
 def test_a_picture_with_too_few_pixels_is_refused():
     """At 40 m a pixel, a trail three pixels wide would be 120 m. Exactly 10 m is not too much."""
     with pytest.raises(ValueError, match="A pixel covers 40 m"):
