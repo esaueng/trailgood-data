@@ -235,7 +235,9 @@ def test_the_paths_of_a_park(hike):
     ]
     found = hike({"park": "way/9"}, osm=osm, parks=[park])
     assert found["trail_miles"] == pytest.approx((520 + 400 + 400 + 300) / 1609.344, abs=0.01)
-    assert found["shape"] == "network" and not found["issues"] and "2 separate parts" in found["remarks"][0]
+    assert not found["issues"] and "2 separate parts" in found["remarks"][0]
+    # The app takes every other shape for one that can be walked from a single start.
+    assert found["shape"] == "disconnected" and found["circuit_miles"] is None
 
 
 def test_the_agency_describes_its_trail(hike):

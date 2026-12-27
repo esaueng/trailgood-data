@@ -62,6 +62,8 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 
 ## Fields worth knowing
 
+- `shape`: every shape except `disconnected` can be walked from a single start. The paths of a park need not meet, so
+  there `disconnected` is only a remark. For any other trail it is an issue.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
 - `walk_miles`: the full walk for a `loop`, `near_loop` or `lollipop`; one direction only for `one_way`.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.

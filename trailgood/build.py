@@ -15,7 +15,6 @@ from .elevation import FEET, Terrain, climb
 from .geometry import (
     LINK,
     SNAP,
-    Shape,
     covered,
     dissolve,
     link,
@@ -459,9 +458,8 @@ class Build:
         whole, links, added = self._linked(mapped)
         form, total = shape_of(whole), miles(whole)
         if "park" in h and form.kind == "disconnected":
-            # All the paths of one park, which need not meet. The longest part gives the circuit.
+            # All the paths of one park, which need not meet.
             remarks.append(f"The paths of this park form {form.pieces} separate parts")
-            form = Shape("network", form.pieces, form.gap_m, None, None, circuit_miles=shape_of(pieces(whole)[0]).circuit_miles)
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
 
