@@ -30,6 +30,7 @@ from .geometry import (
     shape_of,
     to_degrees,
     to_metres,
+    ways_off,
 )
 from .osm import FORMAT, bridge, informal, on_foot, road, walkable
 from .sources import ALSO
@@ -256,6 +257,20 @@ def _ends(lines):
     return shapely.multipoints(np.column_stack([shapely.get_point(lines, 0), shapely.get_point(lines, -1)]))
 
 
+def _each_metre(line):
+    return shapely.points(shapely.get_coordinates(shapely.segmentize(line, 1.0)))
+
+
+def _beside(way, part) -> tuple[float, float]:
+    """How many metres `part`, which is beside `way`, heads the same way as it: within 37 degrees, and within 18."""
+    points = _each_metre(part)
+    at = shapely.line_locate_point(way, points)
+    along, walked = abs(np.diff(at)), shapely.distance(points[1:], points[:-1])
+    whole, direct = abs(at[-1] - at[0]), points[0].distance(points[-1])
+    # Every metre of it that does, or all of it if it does so as a whole, as a zigzag does.
+    return max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0), along[along > 0.95 * walked].sum()
+
+
 def _without(own, cut) -> tuple:
     """The lines of a trail, and which are bridges, without the stretches `cut`.
 
@@ -451,14 +466,9 @@ class Build:
         for line in closed.geometries[closed.query(near, predicate="intersects")]:
             beside = 0.0
             for part in _lines(shapely.intersection(line, near)):
-                points = shapely.points(shapely.get_coordinates(shapely.segmentize(part, 1.0)))
-                at = shapely.line_locate_point(way, points)
-                along, walked = abs(np.diff(at)), shapely.distance(points[1:], points[:-1])
-                whole, direct = abs(at[-1] - at[0]), points[0].distance(points[-1])
-                # Every metre of it that does, or all of it if it does so as a whole, as a zigzag does.
-                same = max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0)
+                same, straight = _beside(way, part)
                 metres += same
-                beside += same if careful else along[along > 0.95 * walked].sum()
+                beside += same if careful else straight
             if beside > line.length / 2:
                 return True
         return metres > min(SNAP, way.length / 2)
@@ -469,6 +479,29 @@ class Build:
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
         return not any(self._follows(x, self.shut) for x in parts)
 
+    def _decks(self, whole) -> list[tuple]:
+        """The stretches of a trail that are on a bridge, each with that bridge and the ways off it.
+
+        An agency's line may run up to SNAP beside its bridge. It is on the ground if a path there runs along it closer.
+        """
+        tree, sealed = self.paths["road"]
+        near, found = np.unique(tree.query(shapely.get_parts(whole), predicate="dwithin", distance=SNAP)[1]), []
+        ground = shapely.STRtree(tree.geometries[near[~sealed[near]]])
+        for deck in tree.geometries[near[sealed[near]]]:
+            if not shapely.dwithin(_ends([deck])[0], whole, SNAP):
+                continue
+            on, metres = [], 0.0
+            for part in _stretches(shapely.intersection(whole, deck.buffer(SNAP, cap_style="flat"))):
+                same, _ = _beside(deck, part)
+                if same > TOUCH and not self._follows(part, ground, np.mean(shapely.distance(_each_metre(part), deck))):
+                    on.append(part)
+                    metres += same
+            if metres > min(STEP, deck.length / 2):
+                meets = tree.query(deck, predicate="dwithin", distance=GRID)
+                off, *_ = ways_off([deck, *tree.geometries[meets[sealed[meets]]]], tree.geometries[meets[~sealed[meets]]])
+                found += [(part, deck, off) for part in on]
+        return found
+
     def _linked(self, whole, own=None, area=None) -> tuple:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links.
 
@@ -478,12 +511,7 @@ class Build:
         """
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
-        # The bridges that the trail itself is on: it is at one of their ends, and also between them or along them.
-        every, sealed = self.paths["road"]
-        decks = every.geometries[[k for k in np.unique(every.query(parts, predicate="dwithin", distance=GRID)[1]) if sealed[k]]]
-        between = shapely.difference(decks, shapely.buffer(_ends(decks), np.minimum(STEP, shapely.length(decks) / 4)))
-        along_it = shapely.length(shapely.intersection(whole, shapely.buffer(decks, GRID))) > STEP
-        decks = decks[(shapely.distance(_ends(decks), whole) <= GRID) & (along_it | (shapely.distance(between, whole) <= GRID))]
+        decks = self._decks(whole)
 
         def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, **about) -> None:
             way = link(parts[i], parts[j], paths[~bridges], paths[bridges], longest, decks)
@@ -575,13 +603,13 @@ class Build:
         """How far it is from part to part of `whole` along open paths and roads, and along which. Empty when no way is known."""
         parts, found = pieces(whole), []
         group = list(range(len(parts)))
-        tree, sealed = self.paths["road"]
+        (tree, sealed), decks = self.paths["road"], self._decks(whole)
 
         def way(i: int, j: int, longest: float) -> tuple | None:
             close = np.intersect1d(*(tree.query(parts[k], predicate="dwithin", distance=longest) for k in (i, j)))
             on_ground, bridges = close[~sealed[close]], close[sealed[close]]
             shut, close = bridges[self.listed_closed[bridges]], [on_ground, bridges[~self.listed_closed[bridges]]]
-            shortest = route(parts[i], parts[j], *(self.still_open[k] for k in close), longest, tree.geometries[shut])
+            shortest = route(parts[i], parts[j], *(self.still_open[k] for k in close), longest, tree.geometries[shut], decks)
             if shortest is None or not self._open(shortest[0], "OpenStreetMap") or self._follows(shortest[0], self.listed_shut, NEAR, careful=True):
                 return None
             along = Counter()
