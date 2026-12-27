@@ -238,6 +238,30 @@ def test_a_hole_in_an_agency_line_is_filled_with_the_trail_itself(hike, part):
     assert built(1200, (1100, 60))["shape"] == "disconnected"
 
 
+def test_a_hole_is_not_filled_over_a_closed_stretch(hike):
+    trails = [dnr("A", (0, 0), (3000, 0)), dnr("A", (3400, 0), (9000, 0))]
+    closed = way(1, (3000, 0), (3008, 0), name="Oak", foot="no")
+    osm = [closed, way(2, (3008, 0), (3400, 0), name="Oak")]
+    assert hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["shape"] == "disconnected"
+    del closed["tags"]["foot"]
+    assert hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["shape"] == "one_way"
+
+
+def test_a_hole_is_not_filled_from_a_bridge_onto_the_path_below(hike):
+    trails = [dnr("A", (0, 0), (3000, 0)), dnr("A", (3150, 120), (3150, 6000))]
+    below, over = [(3000, 0), (3150, 0), (3300, 0)], [(3150, -100), (3150, 120)]
+    osm = [way(1, *below, name="Oak"), way(2, *over, name="Oak", bridge="yes")]
+    assert hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["shape"] == "disconnected"
+    osm = [way(1, *below, name="Oak"), way(2, over[0], below[1], over[1], name="Oak")]  # they meet
+    assert hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["shape"] == "one_way"
+
+
+@pytest.mark.parametrize("part", [{}, {"within_region": True}])
+def test_more_of_a_trail_in_openstreetmap_is_an_issue(hike, part):
+    found = hike({"dnr": ["A"], "osm": ["Oak"], **part}, [dnr("A", (0, 0), (2000, 0))], [way(1, (0, 0), (3000, 0), name="Oak")])
+    assert found["issues"] == ["OpenStreetMap shows 0.6 mi of this trail where the agency does not"]
+
+
 def test_a_path_named_after_several_trails_belongs_to_each(hike):
     names = shared_by("Sycamore Trail / Lansing River Trail"), shared_by("Red/Green Trail"), shared_by("Oak Trails (A/B Loops)")
     assert names[0] == {"Sycamore Trail", "Lansing River Trail"} and {"Red Trail", "Green Trail"} <= names[1]
@@ -254,6 +278,12 @@ def test_a_path_is_taken_before_a_road(hike):
     osm = [way(1, (0, 0), (1000, 0), name="A"), way(2, (1060, 0), (2000, 0), name="A"), way(3, (1000, 0), (1030, 20), (1060, 0))]
     links = hike({"osm": ["A"]}, osm=osm, beside=[way(9, (1000, 0), (1060, 0), highway="residential")])["links"]
     assert links == [{"source": "OpenStreetMap", "metres": 72}]
+
+
+def test_a_path_further_on_is_taken_before_a_road_here(hike):
+    osm = [way(1, (0, 0), (1000, 0), name="A"), way(2, (0, 30), (1000, 60), name="A"), way(3, (1000, 0), (1000, 60))]
+    found = hike({"osm": ["A"]}, osm=osm, beside=[way(4, (0, 0), (0, 30), highway="residential")])
+    assert found["links"] == [{"source": "OpenStreetMap", "metres": 60}] and found["road_miles"] == 0
 
 
 def test_an_agency_line_along_a_private_road_is_no_link(hike):

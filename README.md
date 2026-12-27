@@ -70,7 +70,8 @@ shows a trail there.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
 - `walk_miles`: the full walk for a `loop`, `near_loop` or `lollipop`; one direction only for `one_way`.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.
-- `road_miles`: how much of `trail_miles` follows a road, as the DNR or OpenStreetMap says. `null` when neither does.
+- `road_miles`: how much of `trail_miles` follows a road, as the DNR or OpenStreetMap says. `null` when that is not known for
+  the whole trail: the Forest Service does not say where its trails follow a road.
 - `climb_ft`: estimated from elevation data, in the direction the line is drawn.
 - `access.status`: `no_closure_listed` means the DNR lists no closure. It does not promise the trail is open.
   `unknown` means no source reports closures for this trail. A status we don't recognise counts as closed. So does a
@@ -85,7 +86,7 @@ shows a trail there.
 - `published`: lengths other people state, and whether ours agrees.
 - `dogs`: `unknown` until there is a source to cite.
 - `links`: small gaps in the trail that were closed along another mapped path, at most 100 m each, and whose path it was.
-  `road` is `true` where only a road, or the sidewalk beside one, leads across. Roads count towards `road_miles`.
+  `road` is `true` where only a road, or the sidewalk beside one, leads across. Such a road counts towards `road_miles`, unless that is `null`.
   `own` is `true` where the path across carries the trail's own name in OpenStreetMap and only the agency's line has a
   hole. Such a link can be longer. If it adds much, the hike needs review like any other that the sources draw
   differently.

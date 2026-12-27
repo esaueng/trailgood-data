@@ -40,6 +40,11 @@ def informal(tags) -> bool:
     return tags.get("informal") == "yes"
 
 
+def bridge(tags) -> bool:
+    """A bridge or a tunnel: what it crosses is above or below it."""
+    return bool({tags.get("bridge"), tags.get("tunnel")} - {None, "no"})
+
+
 def road(tags) -> bool:
     """A route can follow a road. Every way that is not a trail by itself is one."""
     return tags.get("highway") not in TRAILS

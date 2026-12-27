@@ -27,7 +27,7 @@ from .geometry import (
     to_degrees,
     to_metres,
 )
-from .osm import FORMAT, informal, on_foot, road, walkable
+from .osm import FORMAT, bridge, informal, on_foot, road, walkable
 from .sources import ALSO
 
 NEAR = 25.0  # m: two sources show the same trail when their lines are this close
@@ -313,7 +313,7 @@ class Build:
         every = zip([*self.osm, *crossings, *beside], [*self.osm_lines, *crossing_lines, *beside_lines], strict=True)
         every = [(t, g, i < len(self.osm) + len(crossings)) for i, (t, g) in enumerate(every) if walkable(t["tags"])]
         lines = np.array([g for _, g, _ in every], dtype=object)
-        sealed = np.array([bool({t["tags"].get("bridge"), t["tags"].get("tunnel")} - {None, "no"}) for t, _, _ in every], dtype=bool)
+        sealed = np.array([bridge(t["tags"]) for t, _, _ in every], dtype=bool)
         paths = np.array([is_path for _, _, is_path in every], dtype=bool)
         # Paths that may close a small gap in a trail, the most trusted first, and which of them are bridges.
         agency = [f["g"] for f in self.dnr if f["p"]["GlobalID"] not in stray] + [f["g"] for f in self.usfs]
@@ -413,42 +413,42 @@ class Build:
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
         return not any(self._follows_closed(x) for x in parts)
 
-    def _linked(self, whole, own=()) -> tuple:
+    def _linked(self, whole, own=None) -> tuple:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links.
 
-        `own` are the lines OpenStreetMap has for this very trail. They can fill a longer hole in an agency's line.
+        `own` are the lines OpenStreetMap has for this very trail, and which are bridges. They can fill a longer hole
+        in an agency's line.
         """
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
+
+        def close_gap(i: int, j: int, paths, bridges, source: str, longest: float = LINK, **about) -> None:
+            way = link(parts[i], parts[j], paths[~bridges], paths[bridges], longest)
+            if way is not None and _meets_only_at_ends(way, whole, paths[bridges]) and self._open(way, source):
+                links.append({"source": source, "metres": round(way.length), **about})
+                added.append(way)
+                group[:] = [group[i] if g == group[j] else g for g in group]
+
         near = shapely.STRtree(parts).query(parts, predicate="dwithin", distance=LINK).T
         pairs = sorted((parts[i].distance(parts[j]), i, j) for i, j in near if i < j)
-        for anywhere, (_, i, j) in product((False, True), pairs):  # where they are closest, then wherever they are close
+        # A path before a road, and where the two are closest before anywhere else they are close.
+        for on_road, anywhere, (_, i, j) in product((False, True), (False, True), pairs):
             if group[i] == group[j]:
                 continue
-            if anywhere:
-                around = _between(parts[i], parts[j])
-            else:
-                around = shapely.shortest_line(parts[i], parts[j]).buffer(LINK)
-            for source, (tree, sealed) in self.paths.items():
+            around = _between(parts[i], parts[j]) if anywhere else shapely.shortest_line(parts[i], parts[j]).buffer(LINK)
+            for source in ("road",) if on_road else ("agency", "OpenStreetMap"):
+                tree, sealed = self.paths[source]
                 found = tree.query(around, predicate="intersects")
-                close = shapely.intersection(tree.geometries[found], around)
-                bridges = close[sealed[found]]
-                way = link(parts[i], parts[j], close[~sealed[found]], bridges)
-                if way is not None and _meets_only_at_ends(way, whole, bridges) and self._open(way, source):
-                    links.append({"source": "agency" if source == "agency" else "OpenStreetMap", "metres": round(way.length)})
-                    if source == "road":  # or a sidewalk
-                        links[-1]["road"] = True
-                    added.append(way)
-                    group = [group[i] if g == group[j] else g for g in group]
-                    break
-        if len(own) and len(set(group)) > 1:
+                paths = shapely.intersection(tree.geometries[found], around)
+                if group[i] != group[j]:
+                    about = {"road": True} if on_road else {}  # or a sidewalk
+                    close_gap(i, j, paths, sealed[found], "OpenStreetMap" if on_road else source, **about)
+        if own and len(set(group)) > 1:
             # Only where it leaves the agency's line, so that no stretch counts twice.
-            own = _lines(shapely.difference(shapely.union_all(own), whole.buffer(SNAP - TOUCH)))
+            paths, sealed = shapely.difference(own[0], whole.buffer(SNAP - TOUCH)), own[1]
             for _, i, j in sorted((parts[i].distance(parts[j]), i, j) for i, j in combinations(range(len(parts)), 2)):
-                if group[i] != group[j] and (way := link(parts[i], parts[j], own, longest=inf)) and _meets_only_at_ends(way, whole):
-                    links.append({"source": "OpenStreetMap", "metres": round(way.length), "own": True})
-                    added.append(way)
-                    group = [group[i] if g == group[j] else g for g in group]
+                if group[i] != group[j]:
+                    close_gap(i, j, paths, sealed, "OpenStreetMap", inf, own=True)
         return dissolve([*shapely.get_parts(whole), *added]) if added else whole, links, added
 
     def run(self) -> list[dict]:
@@ -531,10 +531,11 @@ class Build:
         if not lines:
             raise Gone(h["id"])
         whole = dissolve([p for g in lines for p in shapely.get_parts(g)])
-        own = [] if drawn_by_osm else [self.osm_lines[i] for i in named if on_foot(self.osm[i]["tags"])]
+        own = [] if drawn_by_osm else [i for i in named if on_foot(self.osm[i]["tags"])]
+        own = own and (self.osm_lines[own], np.array([bridge(self.osm[i]["tags"]) for i in own], dtype=bool))
         if h.get("within_region"):
             whole = dissolve(shapely.get_parts(shapely.intersection(whole, self.area)))
-            own = [p for g in own for p in _lines(shapely.intersection(g, self.area))]
+            own = own and (shapely.intersection(own[0], self.area), own[1])
         mapped, issues, remarks = whole, [], []
         whole, links, added = self._linked(mapped, own)
         for way in added if roads is not None else []:
@@ -581,7 +582,9 @@ class Build:
         if "sheet" in h:
             others = list(printed)
         close = [g for g in others if g.distance(mapped) < 2000]
-        if close and not h.get("within_region"):
+        if h.get("within_region"):
+            close = [p for g in close for p in _lines(shapely.intersection(g, self.area))]
+        if close:
             close = shapely.multilinestrings([p for g in close for p in shapely.get_parts(g)])
             stray = 1 - covered(close, shapely.get_parts(mapped), NEAR)
             if dnr and not drawn_by_osm:
@@ -593,8 +596,6 @@ class Build:
             if stray > 1 - AGREE and (away := stray * miles(close)) > 0.2:
                 has, lacks = ("The agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
                 issues.append(f"{has} shows {away:.1f} mi of this trail where {lacks} does not")
-        elif (filled := sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)) > max(0.2, (1 - AGREE) * total):
-            issues.append(f"OpenStreetMap shows {filled:.1f} mi of this trail where the agency does not")
 
         access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, drawn_by_osm)
         access["barred"] = conflict
