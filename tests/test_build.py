@@ -334,12 +334,12 @@ def test_a_path_that_touches_a_private_park_stays_open(hike):
 
 def test_short_ways_through_a_private_park_are_private(hike):
     # Each is shorter than the gap that may be closed, but not all of them together.
-    steps = [way(n + 2, (400 + 8 * n, 0), (408 + 8 * n, 0), name="A") for n in range(5)]
-    osm = [way(1, (0, 0), (400, 0), name="A"), *steps, way(9, (440, 0), (900, 0), name="A")]
-    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(400, -50, 40, 100)}
+    steps = [way(n + 2, (500 + 8 * n, 0), (508 + 8 * n, 0), name="A") for n in range(5)]
+    osm = [way(1, (0, 0), (500, 0), name="A"), *steps, way(9, (540, 0), (1000, 0), name="A")]
+    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(500, -50, 40, 100)}
     assert hike({"osm": ["A"]}, osm=osm)["shape"] == "one_way"
     found = hike({"osm": ["A"]}, osm=osm, parks=[park])
-    assert found["shape"] == "disconnected" and found["trail_miles"] == pytest.approx(860 / 1609.344, abs=0.005)
+    assert found["shape"] == "disconnected" and found["trail_miles"] == pytest.approx(960 / 1609.344, abs=0.005)
 
 
 def test_a_path_along_the_edge_of_a_private_park_is_outside(hike):
@@ -361,13 +361,24 @@ def test_a_private_stretch_does_not_come_back_as_a_link(hike, definition):
     assert before["digest"] != after["digest"]
 
 
-def test_a_link_may_cross_a_private_path_or_have_an_open_one_beside_it(hike):
+def test_an_open_path_that_crosses_a_private_stretch_does_not_open_it(hike):
+    osm = [way(1, (0, 0), (400, 0), name="A"), way(2, (400, 0), (480, 0), name="A", access="private"), way(3, (480, 0), (1000, 0), name="A")]
+    bridge = way(4, (400, -40), (480, 40), bridge="yes")
+    assert not hike({"osm": ["A"]}, [dnr("A", (0, 0), (1000, 0))], [*osm, bridge])["links"]
+
+
+def test_a_link_may_cross_a_private_path_but_not_follow_it(hike):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0)), dnr("B", (1000, 0), (1040, 0), (1040, 900))]
-    away, across = way(1, (0, 400), (900, 400)), way(2, (1020, -300), (1020, 300), access="private")
-    assert hike({"dnr": ["A"]}, trails, [away, across])["links"]
+
+    def links(*osm):
+        return [x["source"] for x in hike({"dnr": ["A"]}, trails, [way(1, (0, 400), (900, 400)), *osm])["links"]]
+
+    for end in (0, 200, 300):  # straight across, and at an angle
+        assert links(way(2, (1020 - end, -300), (1020 + end, 300), access="private")) == ["agency"]
     steps = [way(n + 3, (1000 + 8 * n, 3), (1008 + 8 * n, 3), access="private") for n in range(5)]
-    assert not hike({"dnr": ["A"]}, trails, [away, *steps])["links"]
-    assert hike({"dnr": ["A"]}, trails, [away, *steps, way(9, (990, -3), (1050, -3))])["links"]
+    zigzag = way(8, *((1000 + 5 * n, 8 * (-1) ** n) for n in range(9)), access="private")
+    assert not links(*steps) and not links(zigzag)
+    assert links(*steps, way(9, (1000, 0), (1000, -3), (1040, -3), (1040, 0))) == ["OpenStreetMap"]
 
 
 def test_a_narrow_private_park_is_private_too(hike):
