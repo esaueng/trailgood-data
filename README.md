@@ -54,7 +54,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | Label | Meaning |
 |---|---|
 | `checked` | A person reviewed this exact route and access status. Any change to either cancels the review. |
-| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees. One of them alone must show at least 90% of what the other draws. |
+| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees, except perhaps the length in the DNR's description. One of them alone must show at least 90% of what the other draws. |
 | `unverified` | Nothing disagrees, but no second source confirms it. |
 | `needs_review` | Something disagrees. `issues` says what. |
 
@@ -70,6 +70,8 @@ shows a trail there.
   - The paths of a park or of a place on a map sheet, and several trails with one name, need not meet.
   - The parts of any other trail may be joined by open paths and roads that are not part of it, at most 3 km at a time. The
     remark says how far it is and along what. A path or road with a listed closure does not count.
+  - The Iron Belle Trail is not finished, and its parts may be any distance apart. The DNR's own map of the whole route has to
+    join them. The remark says how much of it here is hiking route, bike route or only proposed.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
 - `walk_miles`: the full walk for a `loop`, `near_loop` or `lollipop`; one direction only for `one_way`.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.
@@ -78,7 +80,8 @@ shows a trail there.
 - `climb_ft`: estimated from elevation data, in the direction the line is drawn.
 - `access.status`: `no_closure_listed` means the DNR lists no closure. It does not promise the trail is open.
   `unknown` means no source reports closures for this trail. A status we don't recognise counts as closed. So does a
-  closure listed for another trail that runs along this one. A detour of another trail does not.
+  closure listed for another trail that runs along this one. A detour of another trail does not. When only the DNR's
+  description says that a trail is closed, the hike is `partly_closed`, `access.notes` has the sentence, and nobody knows where.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
 - `access.notes`: what an agency says about the closures, in its own words. A closure that comes back every year without
@@ -88,7 +91,9 @@ shows a trail there.
 - `about`: the DNR's own description of the trail, or `null`.
 - `published`: lengths other people state, and whether ours agrees. A length in the DNR's own description may count stretches
   that the DNR lists for bikes or horses only. When it fits only with them, `agrees` is `true` and `remarks` tells how long
-  they are.
+  they are. When two maps agree on the route and only that description gives another length, `agrees` is `false`, but it is
+  a remark and no issue. It stays an issue when even a walk there and back is shorter than the description says, as the maps
+  then show only a scrap of the trail.
 - `dogs`: `unknown` until there is a source to cite.
 - `links`: small gaps in the trail that were closed along another mapped path, at most 100 m each, and whose path it was.
   `road` is `true` where only a road, or the sidewalk beside one, leads across. Such a road counts towards `road_miles`, unless that is `null`.
@@ -111,7 +116,7 @@ shows a trail there.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, and `within_region` keeps only this region's part of a long trail, with no link outside it |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line, or one that is a part `of` another trail and carries the wrong name. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, and `whole_route` names the agency's own map of a trail that is not finished |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
@@ -125,7 +130,7 @@ shows a trail there.
 
 | Source | Used for | Terms |
 |---|---|---|
-| [Michigan DNR open trail data](https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer) | Routes, surfaces, closures, reroutes, descriptions | Public record, no restriction on use or redistribution; provided as is, and users agree to cover the State against claims from their use |
+| [Michigan DNR open trail data](https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer) | Routes, surfaces, closures, reroutes, descriptions, the planned route of the Iron Belle Trail | Public record, no restriction on use or redistribution; provided as is, and users agree to cover the State against claims from their use |
 | [USDA Forest Service trails](https://data.fs.usda.gov/geodata/edw/datasets.php) | Routes and seasons in the national forests | US government data |
 | [U.S. Fish and Wildlife Service trails](https://www.arcgis.com/home/item.html?id=a0120cfde3dd4082bbee9deb280f2cfa) | Confirming mapped trails in wildlife refuges | US government data |
 | [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |

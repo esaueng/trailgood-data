@@ -22,7 +22,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), sheet=None, form=FORMAT, notch=()):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -33,7 +33,7 @@ def hike(tmp_path, monkeypatch):
         write("reviews/r.json", {"reviews": []})
         layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
         layers |= {"dnr_biking": biking, "dnr_equestrian": equestrian}
-        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws}
+        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws, "dnr_iron_belle": belle}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         (tmp_path / "maps").mkdir(exist_ok=True)
@@ -46,7 +46,7 @@ def hike(tmp_path, monkeypatch):
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
-        places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": "Flat &amp; <b>sandy</b>.<br>"}}]
+        places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text}}]
         write(".cache/dnr_places.json", {"features": places})
         build = Build(tmp_path, "r")
         hikes = build.run()
@@ -143,6 +143,66 @@ def test_a_published_length_can_count_what_only_riders_may_use(hike):
     for more in (*({"equestrian": [ridden(*rest, **x)]} for x in elsewhere), {"trails": [*trails, dnr("B", *rest, **about)]}):
         found = hike({"dnr": ["A"]}, **({"trails": trails, "claims": [claim]} | more))
         assert found["issues"] == ["Published length is 5 mi but we measure 1.9 mi (the DNR's own description)"]
+
+
+def test_two_maps_outvote_the_length_in_a_description(hike):
+    trails, osm = [dnr("A", (0, 0), (3000, 0))], [way(1, (0, 0), (3000, 0))]
+    claim = {"hikes": ["h"], "miles": 3, "measures": "total", "record": "d", "quote": "3 miles"}
+    found = hike({"dnr": ["A"]}, trails, osm, claims=[claim])
+    assert found["confidence"] == "sources_agree" and not found["issues"] and not found["published"][0]["agrees"]
+    assert found["remarks"] == ["The DNR's description says 3 mi. Two maps agree on 1.9 mi"]
+    issue = "Published length is 3 mi but we measure 1.9 mi (the DNR's own description)"
+    # Not when the second map shows too little of it, or when the maps differ about the rest.
+    assert hike({"dnr": ["A"]}, trails, [way(1, (0, 0), (2500, 0))], claims=[claim])["issues"] == [issue]
+    longer = hike({"dnr": ["A"], "osm": ["A"]}, trails, [way(1, (0, 0), (4500, 0), name="A")], claims=[claim])
+    assert issue in longer["issues"] and len(longer["issues"]) == 2 and not longer["remarks"]
+    # Not for a length that someone else publishes, or for a loop that we do not find.
+    page = {k: v for k, v in claim.items() if k != "record"} | {"url": "https://example.org"}
+    for other in (page, claim | {"measures": "longest_loop"}):
+        found = hike({"dnr": ["A"]}, trails, osm, claims=[other])
+        assert found["confidence"] == "needs_review" and not found["remarks"]
+
+
+@pytest.mark.parametrize(("miles", "label"), [(4.3, "sources_agree"), (4.5, "needs_review"), (13, "needs_review")])
+def test_two_maps_of_a_scrap_do_not_outvote_a_description(hike, miles, label):
+    claim = {"hikes": ["h"], "miles": miles, "measures": "total", "record": "d", "quote": ""}
+    # 1.86 mi, or 3.73 mi there and back
+    assert hike({"dnr": ["A"]}, [dnr("A", (0, 0), (3000, 0))], [way(1, (0, 0), (3000, 0))], claims=[claim])["confidence"] == label
+
+
+def belle(state, kind, *points):
+    return dnr(None, *points, IBTStatus=state, IBTType=f"{state} {kind}")
+
+
+def test_the_map_of_an_unfinished_trail_tells_what_is_between_its_parts(hike):
+    trails = [dnr("A", (0, 0), (2000, 0)), dnr("A", (7000, 0), (8000, 0))]
+    route = [
+        belle("Existing", "Biking", (0, 10), (3000, 10)),
+        belle("Proposed", "Biking", (3000, 10), (8000, 10)),
+        belle("Existing", "Hiking", (2000, 10), (2000, 5000)),
+        belle("Existing", "Hiking And Biking", (2000, 5000), (2000, 12000)),  # leaves the region at 9000
+    ]
+    definition = {"dnr": ["A"], "whole_route": "dnr_iron_belle"}
+    found = hike(definition, trails, belle=route)
+    assert found["shape"] == "disconnected" and found["confidence"] == "unverified" and not found["issues"]
+    assert found["remarks"] == [
+        "The trail is in 2 separate parts here, up to 5.0 km apart. The DNR's map of the whole route joins them. It also has "
+        + "6 mi of hiking route, 1 mi of bike route and 2 mi that are only proposed here"
+    ]
+    assert found["trail_miles"] == pytest.approx(3000 / 1609.344, abs=0.01)
+    # Only for a trail that says so, and only when the map does join all of its parts.
+    issue = ["The lines form 2 separate pieces, up to 5000 m apart"]
+    assert hike({"dnr": ["A"]}, trails, belle=route)["issues"] == issue
+    assert hike(definition, trails, belle=route[:1])["issues"] == issue
+    away = belle("Proposed", "Biking", (3000, 60), (8000, 60))
+    assert hike(definition, trails, belle=[route[0], away])["issues"] == issue
+
+
+def test_a_finished_map_of_a_whole_route_has_nothing_to_add(hike):
+    trails = [dnr("A", (0, 0), (2000, 0)), dnr("A", (7000, 0), (8000, 0))]
+    ferry = belle("Connector", "Hiking", (2000, 0), (7000, 0))
+    found = hike({"dnr": ["A"], "whole_route": "dnr_iron_belle"}, trails, belle=[ferry])
+    assert found["remarks"] == ["The trail is in 2 separate parts here, up to 5.0 km apart. The DNR's map of the whole route joins them"]
 
 
 BOTH = {"dnr": ["A"], "osm": ["Oak"], "draw": "both"}
@@ -867,6 +927,22 @@ def test_a_left_out_line_does_not_come_back_as_a_link(hike):
     osm = [way(1, (0, 0), (1000, 0))]
     found = hike({"dnr": ["A"], "leave_out": [{"id": "{A (1000, 0)}", "why": "not a trail"}]}, trails, osm)
     assert found["shape"] == "disconnected" and not found["links"]
+
+
+def test_a_line_with_the_wrong_name_still_belongs_to_its_own_trail(hike):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0)), dnr("B", (1000, 0), (1040, 0))]
+    left_out = {"id": "{B (1000, 0)}", "why": "far from the rest"}
+    assert "separate" in hike({"dnr": ["A"], "leave_out": [left_out]}, trails)["issues"][0]
+    assert not hike({"dnr": ["A"], "leave_out": [left_out | {"of": "A"}]}, trails)["issues"]
+
+
+def test_a_closure_that_only_the_description_tells(hike):
+    trails, text = [dnr("A", (0, 0), (3000, 0))], "Note: this <b>trail</b> is closed to through hikes. It is flat."
+    found = hike({"dnr": ["A"], "about": "d"}, trails, text=text)["access"]
+    assert (found["status"], found["sections_placed"], found["closed_miles"]) == ("partly_closed", False, 0)
+    assert found["notes"] == ["Note: this trail is closed to through hikes."] and found["reasons"] == ["Closed"]
+    assert hike({"dnr": ["A"], "about": "d"}, trails, text="This area is closed to hunting.")["access"]["status"] == "no_closure_listed"
+    assert hike({"dnr": ["A"]}, trails, text=text)["access"]["status"] == "no_closure_listed"  # about another trail
 
 
 def test_trails_from_the_other_layers_of_the_dnr(hike):

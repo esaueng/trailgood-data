@@ -27,7 +27,7 @@
     {"id": "horseshoe-bay-trail", "name": "Horseshoe Bay Trail", "place": "Hiawatha National Forest", "usfs": ["HORSESHOE BAY"]},
     {"id": "horseshoe-bay-wilderness-trails", "name": "Horseshoe Bay Wilderness trails", "place": "Mackinac County", "park": "relation/14577770"},
     {"id": "huron-boardwalk", "name": "Huron Boardwalk", "place": "State trail, Mackinac County", "dnr": ["Huron Boardwalk"]},
-    {"id": "iron-belle-trail-eastern-upper-peninsula", "name": "Iron Belle Trail (Eastern Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-eastern-upper-peninsula", "name": "Iron Belle Trail (Eastern Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
     {"id": "kinross-township-park-trails", "name": "Kinross Township Park trails", "place": "Chippewa County", "park": "way/608790150"},
     {"id": "lime-island-sra-trail", "name": "Lime Island SRA Trail", "place": "Lime Island Recreation Area", "dnr": ["Lime Island SRA Trail"]},
     {"id": "loop-a-hiawatha-national-forest", "name": "Loop A", "place": "Hiawatha National Forest", "osm": ["Loop A"], "near": [-84.8999, 45.9319, 0.2]},

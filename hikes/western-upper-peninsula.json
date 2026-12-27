@@ -139,7 +139,7 @@
     {"id": "inner-core-loop", "name": "Inner Core Loop", "place": "Houghton County", "osm": ["Inner Core Loop"], "near": [-88.5496, 47.1061, 0.1]},
     {"id": "inner-peace-loop", "name": "Inner Peace Loop", "place": "Houghton County", "osm": ["Inner Peace Loop"], "near": [-88.543, 47.1069, 0.1]},
     {"id": "interior-grouse-management-hunter-trail", "name": "Interior Grouse Management Hunter Trail", "place": "Ottawa National Forest", "usfs": ["INTERIOR GROUSE MGMT HUNTER"]},
-    {"id": "iron-belle-trail-western-upper-peninsula", "name": "Iron Belle Trail (Western Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-western-upper-peninsula", "name": "Iron Belle Trail (Western Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle", "leave_out": [{"id": "{6B2D010F-D38C-4598-800A-ADCB10358E6B}", "of": "Lily Pond Trail", "why": "10 m that fill a hole in the DNR's line of the Lily Pond Trail, over 6 km from any part of the Iron Belle Trail on the DNR's own map of it."}]},
     {"id": "iron-bowl", "name": "Iron Bowl", "place": "Gogebic County", "osm": ["Iron Bowl"], "near": [-90.1584, 46.4519, 0.1]},
     {"id": "iron-county-heritage-trail", "name": "Iron County Heritage Trail", "place": "Iron County", "osm": ["Iron County Heritage Trail"], "near": [-88.559, 46.0584, 0.1]},
     {"id": "iron-county-heritage-trail-iron-county", "name": "Iron County Heritage Trail", "place": "Iron County", "osm": ["Iron County Heritage Trail"], "near": [-88.3791, 46.0938, 0.1]},

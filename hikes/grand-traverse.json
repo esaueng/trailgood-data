@@ -90,7 +90,7 @@
     {"id": "interlochen-state-park-trails", "name": "Interlochen State Park trails", "place": "Grand Traverse County", "park": "relation/13331033"},
     {"id": "intermediate-trail", "name": "Intermediate Trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Intermediate Trail"], "near": [-86.0001, 44.8836, 0.1]},
     {"id": "intermingling", "name": "Intermingling", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Intermingling"], "near": [-85.4681, 44.7136, 0.1]},
-    {"id": "iron-belle-trail-grand-traverse", "name": "Iron Belle Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-grand-traverse", "name": "Iron Belle Trail (Grand Traverse and Sleeping Bear part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
     {"id": "jam-sesh", "name": "Jam Sesh", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Jam Sesh"], "near": [-85.4667, 44.7173, 0.1]},
     {"id": "keen-mile", "name": "Keen Mile", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Keen Mile"], "near": [-85.4788, 44.7137, 0.1]},
     {"id": "kehl-lake-natural-area-trails", "name": "Kehl Lake Natural Area trails", "place": "Leelanau County", "park": "way/691077619"},

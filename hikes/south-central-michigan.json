@@ -73,7 +73,7 @@
     {"id": "indian-crossing-trails-park-trails", "name": "Indian Crossing Trails Park trails", "place": "Lenawee County", "park": "relation/15057712"},
     {"id": "ingham-conservation-district-trails", "name": "Ingham Conservation District trails", "place": "Ingham County", "park": "way/796288233"},
     {"id": "interurban-pathway", "name": "Interurban Pathway", "place": "Ingham County", "osm": ["Interurban Pathway"], "near": [-84.4247, 42.7409, 1.5]},
-    {"id": "iron-belle-trail-south-central-michigan", "name": "Iron Belle Trail (South Central Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-south-central-michigan", "name": "Iron Belle Trail (South Central Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
     {"id": "irving-park-trails", "name": "Irving Park trails", "place": "Calhoun County", "park": "way/468455505"},
     {"id": "james-s-miner-river-trail", "name": "James S. Miner River Trail", "place": "Shiawassee County", "osm": ["James S. Miner River Trail"], "near": [-84.1417, 42.9906, 1.1]},
     {"id": "jungle-1", "name": "Jungle 1", "place": "Bennet Park", "osm": ["Jungle 1"], "near": [-84.8324, 42.5452, 0.2]},

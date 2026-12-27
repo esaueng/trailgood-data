@@ -132,6 +132,7 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
     if not quick:
         jobs += [
             ("dnr_places", f"{PLACES}/DNRRecreationSearchPointsOPENDATA/FeatureServer/0", {}, "OBJECTID"),
+            ("dnr_iron_belle", f"{DNR}/7", {}, "OBJECTID"),  # all of its route, also what is not built yet
             ("dnr_parks", f"{PLACES}/DNRManagementBoundariesOPENDATA/FeatureServer/8", {}, "OBJECTID"),
             *((f"dnr_{name}", f"{DNR}/{n}", {}, "OBJECTID") for name, n in MOTOR.items()),
             *((f"also_{name}", url, {"where": where}, oid) for name, (_, url, where, oid) in ALSO.items()),

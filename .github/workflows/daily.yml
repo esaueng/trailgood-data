@@ -30,6 +30,7 @@ env:
     .cache/*/basemap.pmtiles
     .cache/*/terrain.pmtiles
     .cache/dnr_places.json
+    .cache/dnr_iron_belle.json
     .cache/also_*.json
 
 jobs:

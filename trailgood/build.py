@@ -58,6 +58,14 @@ def closure_kind(status: str | None) -> str | None:
     return "reroute" if "reroute" in status.lower() else "closed"
 
 
+def told_closed(text: str) -> list[str]:
+    """The sentences of a description that say a trail or a part of it is closed, but not those only about hunters or riders."""
+    what = r"\b(trail|path|pathway|loop|route|section|segment|portion|bridge|boardwalk)s?"
+    shut = rf"{what}(\b.* (is|are|be|been|remains?|stays?)( \w+)?)? closed\b(?! to )"
+    walkers = r"\bclosed to ((?!\bopen\b).)*\b(hik|walk|foot|pedestrian|visitor|public|everyone|all (use|traffic|travel))"
+    return [s for s in re.split(r"(?<=[.!?])\s+", text) if re.search(f"{shut}|{walkers}", s, re.IGNORECASE)]
+
+
 def label(issues: list[str], sources: int, other_shows: float | None, reviewed: bool) -> str:
     if reviewed:
         return "checked"
@@ -97,10 +105,14 @@ def _between(a, b):
     return shapely.intersection(*(shapely.clip_by_rect(x, *box).buffer(LINK) for x in (a, b)))
 
 
+def _slack(claim: dict) -> float:
+    return max(claim["miles"] * CLAIM_SLACK, 0.25)
+
+
 def claim_issue(claim: dict, total: float, loop: float | None = None, ridden: float | None = None) -> str | None:
     """`ridden` is the length with the stretches that the agency has under the same description, but only for riders."""
     said, where = claim["miles"], claim.get("cite") or claim["url"]
-    slack = max(said * CLAIM_SLACK, 0.25)
+    slack = _slack(claim)
     if claim["measures"] == "longest_loop":
         if loop is None:
             return f"Published longest loop is {said:g} mi but we find no loop ({where})"
@@ -112,6 +124,15 @@ def claim_issue(claim: dict, total: float, loop: float | None = None, ridden: fl
         return None
     whole = "together these trails are" if len(claim["hikes"]) > 1 else "we measure"
     return f"Published length is {said:g} mi but {whole} {total:.1f} mi ({where})"
+
+
+def outvoted(claim: dict, total: float, labels: list[str]) -> bool:
+    """Whether two maps are to be believed rather than the length in the DNR's own description. `labels` are without it.
+
+    Not when even a walk there and back is shorter than that. Then what the maps agree on is a scrap of the trail.
+    """
+    whole = 2 * total >= claim["miles"] - _slack(claim)
+    return "record" in claim and claim["measures"] == "total" and whole and all(x == "sources_agree" for x in labels)
 
 
 def digest(geometry, access: dict, sections: list[dict] = ()) -> str:
@@ -330,7 +351,7 @@ class Build:
             [{"p": _named(f["p"]), "g": f["g"]} for f in _load(self.cache / f"{layer}.json") if for_walkers(f["p"])]
             for layer in ("dnr_closures", "dnr_reroutes")
         )
-        stray = {x["id"] for h in self.hikes for x in h.get("leave_out", [])}
+        stray = {x["id"] for h in self.hikes for x in h.get("leave_out", []) if "of" not in x}
         # The trail layers list a few closures that the closure layer does not.
         known = {f["p"]["GlobalID"] for f in self.closures} | stray
         self.closures += [
@@ -642,6 +663,27 @@ class Build:
             found.append(f"{length:.0f} m along {', '.join(names)}")
         return found if len(set(group)) == 1 else []
 
+    def _unfinished(self, whole, name: str) -> str | None:
+        """What the DNR's own map of the whole route of an unfinished trail has here besides `whole`.
+
+        None when that map does not join the parts of `whole`. Then something else is wrong.
+        """
+        mapped = _load(self.cache / f"{name}.json")
+        joined = shapely.union_all(shapely.buffer([whole, *(f["g"] for f in mapped)], NEAR / 2))
+        if shapely.intersects(whole, shapely.get_parts(joined)).sum() != 1:
+            return None
+        rest = {"of hiking route": [], "of bike route": [], "that are only proposed": []}
+        for f in mapped:
+            state, kind = f["p"]["IBTStatus"], f["p"]["IBTType"]
+            if "Proposed" in state + kind:
+                rest["that are only proposed"].append(f["g"])
+            elif state == "Existing":  # the others are ferries and spurs
+                rest["of hiking route" if "Hiking" in kind else "of bike route"].append(f["g"])
+        here = shapely.difference(self.area, whole.buffer(NEAR))
+        rest = {what: miles(shapely.intersection(shapely.union_all(lines), here)) for what, lines in rest.items()}
+        more = " and ".join(", ".join(f"{x:.0f} mi {what}" for what, x in rest.items() if x >= 0.5).rsplit(", ", 1))
+        return "The DNR's map of the whole route joins them" + (f". It also has {more} here" if more else "")
+
     def run(self) -> list[dict]:
         built, self.gone = [], []
         for h in self.hikes:
@@ -650,6 +692,8 @@ class Build:
             except Gone:
                 self.gone.append(h["id"])
         shapes, called = {h["id"]: h["_g"] for h in built}, {h["id"]: set(h.get("dnr", [])) for h in self.hikes}
+        for h in built:
+            h["blind_label"] = label(h["_before_claims"], len(h["sources"]), h["_shown"], False)
         for claim in self.claims:
             if not set(claim["hikes"]) <= shapes.keys():
                 continue
@@ -660,16 +704,19 @@ class Build:
             wanted = set().union(*(called[i] for i in claim["hikes"])) if "record" in claim else set()
             ridden = [f["g"] for names, f in self.ridden if names & wanted and f["p"].get("RecreationSearchTrailID") == claim["record"]]
             ridden = [p for g in (*ridden, together) for p in shapely.get_parts(g)] if ridden else None
-            issue = claim_issue(claim, miles(together), loop, ridden and miles(dissolve(ridden)))
-            for h in built:
-                if h["id"] in claim["hikes"]:
-                    h["published"].append({k: claim[k] for k in ("miles", "measures", "url")} | {"agrees": issue is None})
-                    if issue:
-                        h["_issues"].append(issue)
+            ours, meant = miles(together), [h for h in built if h["id"] in claim["hikes"]]
+            issue = claim_issue(claim, ours, loop, ridden and miles(dissolve(ridden)))
+            kept = issue and outvoted(claim, ours, [h["blind_label"] for h in meant])
+            for h in meant:
+                h["published"].append({k: claim[k] for k in ("miles", "measures", "url")} | {"agrees": issue is None})
+                if kept:
+                    all_of = " for these trails together" if len(meant) > 1 else ""
+                    h["remarks"].append(f"The DNR's description says {claim['miles']:g} mi{all_of}. Two maps agree on {ours:.1f} mi")
+                elif issue:
+                    h["_issues"].append(issue)
         for h in built:
             mark = digest(h["geometry"], h["access"], h["_sections"])
             sources, shown = len(h["sources"]), h["_shown"]
-            h["blind_label"] = label(h["_before_claims"], sources, shown, False)
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
             h["issues"], h["digest"] = h["_issues"], mark
         return built
@@ -748,6 +795,8 @@ class Build:
         if place and form.kind == "disconnected":
             # Several paths of one place, which need not meet.
             remarks.append(f"The {place} form {form.pieces} separate parts, up to {form.gap_m:.0f} m apart")
+        elif form.kind == "disconnected" and "whole_route" in h and (rest := self._unfinished(whole, h["whole_route"])):
+            remarks.append(f"The trail is in {form.pieces} separate parts here, up to {form.gap_m / 1000:.1f} km apart. {rest}")
         elif form.kind == "disconnected" and (ways := self._ways_between(whole)):
             remarks.append(f"The trail is in {form.pieces} separate parts. Between them: {'; '.join(ways)}")
         elif form.kind == "disconnected":
@@ -821,7 +870,9 @@ class Build:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
 
         theirs = [*extra, *(way for way, about in zip(added, links, strict=True) if about["source"] == "OpenStreetMap")]
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, None if drawn_by_osm else theirs)
+        about = self._about(h.get("about"))
+        told = told_closed(about["text"]) if about else []
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, None if drawn_by_osm else theirs, told)
         access["barred"] = conflict
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
         result = {
@@ -841,7 +892,7 @@ class Build:
             "access": access,
             "parking": self._parking(whole),
             "dogs": "unknown",
-            "about": self._about(h.get("about")),
+            "about": about,
             "sources": sources,
             "other_source_shows": None if shown is None else round(shown, 3),
             "links": links,
@@ -862,10 +913,11 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, links=(), inside=lambda line: True, theirs=None) -> tuple[dict, list[dict]]:
+    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, links=(), inside=lambda line: True, theirs=None, told=()) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is.
 
-        `theirs` are the stretches of `whole` that OpenStreetMap drew, or None when it drew all of it.
+        `theirs` are the stretches of `whole` that OpenStreetMap drew, or None when it drew all of it. `told` is what the
+        DNR's description says about a closure, which its list may not have.
         """
 
         def on_link(line) -> bool:
@@ -898,6 +950,7 @@ class Build:
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
         detours += [f for f in self.reroutes if inside(f["g"]) and self._trails(f["p"]) & names]
         lost = [p for p in self.undrawn if self._trails(p) & names.union(*(self._trails(f["p"]) for f in others))]
+        lost += [{"OpenClosedStatusNonmotor": "Closed", "PublicComments": sentence} for sentence in told]
         said = [f["p"] for f in shut + detours] + lost
         notes = sorted({" ".join(p["PublicComments"].split()) for p in said if p.get("PublicComments")})
         sections, placed, on, loose = [], not lost, [], []

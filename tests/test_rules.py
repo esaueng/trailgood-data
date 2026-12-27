@@ -4,7 +4,7 @@ import pytest
 import shapely
 
 from trailgood import claims, sources
-from trailgood.build import along, claim_issue, closure_kind, digest, label, undrawn
+from trailgood.build import along, claim_issue, closure_kind, digest, label, told_closed, undrawn
 from trailgood.elevation import climb
 from trailgood.pack import pack, verify
 
@@ -22,6 +22,26 @@ from trailgood.pack import pack, verify
 )
 def test_unknown_status_wording_counts_as_closed(status, kind):
     assert closure_kind(status) == kind
+
+
+@pytest.mark.parametrize(
+    ("text", "closed"),
+    [
+        ("The trail is closed until May.", True),
+        ("A portion of the pathway remains temporarily closed due to storm damage.", True),
+        ("The bridge on the north loop is closed!", True),
+        ("This area is closed to all visitors in winter.", True),
+        ("The trail is closed to hunting.", False),
+        ("The trail is closed to all motor vehicles.", False),
+        ("The trail is closed to snowmobiles but open to hikers.", False),
+        ("The loop is closed to all use.", True),
+        ("The park office is closed on Mondays.", False),
+        ("Trail closed: the dam broke.", True),
+        ("The trail passes a closed campground.", False),
+    ],
+)
+def test_what_a_description_says_about_a_closure(text, closed):
+    assert told_closed(f"A flat walk. {text} Bring water.") == ([text] if closed else [])
 
 
 def test_a_closure_without_a_line_is_noticed():

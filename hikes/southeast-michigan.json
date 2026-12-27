@@ -285,7 +285,7 @@
     {"id": "innovation-hills-park-trails", "name": "Innovation Hills Park trails", "place": "Oakland County", "park": "way/438201615"},
     {"id": "inwood-rustic-trails-blue-trail", "name": "Inwood Rustic Trails (Blue Trail)", "place": "Stony Creek Metropark", "osm": ["Inwood Rustic Trails (Blue Trail)"], "near": [-83.071, 42.7685, 0.1]},
     {"id": "inwood-rustic-trails-orange-trail", "name": "Inwood Rustic Trails (Orange Trail)", "place": "Stony Creek Metropark", "osm": ["Inwood Rustic Trails (Orange Trail)"], "near": [-83.0812, 42.7743, 0.5]},
-    {"id": "iron-belle-trail-southeast-michigan", "name": "Iron Belle Trail (Southeast Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-southeast-michigan", "name": "Iron Belle Trail (Southeast Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
     {"id": "island-ave-woods-trails", "name": "Island Ave Woods trails", "place": "Wayne County", "park": "way/1093190506"},
     {"id": "island-lake-paved-trail", "name": "Island Lake Paved Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake Paved Trail"], "about": "ff28e3f1-a46d-4bf1-a3df-13b22ef34f55"},
     {"id": "island-lake-river-trail", "name": "Island Lake River Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake River Trail"]},

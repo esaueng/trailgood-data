@@ -116,7 +116,7 @@
     {"id": "indian-lake-pathway-loop-3", "name": "Indian Lake Pathway - Loop 3", "place": "Lake Superior State Forest - Shingleton Unit", "osm": ["Indian Lake Pathway - Loop 3"], "near": [-86.4151, 46.0086, 0.1]},
     {"id": "indian-lake-trails", "name": "Indian Lake Trails", "place": "Indian Lake State Park", "dnr": ["Indian Lake Trails"], "about": "45949f0c-20da-4237-8b7c-da556310dd32"},
     {"id": "inner-trail", "name": "Inner Trail", "place": "Grand Island National Recreation Area", "osm": ["Inner Trail"], "near": [-86.6444, 46.5377, 0.1]},
-    {"id": "iron-belle-trail-central-upper-peninsula", "name": "Iron Belle Trail (Central Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"]},
+    {"id": "iron-belle-trail-central-upper-peninsula", "name": "Iron Belle Trail (Central Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
     {"id": "iron-mountain-park-trails", "name": "Iron Mountain Park trails", "place": "Dickinson County", "park": "way/545185065"},
     {"id": "iron-ore-heritage-trail", "name": "Iron Ore Heritage Trail", "place": "State trail, Marquette County", "dnr": ["Iron Ore Heritage Trail"], "osm": ["Iron Ore Heritage Trail"], "near": [-87.6301, 46.498, 32.9]},
     {"id": "jackalope", "name": "Jackalope", "place": "Dickinson County", "osm": ["Jackalope"], "near": [-87.9222, 45.7667, 0.1]},
