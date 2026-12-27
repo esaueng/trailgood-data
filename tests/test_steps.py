@@ -24,6 +24,7 @@ def cache(tmp_path, monkeypatch):
     (tmp_path / "r").mkdir()
     for name in FILES:
         (tmp_path / "r" / name).write_text("old")
+    (tmp_path / "overview.pmtiles").write_text("old")
     return tmp_path / "r"
 
 
@@ -36,10 +37,12 @@ def test_a_failed_download_leaves_every_file_as_it_was(cache, monkeypatch):
     monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(subprocess.CalledProcessError):
         steps.fetch(["r"])
-    assert [(cache / name).read_text() for name in FILES] == ["old"] * 3
+    overview = cache.parent / "overview.pmtiles"
+    assert [(cache / name).read_text() for name in FILES] == ["old"] * 3 and overview.read_text() == "old"
     monkeypatch.setattr(subprocess, "run", lambda command, **_: Path(command[3]).write_text("new"))
     steps.fetch(["r"])
     assert {p.name: p.read_text() for p in cache.iterdir()} == dict.fromkeys(FILES, "new")
+    assert overview.read_text() == "new"
 
 
 def test_a_pack_is_made_again_only_with_the_same_maps(tmp_path, monkeypatch):

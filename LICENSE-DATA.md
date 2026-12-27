@@ -1,6 +1,6 @@
 # Data license
 
-The hike data this project produces (`out/hikes.json`, `out/hikes.geojson`) and the files in `hikes/` and
+The hike data this project produces (`hikes.json`, `hikes.geojson` and the files made from them for apps) and the files in `hikes/` and
 `reviews/` are made available under the
 [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). They are compared with, and
 partly made from, OpenStreetMap data, which carries that license.

@@ -5,7 +5,7 @@ import json
 import sys
 
 from . import claims, propose, sources
-from .steps import CACHE, REGIONS, ROOT, build, fetch, spread
+from .steps import CACHE, REGIONS, ROOT, app_files, build, doubled_ids, fetch, spread
 
 
 def main() -> int:
@@ -31,9 +31,12 @@ def main() -> int:
         print("\n".join(problems) or "Every quoted claim is still on its page.")
         failed |= bool(problems)
     if args.step in ("build", "all"):
+        if doubled := doubled_ids():
+            sys.exit(f"More than one hike has the id {', '.join(doubled)}")
         for said, problems in spread(build, names):
             print("\n".join([said, *problems]))
             failed |= bool(problems) and not args.allow_unassigned
+        print(app_files() if set(names) == set(REGIONS) else "The files for the app need a build of every region, so they were not made.")
         print("Read out/<region>/report.md next.")
     return int(failed)
 

@@ -1,0 +1,208 @@
+"""The files for the app, from two made-up regions."""
+
+import base64
+import gzip
+import json
+import re
+from datetime import date
+from pathlib import Path
+
+import pytest
+import shapely
+
+from trailgood import appfiles, edition, output, steps
+
+AREAS = [{"id": i, "name": i.upper(), "counties": ["C"], "bbox": [-84, 44, -83, 46]} for i in ("east", "west")]
+READ = {"dnr_closures": "2026-12-27T09:00:00+00:00", "also_ottawa": "2026-12-20T09:00:00+00:00"}
+LINE = [[(-83.4, 45.0), (-83.41, 45.0), (-83.42, 45.00001), (-83.43, 45.01)], [(-83.43, 45.01), (-83.43, 45.02)]]
+
+
+def hike(name, status="unknown", sections=(), digest="a", as_of=None, parking=()):
+    access = {"status": status, "closed_miles": 0.0, "sections_placed": None, "reasons": [], "notes": []}
+    access |= {"season": None, "as_of": as_of, "barred": False}
+    known = dict.fromkeys(("walk_miles", "circuit_miles", "ends_apart_m", "road_miles", "climb_ft", "surface", "about", "other_source_shows"))
+    known |= {"id": name, "name": name.title(), "place": "Größe Park", "shape": "one_way", "trail_miles": 3.0}
+    known |= {"confidence": "unverified", "sources": ["OpenStreetMap"], "issues": [], "remarks": [], "links": []}
+    return known | {"access": access, "digest": digest, "parking": list(parking), "geometry": shapely.MultiLineString(LINE), "_sections": list(sections)}
+
+
+SHUT = {"kind": "closed", "status": "Temporarily Closed", "note": "Bridge out", "miles": 0.5, "on_route": True}
+SHUT |= {"geometry": shapely.multilinestrings([[(-83.400001, 45.000001), (-83.41, 45.0)]])}
+
+
+@pytest.fixture
+def build(tmp_path, monkeypatch):
+    out, maps = tmp_path / "out", tmp_path / "maps"
+    for area in AREAS:
+        (maps / area["id"]).mkdir(parents=True)
+        for kind in ("basemap", "terrain"):
+            (maps / area["id"] / f"{kind}.pmtiles").write_text(f"{kind} of {area['id']}")
+    (maps / "overview.pmtiles").write_text("all of it")
+
+    def make(day="2026-12-27", read=READ, listed=5, east=None, west=None):
+        class Clock(date):
+            @classmethod
+            def today(cls):
+                return date.fromisoformat(day)
+
+        monkeypatch.setattr(output, "date", Clock)
+        for area, hikes in zip(AREAS, (east or [hike("pine")], west or [hike("oak")]), strict=True):
+            output.write(hikes, [], area, read, {"dnr_closures": listed}, out / area["id"])
+        return appfiles.make(AREAS, out, maps), out / "app"
+
+    return make
+
+
+def opened(app, file):
+    data = (app / file["name"]).read_bytes()
+    assert data[:10] == b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"  # neither a name nor a time
+    return json.loads(gzip.decompress(data))
+
+
+def test_another_day_and_closure_change_only_the_closures(build):
+    first, _ = build()
+    later = {"dnr_closures": "2026-12-28T17:00:00+00:00", "also_ottawa": "2026-12-28T17:00:00+00:00"}
+    shut = hike("pine", "partly_closed", [SHUT], digest="b", as_of=later["dnr_closures"])
+    second, app = build("2026-12-28", later, 6, [shut])
+    assert [k for k in first if first[k] != second[k]] == ["closures"]
+    text = (app / second["regions"][0]["trails"]["name"]).read_bytes()
+    assert not re.search(rb"2026-|access|closed|digest|listed|retrieved", gzip.decompress(text))
+    again, _ = build("2026-12-28", later, 6, [shut])
+    assert again == second
+
+
+def test_a_changed_fact_changes_the_trails_of_its_region_only(build):
+    first, _ = build()
+    second, _ = build(west=[hike("oak") | {"trail_miles": 3.1}])
+    assert first["regions"][0] == second["regions"][0] and first["regions"][1]["trails"] != second["regions"][1]["trails"]
+    assert first["closures"] == second["closures"] and first["catalog"] != second["catalog"]
+
+
+def test_every_hike_says_what_is_known_about_closures(build):
+    draft, app = build(east=[hike("pine", "partly_closed", [SHUT]), hike("elm")])
+    found = opened(app, draft["closures"])
+    assert found["read"] == READ and set(found["hikes"]) == {"pine", "elm", "oak"}
+    assert found["hikes"]["elm"]["access"]["status"] == "unknown" and found["hikes"]["elm"]["sections"] == []
+    section = {k: SHUT[k] for k in ("kind", "status", "note", "on_route")}
+    assert found["hikes"]["pine"]["sections"] == [section | {"lines": [[[-83.400001, 45.000001], [-83.41, 45.0]]]}]
+
+
+def test_the_catalog_has_every_hike_and_nothing_about_closures(build):
+    draft, app = build(east=[hike("pine", "partly_closed", [SHUT])])
+    hikes = opened(app, draft["catalog"])["hikes"]
+    assert [(h["id"], h["region"]) for h in hikes] == [("pine", "east"), ("oak", "west")]
+    assert list(hikes[0]) == ["id", "region", *appfiles.FACTS, "point", "bbox", "line"]
+    assert "clos" not in json.dumps(hikes)
+    assert hikes[0]["bbox"] == [-83.43, 45.0, -83.4, 45.02] and hikes[0]["climb_ft"] is None
+
+
+def test_the_point_is_on_the_trail(build):
+    lot = {"lon": -83.4301, "lat": 45.021, "name": None, "osm": "node/1"}
+    draft, app = build(east=[hike("pine", parking=[lot]), hike("elm")])
+    by_parking, alone, _ = (h["point"] for h in opened(app, draft["catalog"])["hikes"])
+    assert by_parking == [-83.43, 45.02] and tuple(alone) in LINE[0]
+
+
+def test_a_box_is_never_smaller_than_the_trail():
+    box = appfiles.box_of(shapely.multilinestrings([[(-83.400001, 45.000001), (-83.300009, 45.100009)]]))
+    assert box == [-83.40001, 45.0, -83.3, 45.10001]
+
+
+def decoded(text):
+    """As the README tells it."""
+    numbers, n, shift = [], 0, 0
+    for c in text:
+        value = ord(c) - 63
+        n |= (value & 31) << shift
+        shift += 5
+        if value < 32:
+            numbers.append(~(n >> 1) if n & 1 else n >> 1)
+            n = shift = 0
+    lat = lon = 0
+    points = []
+    for a, b in zip(numbers[::2], numbers[1::2], strict=True):
+        lat, lon = lat + a, lon + b
+        points.append((lon / 1e5, lat / 1e5))
+    return points
+
+
+def test_lines_are_encoded_as_everyone_does():
+    # The example in Google's description of the format, which has the latitude first.
+    points = [(-120.2, 38.5), (-120.95, 40.7), (-126.453, 43.252)]
+    assert appfiles.encoded(points) == "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+    assert decoded(appfiles.encoded(points)) == points
+
+
+def test_the_example_in_the_readme():
+    text = (Path(__file__).parent.parent / "README.md").read_text()
+    line, points = re.search(r'"line": \["([^"]+)"\]` is one line through\s+`(\[\[.*?\]\])`', text).groups()
+    assert decoded(line) == [tuple(p) for p in json.loads(points)] and appfiles.encoded(json.loads(points)) == line
+
+
+def test_a_line_stays_near_the_route():
+    wavy = shapely.LineString([(-83.4 + i / 5000, 45 + (i % 7) / 9000) for i in range(300)])
+    loop = shapely.Point(-83.5, 45).buffer(0.001).exterior
+    route = shapely.MultiLineString([wavy, loop])
+    lines = [shapely.LineString(decoded(t)) for t in appfiles.outline(route)]
+    assert len(lines) == 2 and sum(len(x.coords) for x in lines) < 366
+    ours, theirs = (shapely.transform(shapely.union_all(g), lambda p: p * [78_700, 111_320]) for g in (lines, [route]))
+    assert ours.hausdorff_distance(theirs) < appfiles.OFF + 1
+
+
+def test_builds_that_do_not_belong_together_are_refused(build, tmp_path):
+    build()
+    output.write([hike("oak")], [], AREAS[1], READ | {"dnr_closures": "later"}, {}, tmp_path / "out" / "west")
+    with pytest.raises(RuntimeError, match="other downloads"):
+        appfiles.make(AREAS, tmp_path / "out", tmp_path / "maps")
+
+
+def test_an_id_is_used_once_in_the_whole_state(build, tmp_path, monkeypatch):
+    with pytest.raises(RuntimeError, match="the id pine"):
+        build(west=[hike("pine")])
+    assert steps.doubled_ids() == []
+    (tmp_path / "hikes").mkdir()
+    for name in ("east", "west"):
+        (tmp_path / "hikes" / f"{name}.json").write_text('{"hikes": [{"id": "pine"}]}')
+    monkeypatch.setattr(steps, "ROOT", tmp_path)
+    monkeypatch.setattr(steps, "REGIONS", ["east", "west"])
+    assert steps.doubled_ids() == ["pine"]
+
+
+@pytest.fixture
+def root(tmp_path):
+    (tmp_path / "regions").mkdir()
+    (tmp_path / "keys").mkdir()
+    for area in AREAS:
+        (tmp_path / "regions" / f"{area['id']}.json").write_text(json.dumps(area))
+    return tmp_path
+
+
+def test_an_edition_can_be_laid_out_and_bundled(build, root):
+    draft, _ = build()
+    folder = root / "edition"
+    first = appfiles.lay_out(folder, root / "out", root / "maps", root)
+    second = appfiles.lay_out(folder, root / "out", root / "maps", root)
+    assert second > first  # and with the same key, so that an update can be tried
+    body = edition.read((folder / edition.INDEX).read_bytes(), folder)
+    assert body["edition"] == second and list(body["regions"][0]) == ["id", "name", "counties", "bbox", "hikes", "trails", "basemap", "terrain"]
+    names = {f["name"] for f in edition.files(body)}
+    assert {p.name for p in folder.iterdir()} == names | {edition.INDEX, "throwaway.pub"} and len(names) == 10
+    appfiles.bundle(root / "bundle", folder, root)
+    assert {p.name for p in (root / "bundle").iterdir()} == {n for n in names if not n.startswith(("basemap", "terrain"))} | {edition.INDEX}
+    with pytest.raises(SystemExit):
+        appfiles.bundle(root / "bundle", folder, root)
+    (folder / draft["catalog"]["name"]).write_text("damaged")
+    with pytest.raises(ValueError, match="damaged"):
+        appfiles.bundle(root / "other", folder, root)
+
+
+def test_an_index_that_no_known_key_signed_is_refused(build, root):
+    build()
+    appfiles.lay_out(root / "edition", root / "out", root / "maps", root)
+    signed = (root / "edition" / edition.INDEX).read_bytes()
+    with pytest.raises(ValueError, match="No key"):
+        edition.read(signed, root / "keys")
+    outer = json.loads(signed)
+    outer["payload"] = base64.b64encode(base64.b64decode(outer["payload"]).replace(b'"hikes":1', b'"hikes":2')).decode()
+    with pytest.raises(ValueError, match="No key"):
+        edition.read(json.dumps(outer).encode(), root / "edition")
