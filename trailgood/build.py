@@ -62,21 +62,17 @@ def closure_kind(status: str | None) -> str | None:
 def told_closed(text: str) -> tuple[list[str], list[str]]:
     """The sentences of a description that say a trail or a part of it is closed, and those that say it closes every year.
 
-    Not those that are only about hunters or riders.
+    Not those that are only about hunters or riders, or about the hours of a day. Any doubt counts as closed now.
     """
     what = r"\b(trail|path|pathway|loop|route|section|segment|portion|bridge|boardwalk)s?"
     shut = rf"{what}(\b.* (is|are|be|been|remains?|stays?)( \w+)?)? closed\b(?! to )"
     walkers = r"\bclosed to ((?!\bopen\b).)*\b(hik|walk|foot|pedestrian|visitor|public|everyone|all (use|traffic|travel))"
-    again = r"\b(annually|seasonally|(each|every) (\w+ )?(year|season|winter|spring|summer|fall|autumn))\b"
-    habit = rf"{what}\b.* (closes(?! to )|close (each|every|in|for|from|during|at|after|on))\b"
-    now, yearly = [], []
-    for sentence in re.split(r"(?<=[.!?])\s+", text):
-        closed, comes_back, closes = (re.search(x, sentence, re.IGNORECASE) for x in (f"{shut}|{walkers}", again, habit))
-        if closed and not comes_back:
-            now.append(sentence)
-        elif closed or closes:
-            yearly.append(sentence)
-    return now, yearly
+    habit = rf"{what}\b.* (closes(?! to )|close (each|every|annually|seasonally|in|for|from|during|after|on|due))\b(?! (daily )?at (\d|dusk|dark|night|sunset))"
+    yearly = r"\bclose[ds]? (annually|seasonally|(each|every) (\w+ )?(year|season|winter|spring|summer|fall|autumn))\b"
+    cause = r"\b(due|because|until|now|currently|temporarily|immediately|today)\b"
+    found = [s for s in re.split(r"(?<=[.!?])\s+", text) if re.search(f"{shut}|{walkers}|{habit}", s, re.IGNORECASE)]
+    each_year = [s for s in found if re.search(yearly, s, re.IGNORECASE) and not re.search(cause, s, re.IGNORECASE)]
+    return [s for s in found if s not in each_year], each_year
 
 
 def label(issues: list[str], sources: int, other_shows: float | None, reviewed: bool) -> str:
@@ -418,7 +414,8 @@ class Build:
         self.area = to_metres(shapely.intersection(counties, shapely.box(*self.region["bbox"])))
         shapely.prepare(self.area)
         self.parks = {p["id"]: p for p in osm["parks"]}
-        self.places = {f["properties"]["ID"]: f["properties"] for f in json.loads((self.cache / "dnr_places.json").read_text())["features"]}
+        places = json.loads((self.cache / "dnr_places.json").read_text())
+        self.places = {f["properties"]["ID"]: f["properties"] for f in places["features"]}
         everywhere = {"Michigan DNR": self.dnr, "USDA Forest Service": self.usfs}
         everywhere |= {name: _load(self.cache / f"also_{key}.json") for key, (name, *_) in ALSO.items()}
         self.seasonal = {}  # closures that come back every year, without dates, and the lines they are for
@@ -454,7 +451,7 @@ class Build:
                 near = self.listed_shut.query(way, predicate="dwithin", distance=NEAR)
                 shut = shapely.union_all(shapely.buffer(self.listed_shut.geometries[near], NEAR))
                 self.still_open[k], self.listed_closed[k] = shapely.difference(way, shut), True
-        self.retrieved = {name: d["retrieved"] for name, d in downloads.items()}
+        self.retrieved = {name: d["retrieved"] for name, d in (downloads | {"dnr_places": places}).items()}
         self.listed = {name: len(d["features"]) for name, d in downloads.items()}
 
     def unassigned(self) -> list[str]:
@@ -684,7 +681,7 @@ class Build:
         mapped = _load(self.cache / f"{name}.json")
         parts = pieces(whole)
         lines = [*parts, *(f["g"] for f in mapped)]
-        near = shapely.STRtree(lines).query(lines, predicate="dwithin", distance=NEAR).T
+        near = shapely.STRtree(lines).query(lines, predicate="dwithin", distance=SNAP).T
         # That two parts are near each other does not join them. Something on the map has to.
         group = groups_of(len(lines), [(i, j) for i, j in near if max(i, j) >= len(parts)])
         if len(set(group[: len(parts)])) > 1:
@@ -694,7 +691,7 @@ class Build:
             state, kind = (f["p"].get(k) or "" for k in ("IBTStatus", "IBTType"))
             if "Proposed" in state + kind:
                 rest["that are only proposed"].append(f["g"])
-            elif state == "Existing":  # the others are ferries and spurs
+            elif state == "Existing" and ("Hiking" in kind or "Biking" in kind):  # the others are ferries and spurs
                 rest["of hiking route" if "Hiking" in kind else "of bike route"].append(f["g"])
         here = shapely.difference(self.area, whole.buffer(NEAR))
         rest = {what: miles(shapely.intersection(shapely.union_all(lines), here)) for what, lines in rest.items()}
@@ -1019,7 +1016,7 @@ class Build:
             "reasons": sorted({p["OpenClosedStatusNonmotor"] for p in said if closure_kind(p["OpenClosedStatusNonmotor"]) == "closed"}),
             "notes": notes,
             "season": sorted(seasons) or None,
-            "as_of": self.retrieved["dnr_closures"] if dnr or sections or lost else None,
+            "as_of": min(self.retrieved[k] for k in ("dnr_closures", *(["dnr_places"] if told else []))) if dnr or sections or lost else None,
         }
         return access, sections
 

@@ -115,7 +115,10 @@ def save(path: Path, url: str, features: list[dict]) -> None:
 
 
 def fetch_all(cache: Path, quick: bool = False) -> None:
-    """Everything, or with `quick` only what the agencies say, which is what closures come from."""
+    """Everything, or with `quick` only what the agencies say, which is what closures come from.
+
+    The closures must not wait for the descriptions, which come from another server. Then `quick` keeps the last ones.
+    """
     cache.mkdir(parents=True, exist_ok=True)
     forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
     jobs = [
@@ -140,7 +143,17 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
 
     def run(job):
         name, url, params, oid = job
-        save(cache / f"{name}.json", url, arcgis_features(url, params, oid))
+        path = cache / f"{name}.json"
+        try:
+            features = arcgis_features(url, params, oid)
+            if name == "dnr_places" and not features:
+                raise SourceError(f"{url}: no descriptions at all")
+        except (OSError, SourceError, ValueError) as error:
+            if not (quick and name == "dnr_places" and path.exists()):
+                raise
+            print(f"Keeping the descriptions of {json.loads(path.read_text())['retrieved']}: {error}")
+            return
+        save(path, url, features)
 
     def osm():
         target = cache / "osm.pbf"

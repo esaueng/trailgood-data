@@ -39,6 +39,12 @@ def test_unknown_status_wording_counts_as_closed(status, kind):
         ("Trail closed: the dam broke.", True),
         ("The trail passes a closed campground.", False),
         ("The trail is close to the road.", False),
+        ("The trail closes immediately due to flooding.", True),
+        ("The trail is closed due to flooding, but the park inspects the bridge annually.", True),
+        ("The trail closes each winter, and is closed now because of a storm.", True),
+        ("The trail is closed in winter.", True),
+        ("The trail closes at dusk.", False),
+        ("The trail to the lake closes daily at 10 p.m.", False),
         ("The path comes close to the river.", False),
         ("The trail has direct access to town and close proximity to the lake.", False),
         ("The trail is closed, and every visitor must turn back close to the dam.", True),
@@ -48,7 +54,7 @@ def test_what_a_description_says_about_a_closure(text, closed):
     assert told_closed(f"A flat walk. {text} Bring water.") == ([text] if closed else [], [])
 
 
-@pytest.mark.parametrize("text", ["For safety, this trail closes each winter season.", "The path is closed every spring.", "The north loops close in March."])
+@pytest.mark.parametrize("text", ["For safety, this trail closes each winter season.", "The path is closed every spring.", "The north loops close annually."])
 def test_what_a_description_says_about_a_closure_every_year(text):
     assert told_closed(f"A flat walk. {text} Bring water.") == ([], [text])
 
@@ -174,6 +180,36 @@ def test_short_answer_from_a_source_is_an_error():
         sources.arcgis_features("https://example.org/0", {}, "ID", fetch=fake)
     with pytest.raises(sources.SourceError):
         sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda _: b'{"error": {"code": 500}}')
+
+
+def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch):
+    answers = {}
+
+    def answer(url, params, oid):
+        found = answers["places" if "Points" in url else "other"]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    def read(name):
+        return json.loads((tmp_path / f"{name}.json").read_text())["features"]
+
+    monkeypatch.setattr(sources, "arcgis_features", answer)
+    failures = OSError("timed out"), sources.SourceError("error 500"), ValueError("no JSON"), []
+    for failure in failures:  # with no earlier copy there is nothing to go on with
+        answers.update(places=failure, other=[])
+        with pytest.raises((OSError, sources.SourceError, ValueError)):
+            sources.fetch_all(tmp_path, quick=True)
+    answers.update(places=["old"], other=["old"])
+    sources.fetch_all(tmp_path, quick=True)
+    for i, failure in enumerate(failures):
+        answers.update(places=failure, other=[i])
+        sources.fetch_all(tmp_path, quick=True)
+        assert (read("dnr_places"), read("dnr_closures")) == (["old"], [i])
+    answers.update(places=["new"], other=OSError("timed out"))
+    with pytest.raises(OSError, match="timed out"):
+        sources.fetch_all(tmp_path, quick=True)
+    assert read("dnr_places") == ["new"]
 
 
 def test_claims_need_their_exact_quote():

@@ -47,7 +47,7 @@ def hike(tmp_path, monkeypatch):
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
         places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text}}]
-        write(".cache/dnr_places.json", {"features": places})
+        write(".cache/dnr_places.json", {"retrieved": "2025-12-31", "features": places})
         build = Build(tmp_path, "r")
         hikes = build.run()
         assert build.faults(hikes) == []
@@ -177,9 +177,9 @@ def belle(state, kind, *points):
 def test_the_map_of_an_unfinished_trail_tells_what_is_between_its_parts(hike):
     trails = [dnr("A", (0, 0), (2000, 0)), dnr("A", (7000, 0), (8000, 0))]
     route = [
-        belle("Existing", "Biking", (0, 10), (3000, 10)),
-        belle("Proposed", "Biking", (3000, 10), (8000, 10)),
-        belle("Existing", "Hiking", (2000, 10), (2000, 5000)),
+        belle("Existing", "Biking", (0, 8), (3000, 8)),
+        belle("Proposed", "Biking", (3000, 8), (8000, 8)),
+        belle("Existing", "Hiking", (2000, 8), (2000, 5000)),
         belle("Existing", "Hiking And Biking", (2000, 5000), (2000, 12000)),  # leaves the region at 9000
     ]
     definition = {"dnr": ["A"], "whole_route": "dnr_iron_belle"}
@@ -194,16 +194,19 @@ def test_the_map_of_an_unfinished_trail_tells_what_is_between_its_parts(hike):
     issue = ["The lines form 2 separate pieces, up to 5000 m apart"]
     assert hike({"dnr": ["A"]}, trails, belle=route)["issues"] == issue
     assert hike(definition, trails, belle=route[:1])["issues"] == issue
-    assert hike(definition, [trails[0], dnr("A", (2020, 0), (3000, 0))], belle=[])["issues"]  # the map shows nothing
-    away = belle("Proposed", "Biking", (3000, 60), (8000, 60))
+    close = [trails[0], dnr("A", (2020, 0), (3000, 0))]
+    same = [belle("Existing", "Hiking", (0, 0), (2000, 0)), belle("Existing", "Hiking", (2020, 0), (3000, 0))]
+    for shown in ([], same):  # nothing, or the same gap
+        assert hike(definition, close, belle=shown)["issues"]
+    away = belle("Proposed", "Biking", (3000, 30), (8000, 30))
     assert hike(definition, trails, belle=[route[0], away])["issues"] == issue
 
 
 def test_a_finished_map_of_a_whole_route_has_nothing_to_add(hike):
     trails = [dnr("A", (0, 0), (2000, 0)), dnr("A", (7000, 0), (8000, 0))]
     ferry = belle("Connector", "Hiking", (2000, 0), (7000, 0))
-    unsaid = dnr(None, (2000, 0), (7000, 0), IBTStatus=None)
-    for route in ([ferry], [unsaid]):
+    unsaid = [dnr(None, (2000, 0), (7000, 0), **x) for x in ({"IBTStatus": None}, {"IBTStatus": "Existing", "IBTType": None})]
+    for route in ([ferry], *([x] for x in unsaid)):
         found = hike({"dnr": ["A"], "whole_route": "dnr_iron_belle"}, trails, belle=route)
         assert found["remarks"] == ["The trail is in 2 separate parts here, up to 5.0 km apart. The DNR's map of the whole route joins them"]
 
@@ -943,11 +946,13 @@ def test_a_closure_that_only_the_description_tells(hike):
     trails, text = [dnr("A", (0, 0), (3000, 0))], "Note: this <b>trail</b> is closed to through hikes. It is flat."
     found = hike({"dnr": ["A"], "about": "d"}, trails, text=text)["access"]
     assert (found["status"], found["sections_placed"], found["closed_miles"]) == ("partly_closed", False, 0)
+    assert found["as_of"] == "2025-12-31"  # of the description, which can be older than the list
     assert found["notes"] == ["Note: this trail is closed to through hikes."] and found["reasons"] == ["Closed"]
     assert hike({"dnr": ["A"], "about": "d"}, trails, text="This area is closed to hunting.")["access"]["status"] == "no_closure_listed"
     assert hike({"dnr": ["A"]}, trails, text=text)["access"]["status"] == "no_closure_listed"  # about another trail
     yearly = hike({"dnr": ["A"], "about": "d"}, trails, text="Flat. This trail closes each winter season.")["access"]
     assert (yearly["status"], yearly["notes"]) == ("no_closure_listed", ["This trail closes each winter season."])
+    assert yearly["as_of"] == "2026-01-01"
 
 
 def test_trails_from_the_other_layers_of_the_dnr(hike):
