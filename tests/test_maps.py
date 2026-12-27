@@ -9,7 +9,15 @@ from trailgood import maps
 
 pytest.importorskip("pypdf")
 from pypdf import PdfWriter
-from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
+from pypdf.generic import (
+    ArrayObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+    NumberObject,
+    TextStringObject,
+)
 
 UTM = Transformer.from_crs(4326, 26916, always_xy=True)
 EAST, NORTH, METRES = 600000, 5100000, 50  # the corner of the page, and what one point on it covers
