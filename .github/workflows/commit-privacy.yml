@@ -13,22 +13,29 @@ jobs:
   commit-privacy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check commit identities, paths and contents
+      # Not actions/checkout: it prints branch names and the last commit message before anything has checked them.
+      - name: Fetch the whole history quietly
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # The scanner on the base goes first, so that a pull request which changes the scanner still meets the old rules.
+          git init -q -b check .
+          git -c credential.helper='!gh auth git-credential' fetch -q --no-tags \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$HEAD_SHA" ${BASE:+"$BASE"}
+          git checkout -q --detach "$HEAD_SHA"
+      - name: Check commit identities, paths and contents
+        run: |
+          # The scanner on the base goes first: a pull request which changes the scanner still meets the old rules.
           scanner=tools/commit_privacy.py
-          if [[ -n "$BASE" && -n "$(git ls-tree "$BASE" -- "$scanner")" ]]; then
-            git cat-file blob "$BASE:$scanner" > "$RUNNER_TEMP/commit_privacy.py"
-            python3 -I "$RUNNER_TEMP/commit_privacy.py" "$HEAD_SHA"
+          if [[ -n "$BASE" ]]; then
+            old=$(git ls-tree "$BASE" -- "$scanner")
+            if [[ -n "$old" ]]; then
+              git cat-file blob "$BASE:$scanner" > "$RUNNER_TEMP/commit_privacy.py"
+              python3 -I "$RUNNER_TEMP/commit_privacy.py" "$HEAD_SHA"
+            fi
           fi
           python3 -I "$scanner" "$HEAD_SHA"
       - name: Test the rules with made-up data
