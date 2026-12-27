@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from .geometry import STUB, dissolve, join
+from .geometry import GRID, STUB, dissolve, join
 
 REACH = 250.0  # m: how far from its drawing a trail is looked for
 HOLE = 150.0  # m: a line that ends this near another one can go on there. The hole itself is never drawn
@@ -51,12 +51,16 @@ def _holes(edges: list) -> tuple[dict, list]:
 
 class _Paths:
     def __init__(self, lines):
-        edges = [p for p in shapely.get_parts(join(dissolve(lines))) if p.length > 0]
+        mapped = dissolve(lines)
+        edges = [p for p in shapely.get_parts(join(mapped)) if p.length > 0]
         cuts, holes = _holes(edges)
-        self.edges = [part for i, p in enumerate(edges) for part in _cut(p, cuts[i])]
-        self.real = len(self.edges)  # what comes after these is a hole
-        self.edges += holes
-        self.long = [p.length * (1 if i < self.real else AVOID) for i, p in enumerate(self.edges)]
+        edges = [part for i, p in enumerate(edges) for part in _cut(p, cuts[i])]
+        real = shapely.covered_by(edges, mapped.buffer(GRID))
+        gaps = [p for p, is_real in zip(edges, real, strict=True) if not is_real]  # between lines that end at one junction
+        self.edges = [p for p, is_real in zip(edges, real, strict=True) if is_real]
+        self.real = len(self.edges)  # what comes after these is not mapped
+        self.long = [p.length for p in [*self.edges, *gaps]] + [AVOID * p.length for p in holes]
+        self.edges += gaps + holes
         self.tree = shapely.STRtree(self.edges)
         self.ends = [(p.coords[0], p.coords[-1]) for p in self.edges]
         self.next = defaultdict(list)

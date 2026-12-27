@@ -19,7 +19,7 @@ import json
 import sys
 import tempfile
 from datetime import UTC, datetime
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 
 import numpy as np
@@ -92,6 +92,10 @@ def fitted(points: list[dict], found: dict[frozenset, list]):
         ground[i] = spots[i][int(away.argmin())]
     alone = [~np.eye(len(points), dtype=bool)[i] for i in range(len(points))]
     without = [fit(others) for others in alone]
+    # A place that is given twice would vouch for itself.
+    for i, j in combinations(range(len(points)), 2):
+        if np.hypot(*(ground[i] - ground[j])) < SAME:
+            raise ValueError(f"{', and '.join(' and '.join(points[k]['roads']) for k in (i, j))} are one place")
     miss = [float(np.hypot(*(page[i] @ others - ground[i]))) for i, others in enumerate(without)]
     if (worst := max(miss)) > WORST:
         roads = " and ".join(points[int(np.argmax(miss))]["roads"])
@@ -120,7 +124,7 @@ def inked(picture, colour, within: int, dash: int = 0) -> np.ndarray:
 
 
 def _depth(ink: np.ndarray, most: int = 40) -> np.ndarray:
-    """How many pixels each one is from the edge of the ink."""
+    """How many pixels each one is from the edge of the ink, up to `most`."""
     depth, left = np.zeros(ink.shape, dtype=np.int16), np.pad(ink, 1)
     while left.any() and most:
         depth += left[1:-1, 1:-1]
@@ -171,14 +175,14 @@ def _leg(ink: np.ndarray, a: tuple[int, int], b: tuple[int, int]) -> list[tuple[
     return [(row + top, column + left) for row, column in reversed(way)]
 
 
-def follow(ink: np.ndarray, points: list, metres: float) -> tuple[np.ndarray, float]:
-    """The line of ink along these points, in pixels, and the share of it that is on the ink."""
+def follow(ink: np.ndarray, thin: np.ndarray, points: list, metres: float) -> tuple[np.ndarray, float]:
+    """The line of ink along these points, in pixels, and the share of it that is on the ink where that is `thin`."""
     stops = [_onto(ink, p) for p in points]
     way = [stops[0]]
     for a, b in pairwise(stops):
         way += _leg(ink, a, b)[1:]
     rows, columns = np.array(way).T
-    on = ink[rows, columns]
+    on = thin[rows, columns]
     missing, longest = 0, 0
     for step in on:
         missing = 0 if step else missing + 1
@@ -232,15 +236,17 @@ def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tupl
     fit, without, miss, known = fitted(plan["points"], found)
     metres = float(np.sqrt(abs(np.linalg.det(fit[:2]))))
     ink = inked(picture, **plan["ink"])
+    # An area of the same colour, or the paper itself, is no line. A trail could be anywhere in it.
+    depth = _depth(ink, int(LINK / metres) + 1)
+    thin = ink & (2 * depth * metres <= LINK)
     lines, shares = [], []
     for name, ways in plan["trails"].items():
         for points in ways:
-            line, share = follow(ink, points, metres)
+            line, share = follow(ink, thin, points, metres)
             if not known.covers(shapely.LineString(line)):
                 raise ValueError(f"{name} is too far outside the road crossings")
             lines.append((name, line))
             shares.append(share)
-    depth = _depth(ink)
     width = 2 * float(np.median([depth[int(y), int(x)] for _, line in lines for x, y in line if ink[int(y), int(x)]]))
     every = np.vstack([line for _, line in lines])
     sway = max(float(np.hypot(*(on_ground(every, other) - on_ground(every, fit)).T).max()) for other in without)

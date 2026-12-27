@@ -61,6 +61,11 @@ def test_a_hole_in_a_path_is_passed_and_never_drawn(hole):
     assert same(got, west, east)
 
 
+def test_a_gap_at_a_junction_is_passed_and_never_drawn():
+    trail = [[(0, 0), (1000, 0)], [(1008, 0), (2000, 0)], [(1500, 9), (1500, 800)]]
+    assert same(found([[(0, 30), (2000, 30)], [(1500, 30), (1500, 800)]], trail), *trail)
+
+
 def test_a_real_path_goes_before_a_hole():
     """The first path ends 40 m from the last one, but another one leads there."""
     paths = [[(0, 0), (950, 0)], [(950, 0), (950, 50), (1040, 50), (1040, 0)], [(1040, 0), (2000, 0)]]

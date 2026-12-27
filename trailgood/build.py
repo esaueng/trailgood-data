@@ -788,12 +788,12 @@ class Build:
             return self.area.intersects
         if "picture" not in h:
             return lambda line: True
-        around = whole.buffer(NEAR)
+        on, around = whole.buffer(TOUCH, cap_style="flat"), whole.buffer(NEAR)
 
         def follows(line) -> bool:
             """Another path that only begins or crosses here is seldom this near for so long."""
-            near = max((p.length for p in _lines(shapely.intersection(line, around))), default=0)
-            return near > min(3 * NEAR, line.length / 2)
+            exact, near = (max((p.length for p in _lines(shapely.intersection(line, x))), default=0) for x in (on, around))
+            return exact > STEP or near > min(3 * NEAR, line.length / 2)
 
         return follows
 

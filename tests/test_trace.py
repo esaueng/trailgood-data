@@ -120,6 +120,28 @@ def test_a_line_that_leaves_the_ink_is_refused(way, gap, match):
         trace.traced(picture(gap=gap), plan(trails={"Green Trail": [way]}), roads())
 
 
+@pytest.mark.parametrize("colour", ["white", "wood"])
+def test_a_colour_that_is_an_area_and_no_line_is_refused(colour):
+    image = picture()
+    if colour == "wood":  # the trail goes through a forest of its own colour
+        ImageDraw.Draw(image).rectangle((200, 60, 380, 300), fill=GREEN)
+    ink = {"colour": [255, 255, 255], "within": 30} if colour == "white" else plan()["ink"]
+    with pytest.raises(ValueError, match="of the line is on"):
+        trace.traced(image, plan(ink=ink), roads())
+
+
+def test_a_crossing_counts_once():
+    """Twice the same one would vouch for itself when the other is left out."""
+    three = [p for p in plan()["points"] if p["roads"] in (["A", "1"], ["A", "3"], ["B", "2"])]
+    wrong = {frozenset(("A", "3")): [shapely.Point(ground(810, 40))]}
+    with pytest.raises(ValueError, match="one place"):
+        trace.traced(picture(), plan(points=three * 2), roads() | wrong)
+    # Three roads meet in one place. Their pairs are one crossing.
+    found = roads() | {frozenset(("A", "C")): roads()[frozenset(("A", "1"))]}
+    with pytest.raises(ValueError, match="A and 1, and A and C are one place"):
+        trace.traced(picture(), plan(points=[*plan()["points"], {"at": [51, 41], "roads": ["A", "C"]}]), found)
+
+
 def test_a_name_printed_over_a_trail_does_not_end_it():
     (_, line), about = *trace.traced(picture(gap=(350, 190, 362, 212)), plan(), roads())[0], None
     assert to_metres(line).length == pytest.approx(shapely.LineString(TRAIL).length * METRES, rel=0.02)

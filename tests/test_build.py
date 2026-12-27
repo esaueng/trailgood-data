@@ -1384,6 +1384,19 @@ def test_closures_of_other_paths_with_the_same_name_are_not_on_a_pictured_trail(
         assert found["access"]["status"] == "partly_closed" and found["access"]["closed_miles"] > 0.05
 
 
+@pytest.mark.parametrize(("off", "on"), [(0, 40), (0, 8), (4, 60)])
+def test_a_closure_that_covers_only_the_end_of_a_pictured_trail_counts(hike, off, on):
+    shut = dnr("A", (2000 + off, 900 - on), (2000 + off, 900), (2900, 900), number=5, OpenClosedStatusNonmotor="Temporarily Closed")
+    access = hike(NORTH, [*PATHS, dnr("A", (2000, 900), (2900, 900), number=4)], closures=[shut], picture=DRAWN)["access"]
+    assert access["status"] == "partly_closed" and access["closed_miles"] >= round(on / 1609.344, 2)
+
+
+def test_a_small_gap_in_the_lines_is_not_drawn(hike):
+    paths = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1008, 0), (2000, 0), (2000, 900))]
+    found = hike(NORTH, paths, picture=DRAWN)
+    assert found["shape"] == "one_way" and not to_metres(found["geometry"]).dwithin(shapely.Point(ORIGIN.x + 1004, ORIGIN.y), 3.5)
+
+
 def test_a_closed_link_of_a_pictured_trail_counts(hike):
     """The drawing of the side path begins 80 m from the trail. The closed segment with the same name fills that."""
     side, status = ((1000, 0), (1000, -90)), {"OpenClosedStatusNonmotor": "Temporarily Closed"}
