@@ -1,7 +1,9 @@
 """Downloading, without the network."""
 
 import json
+import runpy
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -40,7 +42,7 @@ def test_a_failed_download_leaves_every_file_as_it_was(cache, monkeypatch):
     assert {p.name: p.read_text() for p in cache.iterdir()} == dict.fromkeys(FILES, "new")
 
 
-def test_a_pack_is_made_again_only_with_the_same_maps(tmp_path):
+def test_a_pack_is_made_again_only_with_the_same_maps(tmp_path, monkeypatch):
     maps, out = tmp_path / "maps", tmp_path / "out"
     maps.mkdir()
     out.mkdir()
@@ -48,10 +50,20 @@ def test_a_pack_is_made_again_only_with_the_same_maps(tmp_path):
         (maps / name).write_text("map")
     for name in pack.DATA:
         (out / name).write_text(json.dumps({"region": "r"}))
-    pack.pack("r", maps, out).unlink()
-    assert pack.again("r", maps, out).exists()
+    with zipfile.ZipFile(pack.pack("r", maps, out)) as z:
+        built = z.read("manifest.json").decode()
+    (out / "manifest.json").write_text(built)
+    (out / "r.zip").unlink()
+
+    def publish():
+        monkeypatch.setattr("sys.argv", ["pack", "r", str(maps), str(out)])
+        runpy.run_path(pack.__file__, run_name="__main__")
+
+    publish()
+    assert (out / "r.zip").exists()
+    (out / "r.zip").unlink()
     (maps / "terrain.pmtiles").write_text("another map")
     for _ in range(2):  # trying again does not help
-        with pytest.raises(ValueError, match="not the maps"):
-            pack.again("r", maps, out)
-    assert not (out / "r.zip").exists()
+        with pytest.raises(ValueError, match="not the files"):
+            publish()
+    assert (out / "manifest.json").read_text() == built and not (out / "r.zip").exists()

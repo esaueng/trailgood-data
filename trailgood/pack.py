@@ -23,7 +23,8 @@ MAPS = ("basemap.pmtiles", "terrain.pmtiles")
 DATA = ("hikes.json", "hikes.geojson", "closures.geojson")
 
 
-def pack(region_id: str, maps: Path, out: Path) -> Path:
+def pack(region_id: str, maps: Path, out: Path, built: str | None = None) -> Path:
+    """Writes the pack. With `built`, the manifest of an earlier one, only if every file is still the same."""
     files = {name: out / name for name in DATA} | {name: maps / name for name in MAPS}
     built_for = json.loads(files["hikes.json"].read_text())["region"]
     if built_for != region_id:
@@ -32,11 +33,13 @@ def pack(region_id: str, maps: Path, out: Path) -> Path:
     for name, path in files.items():
         with path.open("rb") as f:
             manifest["files"][name] = {"bytes": path.stat().st_size, "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    manifest = json.dumps(manifest, indent=1)
+    if built is not None and built != manifest:
+        raise ValueError(f"{region_id}: these are not the files that the build used")
     target = out / f"{region_id}.zip"
     part = target.with_suffix(".part")
     with zipfile.ZipFile(part, "w") as z:
-        z.writestr("manifest.json", json.dumps(manifest, indent=1))
+        z.writestr("manifest.json", manifest)
         z.writestr("ATTRIBUTION.txt", ATTRIBUTION)
         for name, path in files.items():
             squeeze = zipfile.ZIP_STORED if name in MAPS else zipfile.ZIP_DEFLATED
@@ -53,17 +56,6 @@ def verify(path: Path) -> None:
                 raise ValueError(f"{name} in {path.name} is damaged")
 
 
-def again(region_id: str, maps: Path, out: Path) -> Path:
-    """The pack that the build made, from files that were stored apart since. They must be the very same files."""
-    built = (out / "manifest.json").read_text()
-    packed = pack(region_id, maps, out)
-    if (out / "manifest.json").read_text() != built:
-        (out / "manifest.json").write_text(built)
-        packed.unlink()
-        raise ValueError(f"{region_id}: these are not the maps that the data was built with")
-    verify(packed)
-    return packed
-
-
 if __name__ == "__main__":
-    again(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    region, maps, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+    verify(pack(region, maps, out, (out / "manifest.json").read_text()))

@@ -127,3 +127,12 @@ def test_a_hike_that_would_not_be_proposed_today_still_covers_its_ground(propose
     mine = {"id": "heron", "name": "Heron Trail", "place": "Here", "osm": ["Heron Trail"], "near": [-83.43, 45.12, 9.0]}
     assert ids(proposed(osm=osm, parks=parks)["west"]) == ["heron-park-trails"]
     assert ids(proposed(osm=osm, parks=parks, hikes=[mine])["west"]) == ["heron"]
+
+
+def test_a_trail_in_a_private_park_is_not_proposed(proposed):
+    osm = [way(1, (0, 100), (2000, 100), name="Club Trail"), way(2, (0, 200), (2000, 200), name="Town Trail", foot="yes")]
+    # The park leaves out a speck at one end of both.
+    parks = [{"id": "way/9", "tags": {"name": "Club", "access": "private"}, "area": square(0.03, 0, 3000).wkt}]
+    assert ids(proposed(osm=osm, parks=parks)["west"]) == ["town-trail"]
+    parks[0]["tags"]["access"] = "yes"
+    assert ids(proposed(osm=osm, parks=parks)["west"]) == ["club-trail", "town-trail"]

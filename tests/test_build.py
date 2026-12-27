@@ -299,17 +299,65 @@ def test_a_path_for_customers_does_not_confirm_a_trail(hike):
     assert hike({"dnr": ["A"]}, trails, beside)["confidence"] == "sources_agree"
 
 
-@pytest.mark.parametrize("definition", [{"park": "way/9"}, {"osm": ["A"]}])
-def test_the_paths_of_a_private_park_are_private(hike, definition):
-    area = shapely.Polygon(line((-50, -500), (3050, -500), (3050, 500), (-50, 500))).wkt
+def square(x, y, wide, high):
+    return shapely.Polygon(line((x, y), (x + wide, y), (x + wide, y + high), (x, y + high))).wkt
 
-    def built(access, **tags):
-        park = {"id": "way/9", "tags": {"name": "P", **access}, "area": area}
-        return hike(definition, osm=[way(1, (0, 0), (2000, 0), name="A", **tags), way(2, (0, 5000), (900, 5000))], parks=[park])
 
-    assert built({})["trail_miles"] == built({"access": "private"}, foot="yes")["trail_miles"] == pytest.approx(1.24, abs=0.01)
+def test_a_park_that_becomes_private(hike):
+    # Most of the path is outside, so no share of it can decide.
+    osm = [way(1, (0, 0), (1800, 0), name="A"), way(2, (0, 5000), (900, 5000), name="A", foot="yes")]
+
+    def built(definition, access="private"):
+        park = {"id": "way/9", "tags": {"name": "P", "access": access}, "area": square(-50, -500, 550, 1000)}
+        return hike(definition, osm=osm, parks=[park])["trail_miles"]
+
+    assert built({"park": "way/9"}, "yes") == pytest.approx(520 / 1609.344, abs=0.01)
     with pytest.raises(IndexError):  # it is left out
-        built({"access": "private"})
+        built({"park": "way/9"})
+    assert built({"osm": ["A"]}, "yes") == pytest.approx(2700 / 1609.344, abs=0.01)
+    assert built({"osm": ["A"]}) == pytest.approx((1300 + 900) / 1609.344, abs=0.01)
+
+
+@pytest.mark.parametrize("access", ["yes", "private"])
+def test_a_crossing_in_a_private_park_does_not_close_a_gap(hike, access):
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1042, 0), (2000, 0))]
+    park = {"id": "way/9", "tags": {"name": "P", "access": access}, "area": square(900, -500, 300, 1000)}
+    away = [way(2, (0, 400), (900, 400))]
+    found = hike({"dnr": ["A"]}, trails, away, [way(1, (1000, 0), (1042, 0))], parks=[park])
+    assert bool(found["links"]) == (access == "yes")
+
+
+def test_a_path_that_touches_a_private_park_stays_open(hike):
+    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(400, -2, 8, 500)}
+    assert hike({"osm": ["A"]}, osm=[way(1, (0, 0), (1000, 0), name="A")], parks=[park])["shape"] == "one_way"
+
+
+def test_a_narrow_private_park_is_private_too(hike):
+    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(-50, -4, 1100, 8)}
+    with pytest.raises(IndexError):  # it is left out
+        hike({"osm": ["A"]}, osm=[way(1, (0, 0), (1000, 0), name="A")], parks=[park])
+
+
+def test_a_winding_hike_beside_a_closure(hike):
+    # Most of the hike is near the closure, though little of the closure is near the hike.
+    bends = [(x + dx, y) for x in range(0, 120, 30) for dx, y in ((0, 0), (0, 60), (15, 60), (15, 0))]
+    osm = [way(1, *bends, (120, 0), name="A")]
+    found = hike({"osm": ["A"]}, osm=osm, closures=[dnr("B", (-900, 20), (900, 20), **CLOSED)])
+    assert found["access"]["status"] == "partly_closed"
+
+
+def test_only_the_path_a_closure_is_drawn_on_counts(hike):
+    osm = [way(1, (0, 0), (3000, 0), name="A"), way(2, (0, 20), (3000, 20), name="A")]
+    access = hike({"osm": ["A"]}, osm=osm, closures=[dnr("B", (0, 0), (3000, 0), **CLOSED)])["access"]
+    assert access["sections_placed"] and access["status"] == "partly_closed"
+    assert access["closed_miles"] == pytest.approx(3000 / 1609.344, abs=0.02)
+
+
+def test_a_path_that_becomes_private_cancels_a_review(hike):
+    trails, path = [dnr("A", (0, 0), (3000, 0))], ((0, 0), (3000, 0))
+    before, after = (hike({"dnr": ["A"]}, trails, [way(1, *path, **tags)]) for tags in ({}, {"access": "private"}))
+    assert not before["access"]["barred"] and after["access"]["barred"]
+    assert before["digest"] != after["digest"]
 
 
 def test_contradictions_are_noticed(hike, monkeypatch):

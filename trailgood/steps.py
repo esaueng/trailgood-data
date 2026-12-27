@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -67,6 +68,8 @@ def build(name: str) -> tuple[str, list[str]]:
     output.write(hikes, unassigned, made.region, made.retrieved, made.listed, out, made.gone)
     packed = pack.pack(name, CACHE / name, out)
     pack.verify(packed)
+    with zipfile.ZipFile(packed) as z:  # for the publishing job, which makes the pack again
+        (out / "manifest.json").write_bytes(z.read("manifest.json"))
     said = f"{name}: {len(hikes)} hikes {dict(Counter(h['confidence'] for h in hikes))}, {packed.stat().st_size / 1e6:.0f} MB"
     problems = [f"{name}: no hike uses {n}. Add it to hikes/ or to `skipped`." for n in unassigned]
     return said, problems + [f"{name}: no source shows {i} as open to walkers any more" for i in made.gone]

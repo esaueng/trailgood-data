@@ -8,7 +8,7 @@ per region with everything an app needs offline.
 
 Every trail the Michigan DNR and the Forest Service list for people on foot is a hike, or is skipped with a reason.
 Trails and parks that only OpenStreetMap has are added when they are long enough to walk for their own sake, without
-those it marks as private or informal, or as made for motors or golf. A path in a private park counts as private. Being
+those it marks as private or informal, or as made for motors or golf. The part of a path that lies in a private park counts as private. Being
 listed does not mean being right: most of those are `unverified`, and the label says so.
 
 > Not a substitute for posted signs or official notices. Trails change and close.
@@ -72,6 +72,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
   closure listed for another trail that runs along this one. A detour of another trail does not.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
+- `access.barred`: `true` when OpenStreetMap says that more than a tenth of an agency's trail is not open to everyone.
 - `about`: the DNR's own description of the trail, or `null`.
 - `published`: lengths other people state, and whether ours agrees.
 - `dogs`: `unknown` until there is a source to cite.

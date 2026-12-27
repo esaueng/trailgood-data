@@ -13,7 +13,7 @@ from pathlib import Path
 
 # Below this share of the closures listed before, a broken download is likelier than that many reopened trails.
 FEWEST = 0.5
-ACCESS = ("status", "closed_miles", "reasons", "notes", "season", "sections_placed")
+ACCESS = ("status", "closed_miles", "reasons", "notes", "season", "sections_placed", "barred")
 ROUTE = ("name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "confidence", "issues", "sources")
 
 

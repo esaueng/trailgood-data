@@ -644,7 +644,9 @@
     {"id": "zibiw-s-nature-area-trails", "name": "Zibiwés Nature Area trails", "place": "Wayne County", "park": "way/406937427"}
   ],
   "skipped": {
-    "osm": {},
+    "osm": {
+      "Chase Trail": "In a park that OpenStreetMap marks as private, though it says people may walk the trail."
+    },
     "dnr": {
       "Holly Short Cut Trail": "Shorter than a tenth of a mile.",
       "Holly West Long Loop Return": "Shorter than a tenth of a mile.",

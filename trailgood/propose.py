@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from .build import NEAR, _load, dnr_trails, inherit_access, park_paths, stands_for
+from .build import NEAR, _load, dnr_trails, mapped_paths, park_paths, stands_for
 from .geometry import METRES_PER_MILE, covered, dissolve, to_degrees, to_metres
 from .osm import informal, on_foot, road
 from .sources import MOTOR
@@ -111,9 +111,8 @@ class Region:
         self.area = shapely.simplify(self.area, 20)
         self.counties = {c: shapely.simplify(a, 20) for c, a in self.counties.items()}
         shapely.prepare(self.area)
-        self.osm, self.routes, self.parks = osm["trails"], osm["routes"], osm["parks"]
-        self.lines = to_metres(np.array([shapely.linestrings(t["line"]) for t in self.osm], dtype=object))
-        inherit_access(self.osm, self.lines, self.parks)
+        self.routes, self.parks = osm["routes"], osm["parks"]
+        self.osm, self.lines = mapped_paths(osm["trails"], self.parks)
         self.outlines = shapely.make_valid(to_metres(np.array([shapely.from_wkt(p["area"]) for p in self.parks], dtype=object)))
         shapely.prepare(self.outlines)
         self.outline_tree = shapely.STRtree(self.outlines)
@@ -374,14 +373,15 @@ class Proposals:
         return [p for g, close in zip(lines, near, strict=True) if close for p in shapely.get_parts(g)]
 
     def _names(self, region: Region) -> dict[str, list[int]]:
-        number = {t["id"]: i for i, t in enumerate(region.osm)}
+        number = defaultdict(set)  # one way can be in several parts
         names = defaultdict(set)
         for i, t in enumerate(region.osm):
+            number[t["id"]].add(i)
             if name := t["tags"].get("name"):
                 names[name].add(i)
         for r in region.routes:
             if r["name"]:
-                names[r["name"]] |= {number[w] for w in r["ways"] if w in number}
+                names[r["name"]] |= {i for w in r["ways"] if w in number for i in number[w]}
         kept, skipped = {}, region.body["skipped"].get("osm", {})
         listed = {n for h in region.body["hikes"] for n in h.get("osm", [])}  # stays, whatever the rules are today
         for name, ways in names.items():
