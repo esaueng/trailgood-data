@@ -185,13 +185,14 @@ def route(a, b, paths, sealed=(), longest: float = LINK, closed=None, decks=()) 
     ways, places = defaultdict(list), {"a": {}, "b": {}}
     shapely.prepare([a, b])
     close = {name: shapely.dwithin(x, [p for _, p in lines], SNAP) for name, x in (("a", a), ("b", b))}
+    tips = {name: shapely.boundary(x).buffer(GRID) for name, x in (("a", a), ("b", b))}
     for n, (k, line) in enumerate(lines):
         cuts = {0.0, line.length, *(line.project(shapely.Point(c)) for c in line.coords if uses[_key(c)] > 1)}
         ends = {"a": set(), "b": set()}
         for name, x in (("a", a), ("b", b)):
             if not close[name][n]:
                 continue
-            tip = shapely.intersection(shapely.boundary(line), shapely.boundary(x).buffer(GRID))
+            tip = shapely.intersection(shapely.boundary(line), tips[name])
             if k < len(paths):
                 ends[name] = set(changes(line, x))
             elif tip.geom_type == "Point" and not tip.is_empty and not aloft(tip, line, decks):

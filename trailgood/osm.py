@@ -64,8 +64,8 @@ def _way_lines(pbf: Path, ids: set[int]) -> dict[int, list[tuple[float, float]]]
     return {w: [places[n] for n in way if n in places] for w, way in refs.items()}
 
 
-def _parks(pbf: Path, near) -> list[dict]:
-    """Named parks, nature reserves and other protected land."""
+def _parks(pbf: Path, near) -> list[tuple[list, dict]]:
+    """Named parks, nature reserves and other protected land, each with what `near` says about its middle, unless empty."""
     wkt, parks = osmium.geom.WKTFactory(), []
     kinds = (("leisure", "park"), ("leisure", "nature_reserve"), ("boundary", "protected_area"), ("boundary", "national_park"))
     for a in osmium.FileProcessor(str(pbf)).with_areas(TagFilter(*kinds)).with_filter(EntityFilter(AREA)).with_filter(TagFilter(*kinds)):
@@ -76,12 +76,12 @@ def _parks(pbf: Path, near) -> list[dict]:
         except RuntimeError:  # the outline is broken in the source
             continue
         middle = shape.representative_point()
-        if near(middle.x, middle.y):
+        if here := near(middle.x, middle.y):
             tags = {k: a.tags[k] for k in ("name", "leisure", "boundary", "access", "operator", "dog") if k in a.tags}
             if walkable(tags):  # the edge of private land has to stay exact, as a public path can follow it
                 shape = shapely.simplify(shape, 0.00005)
             number = f"{'way' if a.from_way() else 'relation'}/{a.orig_id()}"
-            parks.append({"id": number, "tags": tags, "area": shapely.to_wkt(shape, rounding_precision=6)})
+            parks.append((here, {"id": number, "tags": tags, "area": shapely.to_wkt(shape, rounding_precision=6)}))
     return parks
 
 
@@ -98,14 +98,15 @@ def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict]) -> lis
     return found
 
 
-def extract(pbf: Path, out: Path, region: dict) -> None:
-    west, south, east, north = region["bbox"]
-    west, south, east, north = west - MARGIN, south - MARGIN, east + MARGIN, north + MARGIN
+def extract(pbf: Path, regions: dict[Path, dict]) -> None:
+    """Writes a file for each region. Reading the extract takes far longer than sorting it, so it is read for all at once."""
+    boxes = [(w - MARGIN, s - MARGIN, e + MARGIN, n + MARGIN) for w, s, e, n in (r["bbox"] for r in regions.values())]
 
-    def near(lon: float, lat: float) -> bool:
-        return west < lon < east and south < lat < north
+    def near(lon: float, lat: float) -> list[int]:
+        """The regions this is in, by their number."""
+        return [i for i, (west, south, east, north) in enumerate(boxes) if west < lon < east and south < lat < north]
 
-    routes, borders = [], {}
+    routes, borders, wanted = [], {}, {county for r in regions.values() for county in r["counties"]}
     for r in osmium.FileProcessor(str(pbf), RELATION).with_filter(KeyFilter("route", "boundary")):
         tags = {t.k: t.v for t in r.tags}
         ways = [m.ref for m in r.members if m.type == "w"]
@@ -113,12 +114,12 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
             routes.append({"id": r.id, "name": tags.get("name"), "ways": ways})
         elif tags.get("boundary") == "administrative" and tags.get("admin_level") == "6":
             county = tags.get("name", "").removesuffix(" County")
-            if county in region["counties"] and tags.get("nist:state_fips", MICHIGAN) == MICHIGAN:
+            if county in wanted and tags.get("nist:state_fips", MICHIGAN) == MICHIGAN:
                 borders[county] = ways
     lines = _way_lines(pbf, {w for ways in borders.values() for w in ways})
     route_ways = {w for r in routes for w in r["ways"]}
 
-    trails, parking, crossings, beside = [], [], [], []
+    found = [{kind: [] for kind in ("trails", "crossings", "beside", "parking", "parks")} for _ in regions]
     everything = (
         osmium.FileProcessor(str(pbf), NODE | WAY)
         .with_locations()
@@ -130,50 +131,60 @@ def extract(pbf: Path, out: Path, region: dict) -> None:
         if not (kind in TRAILS | ROADS or w.id in route_ways or w.tags.get("amenity") == "parking"):
             continue
         points = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]
-        if len(points) < 2 or not near(*points[0]):
+        if len(points) < 2 or not (here := near(*points[0])):
             continue
         tags = {t.k: t.v for t in w.tags}
         if tags.get("amenity") == "parking":
             if tags.get("access") not in ("private", "no", "customers"):
                 centre = shapely.centroid(shapely.linestrings(points))
-                parking.append({"id": f"way/{w.id}", "lon": centre.x, "lat": centre.y, "name": tags.get("name")})
+                for i in here:
+                    found[i]["parking"].append({"id": f"way/{w.id}", "lon": centre.x, "lat": centre.y, "name": tags.get("name")})
             continue
         kept = {"id": w.id, "tags": {k: tags[k] for k in KEEP if k in tags}, "line": points}
         if "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
-            crossings.append(kept)
+            group = "crossings"
         elif kind and (w.id in route_ways or (kind in TRAILS and (tags.get("footway") != "sidewalk" or "name" in tags))):
-            trails.append(kept)
+            group = "trails"
         elif kind and tags.get("service") not in DRIVES:
-            beside.append(kept)
-    beside = _meeting(beside, crossings, [t for t in trails if "name" in t["tags"] or t["id"] in route_ways])
+            group = "beside"
+        else:
+            continue
+        for i in here:
+            found[i][group].append(kept)
     points_of_interest = osmium.FileProcessor(str(pbf), NODE).with_filter(
         TagFilter(("highway", "trailhead"), ("amenity", "parking"))
     )
     for n in points_of_interest:
-        if near(n.location.lon, n.location.lat) and n.tags.get("access") not in ("private", "no", "customers"):
-            parking.append(
-                {"id": f"node/{n.id}", "lon": n.location.lon, "lat": n.location.lat, "name": n.tags.get("name")}
-            )
+        if n.tags.get("access") not in ("private", "no", "customers"):
+            for i in near(n.location.lon, n.location.lat):
+                found[i]["parking"].append(
+                    {"id": f"node/{n.id}", "lon": n.location.lon, "lat": n.location.lat, "name": n.tags.get("name")}
+                )
+    for here, park in _parks(pbf, near):
+        for i in here:
+            found[i]["parks"].append(park)
 
-    parks = _parks(pbf, near)
-    counties = {}
-    for county in region["counties"]:
-        rings = shapely.polygonize([shapely.linestrings(lines[w]) for w in borders.get(county, []) if w in lines])
-        if rings.is_empty:
-            raise RuntimeError(f"no closed outline for {county} County in the extract")
-        counties[county] = shapely.to_wkt(shapely.union_all(rings), rounding_precision=6)
-    kept = {t["id"] for t in trails}
-    routes = [{**r, "ways": [w for w in r["ways"] if w in kept]} for r in routes]
-    body = {
-        "format": FORMAT,
-        "trails": trails,
-        "crossings": crossings,
-        "beside": beside,
-        "routes": [r for r in routes if r["ways"]],
-        "parking": parking,
-        "parks": parks,
-        "counties": counties,
-    }
-    part = out.with_suffix(".part")
-    part.write_text(json.dumps(body))
-    part.replace(out)
+    for (out, region), got in zip(regions.items(), found, strict=True):
+        trails = got["trails"]
+        beside = _meeting(got["beside"], got["crossings"], [t for t in trails if "name" in t["tags"] or t["id"] in route_ways])
+        counties = {}
+        for county in region["counties"]:
+            rings = shapely.polygonize([shapely.linestrings(lines[w]) for w in borders.get(county, []) if w in lines])
+            if rings.is_empty:
+                raise RuntimeError(f"no closed outline for {county} County in the extract")
+            counties[county] = shapely.to_wkt(shapely.union_all(rings), rounding_precision=6)
+        kept = {t["id"] for t in trails}
+        walked = [{**r, "ways": [w for w in r["ways"] if w in kept]} for r in routes]
+        body = {
+            "format": FORMAT,
+            "trails": trails,
+            "crossings": got["crossings"],
+            "beside": beside,
+            "routes": [r for r in walked if r["ways"]],
+            "parking": got["parking"],
+            "parks": got["parks"],
+            "counties": counties,
+        }
+        part = out.with_suffix(".part")
+        part.write_text(json.dumps(body))
+        part.replace(out)
