@@ -1,7 +1,7 @@
 {
   "hikes": [
     {"id": "albert-a-white-memorial-park-trails", "name": "Albert A. White Memorial Park trails", "place": "Ingham County", "park": "way/42084197"},
-    {"id": "albion-river-trail", "name": "Albion River Trail", "place": "State trail, Calhoun County", "dnr": ["Albion River Trail"], "osm": ["Albion River Trail"], "near": [-84.7489, 42.2406, 3.0]},
+    {"id": "albion-river-trail", "name": "Albion River Trail", "place": "State trail, Calhoun County", "dnr": ["Albion River Trail"], "osm": ["Albion River Trail"], "near": [-84.7489, 42.2406, 3.0], "draw": "both"},
     {"id": "azaadiikaa-park-trails", "name": "Azaadiikaa Park trails", "place": "Ingham County", "park": "way/42084539"},
     {"id": "bailey-park-trails", "name": "Bailey Park trails", "place": "Calhoun County", "park": "way/112803816"},
     {"id": "baker-woodlot-and-rachana-rajendra-neotropical-migrant-bird-sanctuary-trails", "name": "Baker Woodlot and Rachana Rajendra Neotropical Migrant Bird Sanctuary trails", "place": "Ingham County", "park": "way/25943232"},

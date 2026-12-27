@@ -22,16 +22,17 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), sheet=None, form=FORMAT):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), sheet=None, form=FORMAT):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
 
         write("regions/r.json", {"id": "r", "counties": ["C"], "bbox": [-84, 44, -83, 46]})
         write("hikes/r.json", {"hikes": [{"id": "h", "name": "H", "place": "P", **definition}], "skipped": {}})
-        write("claims/r.json", {"claims": []})
+        write("claims/r.json", {"claims": list(claims)})
         write("reviews/r.json", {"reviews": []})
         layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
+        layers |= {"dnr_biking": biking, "dnr_equestrian": equestrian}
         layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws}
         for name, features in layers.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
@@ -107,6 +108,93 @@ def test_motorized_does_not_mean_snowmobile(hike):
     other = [dnr(None, (3000, 0), (5000, 0), Hiking=None, Snowmobile="No")]
     found = hike({"dnr": ["A"], "osm": ["A"]}, trails, osm, motorized=other)
     assert found["issues"] and not found["remarks"]
+
+
+def ridden(*points, **more):
+    """A line in the layer for bikes or the one for horses, which have no field for walkers."""
+    found = dnr(None, *points, **more)
+    del found["properties"]["Hiking"], found["properties"]["HikingName"]
+    return found
+
+
+@pytest.mark.parametrize("kind", ["biking", "equestrian"])
+def test_a_part_for_riders_only_is_left_out_and_said(hike, kind):
+    trails, definition = [dnr("A", (0, 0), (3000, 0))], {"dnr": ["A"], "osm": ["A"]}
+    name = {"biking": "BikingName", "equestrian": "EquestrianName"}[kind]
+    said = ["The DNR lists 1.2 mi more of this trail for bikes or horses only. It is left out"]
+    # By the name it has there, or by the name that OpenStreetMap gives it.
+    named = hike(definition, trails, [way(1, (0, 0), (3000, 0))], **{kind: [ridden((3000, 0), (5000, 0), **{name: "A"})]})
+    assert named["remarks"] == said and named["confidence"] == "sources_agree"
+    mapped = hike(definition, trails, [way(1, (0, 0), (5000, 0), name="A")], **{kind: [ridden((3000, 0), (5000, 0))]})
+    assert mapped["remarks"] == said and not mapped["issues"]
+    # The layer also has what is for walkers too, under the same number.
+    both = hike(definition, trails, [way(1, (0, 0), (3000, 0))], **{kind: [ridden((0, 0), (3000, 0), GlobalID=trails[0]["properties"]["GlobalID"], **{name: "A"})]})
+    assert not both["remarks"] and both["trail_miles"] == pytest.approx(3000 / 1609.344, abs=0.01)
+
+
+def test_a_published_length_can_count_what_only_riders_may_use(hike):
+    about = {"RecreationSearchTrailID": "d"}
+    trails, claim = [dnr("A", (0, 0), (3000, 0), **about)], {"hikes": ["h"], "miles": 5, "measures": "total", "record": "d", "quote": "5 miles"}
+    rest = [(3000, 0), (8000, 0)]
+    found = hike({"dnr": ["A"]}, trails, equestrian=[ridden(*rest, EquestrianName="A", **about)], claims=[claim])
+    assert found["published"][0]["agrees"] and not found["issues"] and "3.1 mi more" in found["remarks"][0]
+    # Not when the DNR describes them elsewhere, and not when they are another trail.
+    elsewhere = {"EquestrianName": "A", "RecreationSearchTrailID": "e"}, {"EquestrianName": "B", **about}
+    for more in (*({"equestrian": [ridden(*rest, **x)]} for x in elsewhere), {"trails": [*trails, dnr("B", *rest, **about)]}):
+        found = hike({"dnr": ["A"]}, **({"trails": trails, "claims": [claim]} | more))
+        assert found["issues"] == ["Published length is 5 mi but we measure 1.9 mi (the DNR's own description)"]
+
+
+BOTH = {"dnr": ["A"], "osm": ["Oak"], "draw": "both"}
+
+
+def test_the_rest_of_a_trail_comes_from_openstreetmap(hike):
+    # The agency lacks 2 km in the east, and OpenStreetMap 1 km in the west.
+    trails, osm = [dnr("A", (0, 0), (4000, 0))], [way(1, (1000, 5), (6000, 5), name="Oak")]
+    assert hike(BOTH | {"draw": None}, trails, osm)["issues"]
+    found = hike(BOTH, trails, osm)
+    assert found["shape"] == "one_way" and found["trail_miles"] == pytest.approx(6000 / 1609.344, abs=0.03)
+    assert found["sources"] == ["Michigan DNR", "OpenStreetMap"] and not found["issues"]
+    assert found["remarks"] == ["Only OpenStreetMap shows 1.2 mi of this trail. The agency leaves that part out"]
+    # Neither of them shows nine tenths of it.
+    assert found["other_source_shows"] == pytest.approx(4000 / 6000, abs=0.01) and found["confidence"] == "unverified"
+
+
+def test_only_what_joins_the_trail_is_added(hike):
+    trails = [dnr("A", (0, 0), (4000, 0))]
+    apart = hike(BOTH, trails, [way(1, (0, 0), (4000, 0)), way(2, (4500, 0), (5500, 0), name="Oak")])
+    assert apart["trail_miles"] == pytest.approx(4000 / 1609.344, abs=0.01) and "OpenStreetMap shows 0.6 mi" in apart["issues"][0]
+    # It may do so by way of another stretch, or across a small gap along another path.
+    osm = [way(1, (0, 0), (4500, 0), name="Oak"), way(2, (4500, 0), (4560, 0)), way(3, (4560, 0), (5500, 0), name="Oak")]
+    joined = hike(BOTH, trails, osm)
+    assert joined["trail_miles"] == pytest.approx(5500 / 1609.344, abs=0.03) and not joined["issues"] and joined["shape"] == "one_way"
+
+
+def test_a_stretch_that_both_draw_is_not_added_twice(hike):
+    # Halfway, OpenStreetMap has the trail 80 m further north, and only there.
+    osm = [way(1, (0, 0), (1500, 0), (1500, 80), (2500, 80), (2500, 0), (4000, 0), name="Oak")]
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], osm)
+    assert found["trail_miles"] == pytest.approx(4000 / 1609.344, abs=0.01) and found["shape"] == "one_way"
+    assert "OpenStreetMap shows 0.7 mi" in found["issues"][0] and not found["remarks"]
+    # With the agency's stretch on OpenStreetMap too, under any name, there are two paths.
+    found = hike(BOTH, [dnr("A", (0, 0), (4000, 0))], [*osm, way(2, (1500, 0), (2500, 0))])
+    assert found["shape"] == "network" and not found["issues"] and "0.7 mi" in found["remarks"][0]
+
+
+def test_what_the_agency_lists_for_others_is_not_added(hike):
+    trails, osm = [dnr("A", (0, 0), (4000, 0))], [way(1, (0, 0), (6000, 0), name="Oak")]
+    rest = [(4000, 0), (6000, 0)]
+    for layer in ({"biking": [ridden(*rest)]}, {"motorized": [dnr(None, *rest, Hiking=None, Snowmobile="Snowmobile")]}):
+        found = hike(BOTH, trails, osm, **layer)
+        assert found["trail_miles"] == pytest.approx(4000 / 1609.344, abs=0.01) and not found["issues"]
+        assert len(found["remarks"]) == 1 and found["remarks"][0].endswith("only. It is left out")
+
+
+def test_a_closure_on_an_added_stretch_counts_all_its_miles(hike):
+    # The DNR lists it for another trail, 10 m from where OpenStreetMap has the path.
+    trails, osm = [dnr("A", (0, 0), (4000, 0))], [way(1, (0, 0), (6000, 0), name="Oak")]
+    access = hike(BOTH, trails, osm, closures=[dnr("B", (4500, 10), (5500, 10), number=2, **CLOSED)])["access"]
+    assert access["status"] == "partly_closed" and access["closed_miles"] == pytest.approx(1000 / 1609.344, abs=0.02)
 
 
 CLOSED = {"OpenClosedStatusNonmotor": "Temporarily Closed", "PublicComments": "Bridge out"}

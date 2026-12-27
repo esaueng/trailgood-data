@@ -18,8 +18,10 @@
     {"hikes": ["van-buren-trail-state-park"], "miles": 14, "measures": "total", "record": "c63e13da-f1cb-4039-aede-50fce1d2bd22", "quote": "Buren Trail State Park is a 14-mile, linear, multiuse trail that runs along a former"},
     {"hikes": ["warren-dunes-blue-jay-trail"], "miles": 0.75, "measures": "total", "record": "04b9cb08-f71d-42d5-a5eb-21b5ceaabfdf", "quote": "The .75-mile trail easily connects with the Red Squirrel (trail"},
     {"hikes": ["warren-dunes-nature-trail"], "miles": 1, "measures": "total", "record": "9b5d753f-93be-475d-a20f-ff6ee0e31a70", "quote": "This 1-mile trail follows a ridge that overlooks the Lake Michigan shoreline"},
-    {"hikes": ["yankee-springs-equestrian-trail"], "miles": 9, "measures": "longest_loop", "record": "f7364a4a-c139-430b-8f66-fa38e73ea3f2", "quote": "The trails connect to an additional 9 miles of trails in the neighboring Barry State Game"},
     {"hikes": ["yankee-springs-mountain-bike-trail"], "miles": 13, "measures": "total", "record": "04928416-f446-428c-b931-5c400c586221", "quote": "All 13 miles of looped trails are open to mountain biking"},
     {"hikes": ["yellow-birch-loop"], "miles": 1.2, "measures": "total", "record": "66dcbd5c-9c81-41f8-ba09-92000edf49b0", "quote": "The Yellow Birch Loop is 1.2 miles long and includes a well-known boardwalk that goes over a wetland area"}
+  ],
+  "left_out": [
+    {"hike": "yankee-springs-equestrian-trail", "why": "The page describes loops that the DNR lists for riders only."}
   ]
 }

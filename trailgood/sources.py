@@ -125,6 +125,8 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
         ("dnr_hunter", f"{DNR}/9", {}, "OBJECTID"),  # walking trails for grouse hunters, open to all
         ("dnr_partner", f"{DNR}/10", {}, "OBJECTID"),  # on state land, run by others
         ("dnr_rail", f"{DNR}/16", {}, "OBJECTID"),  # says for each stretch whether hiking is allowed
+        ("dnr_biking", f"{DNR}/3", {}, "OBJECTID"),  # these two also have what is not for walkers
+        ("dnr_equestrian", f"{DNR}/4", {}, "OBJECTID"),
         ("usfs_trails", USFS, forests, "objectid"),
     ]
     if not quick:
