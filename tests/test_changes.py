@@ -107,3 +107,22 @@ def test_the_report_and_what_the_workflow_reads(tmp_path, capsys):
     assert report.read_text().startswith("# s\n") and "# r" not in report.read_text() and "# t" not in report.read_text()
     with pytest.raises(SystemExit, match="no region"):
         changes.main(old, tmp_path, report)
+
+
+def test_a_copy_that_gets_too_old_is_reported_once(tmp_path, capsys):
+    old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
+
+    def said(before, now):
+        for folder, day in ((old, before), (new, now)):
+            dates = {"dnr_closures": f"2026-12-{day}T09:30:00+00:00", "usfs_trails": "2026-12-05T17:30:00+00:00"}
+            for region in "rs":
+                (folder / region).mkdir(parents=True, exist_ok=True)
+                (folder / region / "hikes.json").write_text(json.dumps(data(hike()) | {"retrieved": dates}))
+                (folder / region / "closures.geojson").write_text(json.dumps(NONE))
+        changes.main(old, new, report)
+        assert capsys.readouterr().out == f"changed={str(bool(report.read_text())).lower()}\nhold=false\n"
+        return report.read_text()
+
+    assert said(14, 15) == ""  # a week is usual
+    assert said(15, 16) == "# Old copies\n\n- `usfs_trails` could not be read since 2026-12-05\n\n"
+    assert said(16, 17) == ""

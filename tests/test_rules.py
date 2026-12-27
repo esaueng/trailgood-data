@@ -251,6 +251,30 @@ def test_closures_do_not_wait_for_the_map_of_a_whole_route(tmp_path, monkeypatch
         sources.fetch_all(tmp_path, quick)
 
 
+@pytest.mark.parametrize("quick", [True, False])
+def test_closures_do_not_wait_for_the_forest_service(tmp_path, monkeypatch, quick):
+    down, closed = {sources.USFS}, ["old"]
+
+    def answer(url, params, oid):
+        if url in down:
+            raise OSError("timed out")
+        return [{"properties": {"ID": "a", "Description2": "Flat.", "closed": closed[0]}}]
+
+    monkeypatch.setattr(sources, "arcgis_features", answer)
+    monkeypatch.setattr(sources, "download", lambda *_: None)
+    with pytest.raises(OSError, match="timed out") as error:  # nothing to go on with, and the error says for what
+        sources.fetch_all(tmp_path, quick)
+    assert error.value.__notes__ == [f"While downloading usfs_trails from {sources.USFS}"]
+    down.clear()
+    sources.fetch_all(tmp_path, quick)
+    before = (tmp_path / "usfs_trails.json").read_text()
+    down.add(sources.USFS)
+    closed[0] = "new"
+    sources.fetch_all(tmp_path, quick)
+    assert (tmp_path / "usfs_trails.json").read_text() == before
+    assert "new" in (tmp_path / "dnr_closures.json").read_text()
+
+
 def test_an_answer_that_breaks_off_is_asked_for_again(monkeypatch):
     class Reply(io.BytesIO):
         def read(self):

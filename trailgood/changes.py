@@ -9,10 +9,13 @@ as instructions or formatting.
 import json
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 # Below this share of the closures listed before, a broken download is likelier than that many reopened trails.
 FEWEST = 0.5
+# Days. Every source is read at least once a week, so its server has not answered for long.
+STALE = 10
 ACCESS = ("status", "closed_miles", "reasons", "notes", "season", "sections_placed", "barred")
 ROUTE = ("name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "confidence", "issues", "sources")
 
@@ -71,6 +74,15 @@ def compare(old: dict, new: dict, old_closures: dict, new_closures: dict) -> tup
     return "\n".join(text), hold
 
 
+def stale(hikes: Path) -> dict[str, str]:
+    """The sources whose copy is much older than the closures it was built with, and the dates of these copies."""
+    dates = json.loads(hikes.read_text()).get("retrieved", {}) if hikes.exists() else {}
+    if "dnr_closures" not in dates:
+        return {}
+    now = datetime.fromisoformat(dates["dnr_closures"])
+    return {name: day[:10] for name, day in dates.items() if (now - datetime.fromisoformat(day)).days >= STALE}
+
+
 def _region(old: Path, new: Path) -> tuple[str, str | None]:
     def read(folder: Path, name: str) -> dict | None:
         return json.loads((folder / name).read_text()) if (folder / name).exists() else None
@@ -92,6 +104,12 @@ def main(old: Path, new: Path, report: Path) -> None:
     if not found:
         raise SystemExit(f"{new} holds no region")
     text = "\n".join(f"# {name}\n\n{said}" for name, (said, _) in found.items() if said)
+    late = {}
+    for name in found:
+        was, now = (stale(folder / name / "hikes.json") for folder in (old, new))
+        late |= {source: day for source, day in now.items() if source not in was}  # said once
+    if late:
+        text = "\n".join(["# Old copies\n", *(f"- {quoted(s)} could not be read since {day}" for s, day in sorted(late.items())), "", text])
     hold = next((why for _, why in found.values() if why), None)
     top = f"**Not published.** {hold} Check the DNR's list, then run the workflow by hand with `publish_anyway`.\n\n" if hold else ""
     report.write_text(top + text)
