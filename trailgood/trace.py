@@ -362,6 +362,8 @@ def read(path: Path, plan: dict, found: dict[frozenset, list]) -> tuple[list[tup
     for part in plan.get("pages", [{}]):
         part, about = plan | part, {}
         page = part.get("page", 0)
+        if "trails" in part and "points" not in part:
+            raise ValueError(f"Page {page + 1} has trails, but no road crossings to place it by")
         if "points" in part:
             drawn, about = traced(picture_of(path, page, part.get("wide", 0)), part, found)
             good = {"accuracy": about["accuracy"]} if "pages" in plan else {}

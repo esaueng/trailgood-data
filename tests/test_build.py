@@ -26,16 +26,16 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>"):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
 
         write("regions/r.json", {"id": "r", "counties": ["C"], "bbox": [-84, 44, -83, 46]})
         write("hikes/r.json", {"hikes": [{"id": "h", "name": "H", "place": "P", **definition}], "skipped": {}})
-        write("claims/r.json", {"claims": list(claims)})
+        write("claims/r.json", {"claims": list(claims), "left_out": list(left_out)})
         write("reviews/r.json", {"reviews": []})
-        layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": (), "usfs_trails": ()}
+        layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": reroutes, "usfs_trails": ()}
         layers |= {"dnr_biking": biking, "dnr_equestrian": equestrian}
         layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws, "dnr_iron_belle": belle}
         for name, features in layers.items():
@@ -960,6 +960,40 @@ def test_a_left_out_line_does_not_come_back_as_a_link(hike):
     assert found["shape"] == "disconnected" and not found["links"]
 
 
+def test_a_closure_of_a_line_with_the_wrong_name_is_on_its_own_trail_only(hike):
+    """A side trail carries the name of this one. The DNR lists the same line, or a new one, as closed."""
+    main, side = [dnr("A", (0, 0), (2000, 0), number=1)], ((1000, 0), (1000, 900))
+    ours = {"dnr": ["A"], "leave_out": [{"id": "{A (1000, 0)}", "of": "Side Trail", "why": "The map names it"}]}
+    shut, moved = {"OpenClosedStatusNonmotor": "Temporarily Closed"}, {"OpenClosedStatusNonmotor": "Temporary Reroute"}
+
+    def access(points=side, definition=ours, **status):
+        layer = "reroutes" if status == moved else "closures"
+        listed = {layer: [dnr("A", *points, number=2, **status)]}
+        found = hike(definition, [*main, dnr("A", *side, number=2)], **listed)["access"]
+        return found["status"], found["closed_miles"], found["sections_placed"]
+
+    clear = ("no_closure_listed", 0, None)
+    assert access(**shut) == access(**moved) == clear
+    # Also where the trail layer has it closed, and the closure layer does not know it.
+    assert hike(ours, [*main, dnr("A", *side, number=2, **shut)])["access"]["status"] == "no_closure_listed"
+    # A line that was drawn anew, or that nobody gave to another trail, can be on this one.
+    assert access(((1000, 0), (1000, 800)), **shut) == ("partly_closed", 0, False)
+    assert access(((1000, 0), (1000, 800)), **moved)[0] == "rerouted"
+    assert access(definition=ours | {"leave_out": [{"id": "{A (1000, 0)}", "why": "far off"}]}, **shut)[0] == "partly_closed"
+    # The trail follows a part of the side trail that is closed.
+    along = [dnr("A", (0, 0), (1000, 0), number=1), dnr("A", (1000, 0), (1000, 500), number=3)]
+    found = hike(ours | {"leave_out": [{"id": "{A (1000, 10)}", "of": "Side Trail", "why": "The map names it"}]}, along, closures=[dnr("A", (1000, 10), (1000, 900), number=2, **shut)])
+    assert found["access"]["status"] == "partly_closed" and found["access"]["closed_miles"] == pytest.approx(490 / 1609.344, abs=0.02)
+
+
+def test_what_a_length_that_is_left_out_means_can_be_said(hike):
+    why = {"hike": "h", "why": "The DNR ends it at the lake."}
+    trails = [dnr("A", (0, 0), (2000, 0))]
+    assert hike({"dnr": ["A"]}, trails, left_out=[why, {"hike": "x", "why": "-", "remark": "Not here"}])["remarks"] == []
+    found = hike({"dnr": ["A"]}, trails, left_out=[why | {"remark": "The DNR's description ends it at the lake"}])
+    assert found["remarks"] == ["The DNR's description ends it at the lake"] and found["confidence"] == "unverified"
+
+
 def test_a_line_with_the_wrong_name_is_still_a_path_of_its_own_trail(hike):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1040, 0), (2000, 0)), dnr("B", (1000, 0), (1040, 0))]
     left_out = {"id": "{B (1000, 0)}", "why": "far from the rest"}
@@ -1096,7 +1130,7 @@ def test_a_closure_at_the_very_limit_counts_in_every_direction():
         beside = max((shapely.LineString(x) for x in pairwise(corners)), key=lambda x: x.length)
         beyond += not shapely.dwithin(whole, beside, module.NEAR)
         build.closures = [{"p": closed, "g": beside}]
-        access, sections = build._access(whole, 1.24, [], [], {"A"})
+        access, sections = build._access(whole, 1.24, [], [], {"A"}, build._listed({"dnr": ["A"]}))
         assert len(sections) == 1 and access["status"] != "unknown", degrees
     assert beyond  # or this shows nothing
 

@@ -401,7 +401,11 @@ def test_a_map_can_go_on_over_several_pages(tmp_path, monkeypatch):
     assert made["not_traced_miles"] == pytest.approx(2 * 200 * METRES / 1609.344, rel=0.1)
     on_the_ground = shapely.LineString([ground(*p) for p in rest])
     assert shapely.hausdorff_distance(to_metres(shapely.geometry.shape(made["features"][1]["geometry"])), on_the_ground) < 6 * METRES
-    # A page that does not fit is refused, however good the others are.
+    # A page that nothing places would lose its trails without a word.
+    lost = [pages[0], {k: v for k, v in second.items() if k != "points"}]
+    with pytest.raises(ValueError, match="Page 3 has trails, but no road crossings"):
+        trace.read(saved, about | common | {"pages": lost}, roads())
+    # One that does not fit is refused, however good the others are.
     second["points"][0]["at"][0] += 40
     (tmp_path / "pictures" / "p.json").write_text(json.dumps(about | common | {"pages": pages}))
     with pytest.raises(ValueError, match="from where it is"):

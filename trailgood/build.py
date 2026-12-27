@@ -384,7 +384,9 @@ class Build:
         self.gone: list[str] = []
         # Pictures of maps. They tell which paths a trail takes, but are too coarse to draw it or to confirm a route.
         self.pictures = {p.stem: (json.loads(p.read_text()), _load(p)) for p in sorted((root / "pictures").glob("*.geojson"))}
-        self.claims = [self._cited(c) for c in read("claims")["claims"]]
+        claims = read("claims")
+        self.claims = [self._cited(c) for c in claims["claims"]]
+        self.told = [x for x in claims.get("left_out", []) if "remark" in x]
         self.reviews = {(r["hike"], r["digest"]) for r in read("reviews")["reviews"]}
         self.dnr = dnr_trails(self.cache)
         self.closures, self.reroutes = (
@@ -771,6 +773,9 @@ class Build:
                     h["remarks"].append(f"The DNR's description says {claim['miles']:g} mi{all_of}. Two maps agree on {ours:.1f} mi")
                 elif issue:
                     h["_issues"].append(issue)
+        for x in self.told:
+            for h in (h for h in built if h["id"] == x["hike"]):
+                h["remarks"].append(x["remark"])
         for h in built:
             mark = digest(h["geometry"], h["access"], h["_sections"])
             sources, shown = len(h["sources"]), h["_shown"]
@@ -791,9 +796,8 @@ class Build:
                 found.append(f"{h['id']}: its closed sections do not match its status, {access['status']}")
             if access["closed_miles"] and not any(s["kind"] == "closed" for s in sections):
                 found.append(f"{h['id']}: miles are closed, but no section is")
-            names, inside = set(defined[h["id"]].get("dnr", [])), self._inside(defined[h["id"]], h["_g"])
-            listed = [f for f in shut if self._trails(f["p"]) & names and inside(f["g"])]
-            if listed and access["status"] not in ("closed", "partly_closed"):
+            listed, inside = self._listed(defined[h["id"]]), self._inside(defined[h["id"]], h["_g"])
+            if any(listed(f) and inside(f["g"]) for f in shut) and access["status"] not in ("closed", "partly_closed"):
                 found.append(f"{h['id']}: the DNR lists a closure that the hike does not show")
         return found
 
@@ -811,6 +815,16 @@ class Build:
             return exact > STEP or near > min(3 * NEAR, line.length / 2)
 
         return follows
+
+    def _listed(self, h: dict):
+        """A test for whether the DNR lists a closure or reroute for this trail: by its name, unless that is on the wrong line.
+
+        A line that is a part `of` another trail has its closures there. That goes only for the very line that somebody looked
+        at. One that the DNR has drawn anew since may be on this trail after all.
+        """
+        names, numbers = set(h.get("dnr", [])), {i for x in h.get("leave_out", []) if "of" in x for i in _numbers(x)}
+        misnamed = {(f["p"]["GlobalID"], f["g"].wkb) for f in self.dnr if f["p"]["GlobalID"] in numbers} if numbers else set()
+        return lambda f: bool(self._trails(f["p"]) & names) and (f["p"].get("GlobalID"), f["g"].wkb) not in misnamed
 
     def _settled(self, around, mapped, other) -> bool:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.
@@ -994,7 +1008,8 @@ class Build:
         theirs = [*extra, *(way for way, about in zip(added, links, strict=True) if about["source"] == "OpenStreetMap")]
         about = self._about(h.get("about"))
         told, yearly = told_closed(about["text"]) if about else ([], [])
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, None if drawn_by_osm else theirs, told)
+        theirs = None if drawn_by_osm else theirs
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), self._listed(h), added, inside, theirs, told)
         access["barred"] = conflict
         access["notes"] += yearly
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
@@ -1036,9 +1051,10 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, links=(), inside=lambda line: True, theirs=None, told=()) -> tuple[dict, list[dict]]:
+    def _access(self, whole, total: float, dnr: list, usfs: list, names: set, listed, links=(), inside=lambda line: True, theirs=None, told=()) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is.
 
+        `listed` tells which closures and reroutes the DNR lists for this trail, and `names` is what it calls the trail.
         `theirs` are the stretches of `whole` that OpenStreetMap drew, or None when it drew all of it. `told` is what the
         DNR's description says about a closure, which its list may not have.
         """
@@ -1076,10 +1092,10 @@ class Build:
             for f in self.closures
             if inside(f["g"])
             and closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"
-            and (self._trails(f["p"]) & names or on_route(f["g"]) or on_link(f["g"]))
+            and (listed(f) or on_route(f["g"]) or on_link(f["g"]))
         ]
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
-        detours += [f for f in self.reroutes if inside(f["g"]) and self._trails(f["p"]) & names]
+        detours += [f for f in self.reroutes if inside(f["g"]) and listed(f)]
         lost = [p for p in self.undrawn if self._trails(p) & names.union(*(self._trails(f["p"]) for f in others))]
         lost += [{"OpenClosedStatusNonmotor": "Closed", "PublicComments": sentence} for sentence in told]
         said = [f["p"] for f in shut + detours] + lost
@@ -1087,12 +1103,12 @@ class Build:
         sections, placed, on, loose = [], not lost, [], []
         # The DNR lists the same segment in its trail layer and its closure layer. Its number alone does not say
         # so, as two layers could number different segments alike.
-        listed = {
+        every = {
             (kind, f["p"]["OBJECTID"], f["g"].wkb): f
             for kind, fs in (("closed", shut), ("reroute", detours))
             for f in fs
         }
-        for (kind, _, _), f in sorted(listed.items(), key=lambda x: x[0]):
+        for (kind, _, _), f in sorted(every.items(), key=lambda x: x[0]):
             found = along(whole, f["g"])
             placed &= found is not None
             line = f["g"] if found is None else found

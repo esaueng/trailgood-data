@@ -26,7 +26,7 @@
   ],
   "left_out": [
     {"hike": "cedar-river-trail", "why": "The DNR's description says 7 miles for all trails of J.W. Wells State Park together. The table on its map of May 2025 gives each one a length, 4.65 miles in all."},
-    {"hike": "fox-river-pathway", "why": "The DNR's description says 27.5 miles and ends the trail at Kingston Lake. Its line goes on to Pictured Rocks, as its map of April 2017 does. The stretches that the map prints as far as Kingston Lake add up to 27.1 miles."},
+    {"hike": "fox-river-pathway", "why": "The DNR's description says 27.5 miles and ends the trail at Kingston Lake. Its line goes on to Pictured Rocks, as its map of April 2017 does. The stretches that the map prints as far as Kingston Lake add up to 27.1 miles.", "remark": "The DNR's description ends this trail at Kingston Lake, after 27.5 miles. Its line and its map of April 2017 go on to Pictured Rocks"},
     {"hike": "laughing-whitefish-falls-trails", "why": "The page gives the two trails separately."}
   ]
 }
