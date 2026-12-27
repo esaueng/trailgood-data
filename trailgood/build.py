@@ -320,6 +320,11 @@ def _beside(way, part) -> tuple[float, float]:
     return max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0), along[along > 0.95 * walked].sum()
 
 
+def _drawn(f: dict) -> tuple:
+    """What tells whether the DNR still has a line as it was, in any of its layers."""
+    return f["p"].get("GlobalID"), f["g"].wkb
+
+
 def _without(own, cut) -> tuple:
     """The lines of a trail, and which are bridges, without the stretches `cut`.
 
@@ -819,18 +824,21 @@ class Build:
     def _listed(self, h: dict, whole):
         """A test for whether the DNR lists a closure for the trail that is `whole`: by its name, unless that is on the wrong line.
 
-        A line that is a part `of` another trail has its closures there, but here too where this trail follows it for a bit.
-        That goes only for the very line that somebody looked at. One that the DNR has drawn anew since may be on this trail.
+        A line that is a part `of` another trail has its closures there. They are here too where this trail runs along such
+        lines for more than SNAP, all together: how the DNR cuts its lines into pieces must not hide a closure. That goes only
+        for the very line that somebody looked at. One that the DNR has drawn anew since may be on this trail.
         """
         names, numbers = set(h.get("dnr", [])), {i for x in h.get("leave_out", []) if "of" in x for i in _numbers(x)}
-        misnamed = {(f["p"]["GlobalID"], f["g"].wkb) for f in self.dnr if f["p"]["GlobalID"] in numbers} if numbers else set()
-
-        def listed(f) -> bool:
-            if (f["p"].get("GlobalID"), f["g"].wkb) not in misnamed:
-                return bool(self._trails(f["p"]) & names)
-            return any(self._follows(p, shapely.STRtree([f["g"]]), NEAR, careful=True) for p in shapely.get_parts(whole))
-
-        return listed
+        misnamed = {_drawn(f) for f in self.dnr if f["p"].get("GlobalID") in numbers} if numbers else set()
+        shut = {
+            _drawn(f): f["g"]
+            for f in self.closures
+            if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed" and _drawn(f) in misnamed
+        }
+        strips = [(p, p.buffer(NEAR, cap_style="flat")) for p in shapely.get_parts(whole)] if shut else []
+        along = {k: sum(_beside(p, x)[0] for p, near in strips for x in _lines(shapely.intersection(g, near))) for k, g in shut.items()}
+        elsewhere = misnamed - ({k for k, metres in along.items() if metres} if sum(along.values()) > SNAP else set())
+        return lambda f: bool(self._trails(f["p"]) & names) and _drawn(f) not in elsewhere
 
     def _settled(self, around, mapped, other) -> bool:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.

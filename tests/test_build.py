@@ -1000,6 +1000,33 @@ def test_a_closed_line_of_another_trail_counts_beside_each_part_of_this_one(hike
     assert found["access"]["status"] == "partly_closed"
 
 
+@pytest.mark.parametrize(
+    ("shared", "cut", "second", "counts"),
+    [
+        *((16, cut, "Closed", True) for cut in ("neither", "ours", "theirs", "both")),
+        *((8, cut, "Closed", False) for cut in ("neither", "ours", "theirs", "both")),
+        (16, "theirs", "-1", False),  # closed to motors only
+    ],
+)
+def test_how_lines_are_cut_does_not_hide_a_closure(hike, shared, cut, second, counts):
+    """The DNR may begin a new line in the middle of the stretch that two trails share, on either of them."""
+    half = shared / 2
+    ours, theirs = [((0, 0), (1000, 0), (1000, shared), (100, shared))], [((2000, 0), (1000, 0), (1000, 1000))]
+    if cut in ("ours", "both"):
+        ours = [((0, 0), (1000, 0), (1000, half)), ((100, shared), (1000, shared), (1000, half))]
+    if cut in ("theirs", "both"):
+        theirs = [((2000, 0), (1000, 0), (1000, half)), ((1000, half), (1000, 1000))]
+    theirs.append(((5000, 0), (5000, 1000)))  # far off, so it never counts
+    side = [dnr("A", *points, number=k) for k, points in enumerate(theirs, 5)]
+    trails = [*(dnr("A", *points, number=k) for k, points in enumerate(ours)), *side]
+    definition = {"dnr": ["A"], "leave_out": [{"id": [x["properties"]["GlobalID"] for x in side], "of": "B", "why": "The map names it"}]}
+    status = ["Closed", second, "Closed"]
+    closures = [dnr("A", *points, number=k, OpenClosedStatusNonmotor=status[k - 5]) for k, points in enumerate(theirs, 5)]
+    found = hike(definition, trails, closures=closures)
+    assert found["access"]["status"] == ("partly_closed" if counts else "no_closure_listed")
+    assert len(found["_sections"]) == (len(theirs) - 1 if counts else 0)
+
+
 def test_a_reroute_on_a_line_with_the_wrong_name_is_shown_on_both_trails(hike):
     """Its note can be about this trail, as the DNR calls both the same."""
     trails = [dnr("A", (0, 0), (2000, 0), number=1), dnr("A", (1000, 0), (1000, 900), number=2)]
