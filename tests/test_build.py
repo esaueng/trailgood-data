@@ -264,6 +264,22 @@ def test_a_long_bridge_of_the_trail_itself_fills_a_hole(hike, tags):
     assert link == {"source": "OpenStreetMap", "metres": 400, "own": True}
 
 
+@pytest.mark.parametrize("tags", [{"bridge": "yes"}, {"tunnel": "yes"}])
+def test_a_bridge_has_no_end_where_the_region_ends(hike, tags):
+    # The region ends at 9 km. The bridge passes over both ends of the trail there, and comes down outside.
+    trails = [dnr("A", (0, 0), (9100, 0)), dnr("A", (0, 720), (9100, 720), number=2)]
+    osm = [way(1, (9300, 200), (9000, 0), (8700, 360), (9000, 720), (9300, 500), name="Oak", **tags)]
+    assert hike({"dnr": ["A"], "osm": ["Oak"], "within_region": True}, trails, osm)["shape"] == "disconnected"
+
+
+def test_a_difference_must_be_long_and_a_good_part_of_the_trail(hike):
+    # OpenStreetMap has little of the trail: 330 m in a hole of 5.5 km are a sixth of that, but not of the hike.
+    trails = [dnr("A", (0, 0), (3000, 0)), dnr("A", (3330, 0), (5500, 0), number=2)]
+    osm = [way(1, (2350, 0), (3680, 0), name="Oak")]
+    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)
+    assert [x["metres"] for x in found["links"]] == [330] and not found["issues"]
+
+
 @pytest.mark.parametrize("part", [{}, {"within_region": True}])
 def test_all_of_a_filled_hole_counts_as_a_difference(hike, part):
     # Eight holes of 150 m. The first and last 25 m of each are near the agency's line.

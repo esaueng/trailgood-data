@@ -417,7 +417,7 @@ class Build:
         """`whole` with small gaps closed along other mapped paths, the source of each link, and the links.
 
         `own` are the lines OpenStreetMap has for this very trail, and which are bridges. They can fill a longer hole
-        in an agency's line.
+        in an agency's line. A bridge is never cut, as a cut would look like an end where one can step onto it.
         """
         parts, links, added = pieces(whole), [], []
         group = list(range(len(parts)))
@@ -439,12 +439,12 @@ class Build:
             for source in ("road",) if on_road else ("agency", "OpenStreetMap"):
                 tree, sealed = self.paths[source]
                 found = tree.query(around, predicate="intersects")
-                paths = shapely.intersection(tree.geometries[found], around)
+                paths = np.where(sealed[found], tree.geometries[found], shapely.intersection(tree.geometries[found], around))
                 if group[i] != group[j]:
                     about = {"road": True} if on_road else {}  # or a sidewalk
                     close_gap(i, j, paths, sealed[found], "OpenStreetMap" if on_road else source, **about)
         if own and len(set(group)) > 1:
-            # Only where it leaves the agency's line, so that no stretch counts twice. A bridge keeps its ends.
+            # Only where it leaves the agency's line, so that no stretch counts twice.
             sealed = own[1]
             paths = np.where(sealed, own[0], shapely.difference(own[0], whole.buffer(SNAP - TOUCH)))
             for _, i, j in sorted((parts[i].distance(parts[j]), i, j) for i, j in combinations(range(len(parts)), 2)):
@@ -536,7 +536,7 @@ class Build:
         own = own and (self.osm_lines[own], np.array([bridge(self.osm[i]["tags"]) for i in own], dtype=bool))
         if h.get("within_region"):
             whole = dissolve(shapely.get_parts(shapely.intersection(whole, self.area)))
-            own = own and (shapely.intersection(own[0], self.area), own[1])
+            own = own and (np.where(own[1], own[0], shapely.intersection(own[0], self.area)), own[1])
         mapped, issues, remarks = whole, [], []
         whole, links, added = self._linked(mapped, own)
         for way in added if roads is not None else []:
@@ -595,9 +595,10 @@ class Build:
                 stray = hiking
             # The ends of a filled hole are near the agency's line, but all of it is OpenStreetMap's.
             filled = sum(miles(way) for way, about in zip(added, links, strict=True) if "own" in about)
-            if max(stray, filled / total) > 1 - AGREE and (away := max(stray * miles(close), filled)) > 0.2:
+            differ = [x for share, x in ((stray, stray * miles(close)), (filled / total, filled)) if share > 1 - AGREE and x > 0.2]
+            if differ:
                 has, lacks = ("The agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
-                issues.append(f"{has} shows {away:.1f} mi of this trail where {lacks} does not")
+                issues.append(f"{has} shows {max(differ):.1f} mi of this trail where {lacks} does not")
 
         access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), added, inside, drawn_by_osm)
         access["barred"] = conflict
