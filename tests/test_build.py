@@ -355,7 +355,14 @@ def test_a_closure_further_on_does_not_count(hike):
     assert found["remarks"] == ["The trail is in 2 separate parts. Between them: 400 m along Elm"]
 
 
-@pytest.mark.parametrize(("bridge", "shape"), [([(1026, 0), (1034, 0)], "disconnected"), ([(1026.5, -2), (1033.5, 2)], "one_way")])
+@pytest.mark.parametrize(
+    ("bridge", "shape"),
+    [
+        ([(1026, 0), (1034, 0)], "disconnected"),
+        ([(1026.5, -2), (1033.5, 2)], "one_way"),
+        ([(1026, -1), (1030, 2.5), (1034, 1)], "one_way"),
+    ],
+)
 def test_a_link_may_cross_a_short_closed_bridge_but_not_follow_it(hike, bridge, shape):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1060, 0), (2000, 0), number=2), dnr("B", (1000, 0), (1060, 0), number=3)]
     assert hike({"dnr": ["A"]}, trails, [way(1, *bridge, foot="no", bridge="yes")])["shape"] == shape
