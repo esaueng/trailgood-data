@@ -13,6 +13,7 @@ from trailgood import build as module
 from trailgood.build import Build, shared_by, stands_for
 from trailgood.geometry import to_metres
 from trailgood.osm import FORMAT, walkable
+from trailgood.output import report
 
 
 @pytest.fixture
@@ -52,7 +53,7 @@ def hike(tmp_path, monkeypatch):
             for name, points, *page in picture
             for more in (page or [{}])
         ]
-        about = {"owner": "Michigan DNR", "dated": "August 2002", "accuracy": 30, "source": "https://example.org/map"}
+        about = {"owner": "Michigan DNR", "title": "Park", "dated": "August 2002", "accuracy": 30, "source": "https://example.org/map"}
         write("pictures/p.geojson", about | {"features": drawn})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
@@ -1642,6 +1643,134 @@ def test_a_closure_on_the_way_that_the_map_does_not_show_still_counts(hike):
 def test_a_trail_that_the_agency_drew_does_not_become_another_one(hike):
     with pytest.raises(IndexError):  # no hike was built
         hike(LAKE | {"draw": "agency"}, [dnr("B", *WEST)], [way(1, *EAST, name="A")], picture=[("Lake Trail", line(*WEST))])
+
+
+# The agency's line has a hole of 500 m. A map shows the way there, 20 m to the north of where it is.
+BROKEN = [dnr("A", (0, 0), (1000, 0), number=1), dnr("A", (1500, 0), (3000, 0), number=2)]
+DETOUR = ((1000, 0), (1250, 300), (1500, 0))
+OVER = {"dnr": ["A"], "draw": "agency", "picture": "p", "trail": "Lake Trail", "fill": "Lake Trail over the hole"}
+
+
+def over(*points, off=20, **page):
+    """The map, with this way over the hole."""
+    ends = [("Lake Trail", line((0, off), (1000, off))), ("Lake Trail", line((1500, off), (3000, off)))]
+    return [*ends, ("Lake Trail over the hole", line(*((x, y + off) for x, y in points)), page)]
+
+
+def drawn_as(found, *points):
+    return shapely.hausdorff_distance(to_metres(found["geometry"]), to_metres(shapely.LineString(line(*points))), densify=0.01)
+
+
+def test_a_hole_that_no_open_map_fills_is_drawn_from_the_map_for_review(hike):
+    plain = hike({k: v for k, v in OVER.items() if k != "fill"}, BROKEN, picture=over(*DETOUR))
+    assert plain["issues"] == ["The lines form 2 separate pieces, up to 500 m apart"] and plain["from_map"] == []
+    found = hike(OVER, BROKEN, picture=over(*DETOUR))
+    # The drawing is moved onto the ends of the agency's line, which stays as it is.
+    assert found["shape"] == "one_way" and drawn_as(found, (0, 0), *DETOUR, (3000, 0)) < 1
+    assert found["trail_miles"] == pytest.approx((2500 + 2 * math.hypot(250, 300)) / 1609.344, abs=0.01)
+    assert found["confidence"] == "needs_review" and found["sources"] == ["Michigan DNR"] and not found["links"]
+    assert found["issues"] == [
+        "0.5 mi of this trail is on no open map. It is drawn from the Michigan DNR's map of August 2002, whose road crossings fit to within 30 m"
+    ]
+    (part,) = found["from_map"]
+    assert part.pop("line") == [pytest.approx(p, abs=2e-6) for p in line(*DETOUR)]
+    assert part == {"map": "Michigan DNR, Park, August 2002", "url": "https://example.org/map", "accuracy_m": 30, "miles": 0.49}
+
+
+@pytest.mark.parametrize(("off", "page", "fits"), [(20, {"accuracy": 15}, True), (28, {}, True), (32, {}, False), (32, {"accuracy": 45}, True)])
+def test_a_drawing_has_to_begin_and_end_at_the_trail(hike, off, page, fits):
+    """As near as the map is good on that page, or 25 m."""
+    found = hike(OVER, BROKEN, picture=over(*DETOUR, off=off, **page))
+    assert (found["shape"] == "one_way") is fits and bool(found["from_map"]) is fits and found["confidence"] == "needs_review"
+
+
+def test_a_drawing_goes_on_where_the_trail_ends(hike):
+    """It begins 25 m before the end of the trail and ends in the middle of a loop, where the trail has no end."""
+    trails = [BROKEN[0], dnr("A", (1500, 0), (1500, 500), (2000, 500), (2000, -500), (1500, -500), (1500, 0), number=2)]
+    found = hike(OVER, trails, picture=over((978, 0), (1250, 300), (1480, 100)))
+    drawn = found["from_map"][0]["line"]
+    assert found["shape"] == "lollipop"
+    assert [drawn[0], drawn[-1]] == [pytest.approx(p, abs=2e-6) for p in line((1000, 0), (1500, 120))]
+    # An end of the trail that is further away than the map is wrong is another place.
+    found = hike(OVER, BROKEN, picture=over((800, 0), (1250, 300), (1500, 0)))
+    assert found["from_map"][0]["line"][0] == pytest.approx(line((800, 0), (0, 0))[0], abs=2e-6)
+
+
+def test_nothing_is_drawn_where_the_trail_has_no_hole(hike):
+    """As when the agency has mapped it since, or when the drawing leads from one place of a part to another."""
+    whole = hike(OVER, [*BROKEN, dnr("A", *DETOUR, number=3)], picture=over(*DETOUR))
+    assert whole["confidence"] == "unverified" and not whole["from_map"] and not whole["links"]
+    crossing = ((1000, 0), (1250, 300), (1700, 200), (1700, -200), (1500, 0))
+    for points in (((200, 0), (400, 300), (600, 0)), ((1000, 0), (1250, 300), (1400, 300)), crossing):
+        found = hike(OVER, BROKEN, picture=over(*points))
+        assert not found["from_map"] and "The lines form 2 separate pieces, up to 500 m apart" in found["issues"]
+
+
+def test_a_mapped_path_goes_before_a_drawing(hike):
+    """The map says that the trail goes there, and the path where that is."""
+    path, picture = ((1000, 0), (1250, 290), (1500, 0)), over(*DETOUR)
+    found = hike(OVER, BROKEN, [way(1, *path)], picture=picture)
+    assert drawn_as(found, (0, 0), *path, (3000, 0)) < 1 and not found["from_map"]
+    assert found["links"] == [{"source": "OpenStreetMap", "metres": pytest.approx(766, abs=2), "map": True}]
+    assert found["confidence"] == "needs_review"
+    assert found["issues"] == ["This trail has a hole of 0.5 mi. It follows another mapped path there, as the Michigan DNR's map of August 2002 shows"]
+    assert "small gaps" not in report([found], [], {"name": "R"})
+    # The agency's own path of another name goes first.
+    theirs = hike(OVER, [*BROKEN, dnr("B", *path, number=3)], [way(1, *path)], picture=picture)
+    assert [x["source"] for x in theirs["links"]] == ["agency"]
+    # One that takes another way, a part of one, and a road say nothing.
+    road = [way(1, *path, highway="service")]
+    for osm, beside in (([way(1, (1000, 0), (1500, 0))], ()), ([way(1, *path[:2])], ()), ((), road)):
+        assert drawn_as(hike(OVER, BROKEN, osm, beside=beside, picture=picture), (0, 0), *DETOUR, (3000, 0)) < 1
+
+
+def test_a_bridge_on_the_way_has_to_be_where_the_map_shows_it(hike):
+    path, picture = [(1000, 0), (1250, 290), (1500, 0)], over(*DETOUR)
+    near = [way(1, *path[:2]), way(2, *path[1:], bridge="yes")]
+    assert [x["metres"] for x in hike(OVER, BROKEN, near, picture=picture)["links"]] == [pytest.approx(766, abs=2)]
+    away = [way(1, *path[:2]), way(2, path[1], (1600, 400), path[2], bridge="yes")]
+    # This one leads over the trail, which it only meets on the other side.
+    past = [way(1, *path[:2], (1480, 24)), way(2, (1480, 24), (1520, -20), bridge="yes"), way(3, (1520, -20), (1524, -4))]
+    for osm in (away, past):
+        found = hike(OVER, BROKEN, osm, picture=over(*DETOUR, accuracy=30 if osm is away else 48))
+        assert found["from_map"] and not found["links"]
+
+
+@pytest.mark.parametrize("access", ["private", "no"])
+def test_nothing_is_drawn_along_a_path_that_is_closed_to_walkers(hike, access):
+    found = hike(OVER, BROKEN, [way(1, *DETOUR, access=access)], picture=over(*DETOUR))
+    assert found["shape"] == "disconnected" and not found["from_map"] and not found["links"]
+    # An open path that begins on a closed one is not the way.
+    osm = [way(1, (1009, 0), (1250, 290), (1500, 0)), way(2, (1000, 0), (1009, 0), access=access)]
+    assert not hike(OVER, BROKEN, osm, picture=over(*DETOUR))["links"]
+    # To cross one is no harm.
+    assert hike(OVER, BROKEN, [way(1, (1250, -500), (1250, 900), access=access)], picture=over(*DETOUR))["from_map"]
+
+
+def test_a_closure_near_a_drawn_stretch_counts(hike):
+    shut = dnr("B", (1100, 130), (1250, 310), (1400, 130), number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    access = hike(OVER, BROKEN, closures=[shut], picture=over(*DETOUR))["access"]
+    assert access["status"] == "partly_closed" and access["closed_miles"] == pytest.approx(0.29, abs=0.03)
+    # Of one that goes elsewhere, only what is beside the trail. Nobody knows better than the map where that is.
+    shut = dnr("B", (1060, 90), (1235, 300), (1235, 900), number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    access = hike(OVER, BROKEN, closures=[shut], picture=over(*DETOUR))["access"]
+    assert access["sections_placed"] is False and access["closed_miles"] == pytest.approx(0.19, abs=0.03)
+    # Even a closed trail that only begins there may be on it, as the map is not good enough to tell.
+    shut = dnr("B", (1250, 305), (1250, 1500), number=9, OpenClosedStatusNonmotor="Temporarily Closed")
+    assert hike(OVER, BROKEN, closures=[shut], picture=over(*DETOUR))["access"]["status"] == "partly_closed"
+
+
+def test_every_hole_has_its_own_drawing(hike):
+    trails = [*BROKEN, dnr("A", (3500, 0), (4000, 0), number=3)]
+    more = ("Lake Trail over the hole", line((3000, 0), (3250, 200), (3500, 0)), {"accuracy": 44.2})
+    found = hike(OVER, trails, picture=[*over(*DETOUR), ("Lake Trail", line((3500, 20), (4000, 20))), more])
+    assert [x["accuracy_m"] for x in found["from_map"]] == [30, 45] and found["shape"] == "one_way"
+    assert found["issues"][0].startswith("0.9 mi of this trail is on no open map") and found["issues"][0].endswith("within 44 m")
+
+
+def test_a_way_that_is_not_on_the_map_stops_the_build(hike):
+    with pytest.raises(ValueError, match="the map p has no Lake Trail over the lake"):
+        hike(OVER | {"fill": "Lake Trail over the lake"}, BROKEN, picture=over(*DETOUR))
 
 
 def test_a_length_on_a_map_is_a_check(hike):

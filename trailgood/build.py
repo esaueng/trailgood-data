@@ -8,7 +8,7 @@ from collections import Counter
 from fnmatch import fnmatchcase
 from functools import cache
 from itertools import combinations, product
-from math import inf
+from math import ceil, inf
 from pathlib import Path
 
 import numpy as np
@@ -320,6 +320,20 @@ def _beside(way, part) -> tuple[float, float]:
     return max(along[along > 0.8 * walked].sum(), whole if whole > 0.8 * direct else 0), along[along > 0.95 * walked].sum()
 
 
+def _loose_ends(part) -> list:
+    """The points where a piece of trail ends, and where nothing else of it goes on."""
+    ends = Counter(c for p in shapely.get_parts(part) for c in (p.coords[0], p.coords[-1]))
+    return [shapely.Point(c) for c, times in ends.items() if times == 1]
+
+
+def _moved(line, start, end):
+    """A line with its ends moved to these points, and everything between along with them, the more the closer it is."""
+    corners = shapely.get_coordinates(line)
+    share = np.r_[0, np.cumsum(np.hypot(*np.diff(corners, axis=0).T))][:, None] / line.length
+    shift = [shapely.get_coordinates(p)[0] - corners[k] for p, k in ((start, 0), (end, -1))]
+    return shapely.LineString(corners + (1 - share) * shift[0] + share * shift[1])
+
+
 def _drawn(f: dict) -> tuple:
     """What tells whether the DNR still has a line as it was, in any of its layers."""
     return f["p"].get("GlobalID"), f["g"].wkb
@@ -387,7 +401,8 @@ class Build:
                     names |= {n for h in other["hikes"] if not h.get("within_region") for n in h.get(key, [])}
                     names |= set(other["skipped"].get(key, {}))
         self.gone: list[str] = []
-        # Pictures of maps. They tell which paths a trail takes, but are too coarse to draw it or to confirm a route.
+        # Pictures of maps. They tell which paths a trail takes, but are too coarse to confirm a route. What a hike says to
+        # `fill` from one needs a person's review.
         self.pictures = {p.stem: (json.loads(p.read_text()), _load(p)) for p in sorted((root / "pictures").glob("*.geojson"))}
         claims = read("claims")
         self.claims = [self._cited(c) for c in claims["claims"]]
@@ -649,9 +664,7 @@ class Build:
         known = self.osm_lines[[i for i in near if walkable(self.osm[i]["tags"])]]
         apart = _stretches(shapely.difference(whole, mapped.buffer(NEAR)))
         for part in pieces(shapely.multilinestrings(apart)) if apart else []:
-            ends = Counter(c for p in part.geoms for c in (p.coords[0], p.coords[-1]))
-            ends = [shapely.Point(c) for c, times in ends.items() if times == 1]
-            for pair in combinations([p for p in ends if p.distance(mapped) <= LINK], 2):
+            for pair in combinations([p for p in _loose_ends(part) if p.distance(mapped) <= LINK], 2):
                 here = link(*pair, part.geoms, longest=inf)
                 if here is None or here.length <= TOUCH or covered(here, known, NEAR) > 0.5:
                     continue
@@ -683,6 +696,48 @@ class Build:
                 return done, links, added, rest
             rest = kept
         return whole, [], [], []
+
+    def _filled(self, whole, ways: list[tuple]) -> tuple:
+        """`whole` with holes filled where a map draws the way: the new links along mapped paths, these, and what is only drawn.
+
+        Each of the `ways` comes with how good the map is. Its ends have to be that close to two parts of the trail that
+        nothing joins yet, or it is left out. Where the agency or OpenStreetMap has a path all along it, that is the way.
+        Else it is the drawing, with its ends moved onto the trail, but not along a path that is closed to walkers.
+        """
+        links, added, sketched = [], [], []
+
+        def mapped(near, around, source: str):
+            """A path of this source that leads from one part to the other without leaving `around`."""
+            tree, sealed = self.paths[source]
+            found = tree.query(around, predicate="intersects")
+            found = found[~sealed[found] | shapely.covered_by(tree.geometries[found], around)]
+            paths, bridges = (tree.geometries[found[on]] for on in (~sealed[found], sealed[found]))
+            way = link(*near, shapely.intersection(paths, around), bridges, inf, self._decks(whole))
+            return way if way is not None and _meets_only_at_ends(way, whole, bridges) and self._open(way, source) else None
+
+        def foot(part, end, good: float):
+            """Where the drawing goes on: where this part of the trail ends, or else where it is closest."""
+            loose = [p for p in _loose_ends(part) if p.distance(end) <= good]
+            return min(loose, key=end.distance) if loose else shapely.shortest_line(part, end).interpolate(0)
+
+        for line, good in ways:
+            parts, ends = pieces(whole), [shapely.get_point(line, k) for k in (0, -1)]
+            i, j = (int(np.argmin(shapely.distance(parts, end))) for end in ends)
+            near = parts[i], parts[j]
+            if i == j or any(part.distance(end) > good for part, end in zip(near, ends, strict=True)):
+                continue
+            for source in ("agency", "OpenStreetMap"):
+                if (way := mapped(near, line.buffer(good), source)) is not None:
+                    links.append({"source": source, "metres": round(way.length), "map": True})
+                    added.append(way)
+                    break
+            else:
+                way = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
+                if not _meets_only_at_ends(way, whole) or self._follows(way, self.shut, NEAR, careful=True):
+                    continue
+                sketched.append((way, good))
+            whole = dissolve([*shapely.get_parts(whole), way])
+        return whole, links, added, sketched
 
     def _ways_between(self, whole) -> list[str]:
         """How far it is from part to part of `whole` along open paths and roads, and along which. Empty when no way is known."""
@@ -886,15 +941,19 @@ class Build:
             named = [i for i in named if on_foot(self.osm[i]["tags"])]
             lines = [self.osm_lines[i] for i in named if "near" in h or self.area.intersects(self.osm_lines[i])]
             roads = [self.osm_lines[i] for i in named if road(self.osm[i]["tags"])]
-        drawing = []
+        on_map, to_fill = [], []  # this trail on a map of the agency, and of that the ways over holes, each with how good it is
         chosen = "picture" in h and "draw" not in h  # out of the agency's lines with this name, which stands for more
         if "picture" in h:
             printed_on, trails = self.pictures[h["picture"]]
-            drawn = [f for f in trails if f["p"]["name"] == h["trail"]]
-            if not (drawing := [f["g"] for f in drawn]):
-                raise ValueError(f"{h['id']}: the map {h['picture']} has no {h['trail']}")
+            for name, found in ((h["trail"], on_map), (h.get("fill"), to_fill)):
+                # Each page of a map is as good as its own road crossings.
+                found += [(f["g"], max(NEAR, f["p"].get("accuracy", printed_on["accuracy"]))) for f in trails if f["p"]["name"] == name]
+                if name and not found:
+                    raise ValueError(f"{h['id']}: the map {h['picture']} has no {name}")
             if h.get("draw") != "OpenStreetMap" and not official:
                 lines = []  # what OpenStreetMap has under this name is another trail
+        on_map += to_fill
+        drawing = [g for g, _ in on_map]
         if chosen and lines:
             lines = along_paths(drawing, lines)
             band = shapely.union_all(shapely.buffer(lines, TOUCH, cap_style="flat"))
@@ -916,6 +975,8 @@ class Build:
         if own and h.get("draw") == "both":
             whole, new, ways, extra = self._completed(whole, own, area)
             links, added = links + new, added + ways
+        whole, new, ways, sketched = self._filled(whole, to_fill)
+        links, added = links + new, added + ways
         inside = self._inside(h, whole)
         filled = [way for way, about in zip(added, links, strict=True) if "own" in about]  # holes in the agency's line
         theirs_alone = [*extra, *filled] if extra else []  # no difference, but the parts that `both` is for
@@ -947,6 +1008,11 @@ class Build:
             apart = [(1 - covered(a, [*shapely.get_parts(b)], LINK)) * miles(a) for a, b in ((there, whole), (whole, there))]
             if max(apart[0] / miles(there), apart[1] / routed) > 1 - AGREE:
                 issues.append(f"{max(apart):.1f} mi of this trail is more than {LINK:.0f} m from where {their_map} draws it")
+            if sketched:
+                known = f"{sum(miles(way) for way, _ in sketched):.1f} mi of this trail is on no open map"
+                issues.append(f"{known}. It is drawn from {their_map}, whose road crossings fit to within {max(good for _, good in sketched):.0f} m")
+            if led := sum(miles(way) for way, about in zip(added, links, strict=True) if "map" in about):
+                issues.append(f"This trail has a hole of {led:.1f} mi. It follows another mapped path there, as {their_map} shows")
 
         agencies = ["Michigan DNR"] * bool(dnr) + ["USDA Forest Service"] * bool(usfs)
         shown, conflict = None, False
@@ -1006,9 +1072,7 @@ class Build:
             if any(differ):
                 has, lacks = ("the agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
                 shows = f"{has[0].upper()}{has[1:]} shows {max(differ):.1f} mi of this trail where {lacks} does not"
-                # Each page of a map is as good as its own road crossings.
-                good = [max(NEAR, f["p"].get("accuracy", printed_on["accuracy"])) for f in drawn] if drawing else []
-                around = shapely.union_all(shapely.buffer(drawing, good)) if drawing else None
+                around = shapely.union_all([g.buffer(good) for g, good in on_map])
                 # No map says that a trail follows the agency where a hole in the agency's line was filled.
                 if drawing and not chosen and not differ[1] and self._settled(around, mapped, close):
                     remarks.append(f"{shows}. This follows {lacks}, as {their_map} does")
@@ -1020,10 +1084,11 @@ class Build:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
 
         theirs = [*extra, *(way for way, about in zip(added, links, strict=True) if about["source"] == "OpenStreetMap")]
+        theirs += [way for way, _ in sketched]
         about = self._about(h.get("about"))
         told, yearly = told_closed(about["text"]) if about else ([], [])
         theirs = None if drawn_by_osm else theirs
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), self._listed(h, whole), added, inside, theirs, told)
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), self._listed(h, whole), [*added, *(way for way, _ in sketched)], inside, theirs, told)
         access["barred"] = conflict
         access["notes"] += yearly
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
@@ -1048,6 +1113,16 @@ class Build:
             "sources": sources,
             "other_source_shows": None if shown is None else round(shown, 3),
             "links": links,
+            "from_map": [
+                {
+                    "map": f"{printed_on['owner']}, {printed_on['title']}, {printed_on['dated']}",
+                    "url": printed_on["source"],
+                    "accuracy_m": ceil(good),
+                    "miles": round(miles(way), 2),
+                    "line": shapely.get_coordinates(shapely.set_precision(to_degrees(way), 0.000001)).round(6).tolist(),
+                }
+                for way, good in sketched
+            ],
             "remarks": remarks,
             "published": [],
             "geometry": shapely.set_precision(to_degrees(whole), 0.000001),

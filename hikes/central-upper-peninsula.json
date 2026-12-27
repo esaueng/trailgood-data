@@ -244,7 +244,7 @@
     {"id": "through-the-woods", "name": "Through the Woods", "place": "Marquette County", "osm": ["Through the Woods"], "near": [-87.4371, 46.4992, 0.8]},
     {"id": "thunder-cove-grand-island-trail", "name": "Thunder Cove Grand Island Trail", "place": "Hiawatha National Forest", "usfs": ["THUNDER COVE GRAND ISLAND"]},
     {"id": "thunder-valley-equestrian-trail", "name": "Thunder Valley Equestrian Trail", "place": "Escanaba River State Forest - Gwinn Unit (South)", "osm": ["Thunder Valley Equestrian Trail"], "near": [-87.3766, 46.4286, 0.6]},
-    {"id": "timber-trail", "name": "Timber Trail", "place": "J.W. Wells State Park", "dnr": ["Wells Timber Trail"]},
+    {"id": "timber-trail", "name": "Timber Trail", "place": "J.W. Wells State Park", "dnr": ["Wells Timber Trail"], "draw": "agency", "picture": "wells", "trail": "Timber Trail", "fill": "Timber Trail between the campground and the loop"},
     {"id": "ton-o-cliffs", "name": "Ton-O-Cliffs", "place": "Dickinson County", "osm": ["Ton-O-Cliffs"], "near": [-88.0574, 45.8223, 0.1]},
     {"id": "torys-woods-preserve-trails", "name": "Tory's Woods Preserve trails", "place": "Alger County", "park": "relation/15010504"},
     {"id": "tourist-park-trails", "name": "Tourist Park trails", "place": "Marquette County", "park": "way/588254594"},

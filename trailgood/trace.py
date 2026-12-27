@@ -14,7 +14,8 @@ one goes. Everything that is measured comes from the picture and from OpenStreet
 - `pages` is for a map that goes on over several pages. Each one is placed by itself, and has at least its number, as `page`.
   What it does not say goes for all pages. Each line has the `accuracy` of its page, and the map that of the worst one.
 
-Such a line is only as good as the drawing. The build uses it to tell which mapped paths a trail takes, never as its route.
+Such a line is only as good as the drawing. The build uses it to tell which mapped paths a trail takes. It becomes a part of the
+route only where a hike says to `fill` a hole with it, and then a person has to approve that.
 A map that its site hands out to people only can be saved by hand as .cache/pictures/<name>, whatever kind of file it is.
 
 Needs `pip install -e '.[maps]'` and the OpenStreetMap extract of `python -m trailgood fetch`.
