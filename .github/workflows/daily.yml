@@ -22,6 +22,8 @@ permissions: {}
 
 concurrency:
   group: daily-${{ github.event.pull_request.number || 'main' }}
+  # A newer push makes the result of the last one worthless. A run that publishes is never cut off.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # What changes slowly and is large, kept for a week. The publishing job needs the same list to find it.
@@ -177,11 +179,22 @@ jobs:
             (cd "$folder" && gh release upload "$region" --clobber closures.geojson hikes.json hikes.geojson report.md "$region.zip")
             rm "$folder/$region.zip"
           done
+      # If this fails, the data is out all the same. The next run tries again.
+      - name: End the alarm
+        continue-on-error: true
+        run: |
+          open=$(gh issue list --label check-failing --state open --json number --jq '.[].number')
+          for number in $open; do
+            gh issue close "$number" --comment "Working again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          done
 
-  # A check that stops quietly would leave old closures looking new.
+  # A check that stops quietly would leave old closures looking new. Not failure(), which may leave out a job that
+  # took too long.
   alarm:
     needs: [build, publish]
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      (needs.build.result != 'success' || needs.publish.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -189,15 +202,12 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      WORKED: ${{ needs.build.result == 'success' && needs.publish.result == 'success' }}
     steps:
       - run: |
           gh label create check-failing --description "The daily check does not work" --color B60205 --force
           open=$(gh issue list --label check-failing --state open --json number --jq '.[].number')
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [ "$WORKED" = true ]; then
-            for number in $open; do gh issue close "$number" --comment "Working again: $run"; done
-          elif [ -z "$open" ]; then
+          if [ -z "$open" ]; then
             gh issue create --title "The daily check is failing" --label check-failing \
               --body "No new data is published until this works again, so listed closures may be out of date. First failed run: $run"
           fi

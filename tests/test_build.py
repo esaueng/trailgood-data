@@ -1,10 +1,12 @@
 """Hikes built from a few made-up trails."""
 
 import json
+from itertools import pairwise
 
 import pytest
 import shapely
-from made_up import dnr, line, way
+import shapely.affinity
+from made_up import ORIGIN, dnr, line, way
 
 from trailgood import build as module
 from trailgood.build import Build, shared_by, stands_for
@@ -1044,6 +1046,24 @@ def test_a_closure_of_another_trail_that_covers_the_hike(hike):
     assert found["status"] == "partly_closed" and found["closed_miles"] == pytest.approx(0.25, abs=0.03)
     across = dnr("B", (400, -900), (420, 900), **CLOSED)
     assert hike({"osm": ["A"]}, osm=osm, closures=[across])["access"]["status"] == "unknown"
+
+
+def test_a_closure_at_the_very_limit_counts_in_every_direction():
+    # The outline of a slanting line can be drawn a hair further out than the distance says. What it touches counts.
+    build = Build.__new__(Build)
+    build.dnr, build.reroutes, build.undrawn, build.stands_for = [], [], [], {}
+    build.dnr_tree, build.retrieved = shapely.STRtree([]), {"dnr_closures": "2026-01-01"}
+    closed = {"OBJECTID": 1, "HikingName": "B", **CLOSED}
+    beyond = 0
+    for degrees in range(0, 180, 5):
+        whole = shapely.affinity.rotate(shapely.LineString([ORIGIN, (ORIGIN.x + 2000, ORIGIN.y)]), degrees, origin=ORIGIN)
+        corners = shapely.get_coordinates(whole.buffer(module.NEAR))
+        beside = max((shapely.LineString(x) for x in pairwise(corners)), key=lambda x: x.length)
+        beyond += not shapely.dwithin(whole, beside, module.NEAR)
+        build.closures = [{"p": closed, "g": beside}]
+        access, sections = build._access(whole, 1.24, [], [], {"A"})
+        assert len(sections) == 1 and access["status"] != "unknown", degrees
+    assert beyond  # or this shows nothing
 
 
 def test_a_closure_that_only_the_trail_layer_lists(hike):
