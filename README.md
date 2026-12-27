@@ -57,7 +57,7 @@ release of each region, such as `northeast-michigan`. The base map, elevation an
 | Label | Meaning |
 |---|---|
 | `checked` | A person reviewed this exact route and access status. Any change to either cancels the review. |
-| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees, except perhaps the length in the DNR's description. One of them alone must show at least 90% of what the other draws. |
+| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees, except perhaps the length in the DNR's description, or a stretch where [the agency's map](#maps-that-are-only-a-picture) shows which of them is right. One of them alone must show at least 90% of what the other draws. |
 | `unverified` | Nothing disagrees, but no second source confirms it. |
 | `needs_review` | Something disagrees. `issues` says what. |
 
@@ -105,7 +105,8 @@ shows a trail there.
   hole. Such a link can be longer. If it adds much, the hike needs review like any other that the sources draw
   differently.
 - `remarks`: what a source says that is left out on purpose, what only OpenStreetMap shows of an agency's trail, and how the
-  separate parts of a trail lie. For a trail that a picture of a map tells from others, which map that was, and of when.
+  separate parts of a trail lie. For a trail that a map tells from others, or where a map settles a disagreement, which map
+  that was, and of when.
 
 ### Closed and rerouted sections
 
@@ -120,10 +121,10 @@ shows a trail there.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names a stray line, or one that is a part `of` another trail and carries the wrong name, along which any trail may still have a link. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines that are a part `of` another trail and carry the wrong name, along which any trail may still have a link. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
-| `claims/` | Published lengths used only as a test, each with a link or the number of a DNR record, and the exact quote. `left_out` says which were not used, and why |
+| `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. `left_out` says which were not used, and why |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
 | `tools/commit_privacy.py` | Looks through every commit for private email addresses, key files and tokens |
@@ -133,17 +134,30 @@ shows a trail there.
 
 ### Maps that are only a picture
 
-An old map can name trails that the open data has only as many lines with one name. An AI, or a person, says what is on such a
-picture: which roads cross where, what colour the trails are, and roughly how each one goes. The rest is measured:
+An agency's map can name trails that the open data has only as many lines with one name, or show where a trail really goes. An
+AI, or a person, says what is on such a map: which roads cross where, what colour the trails are, and roughly how each one
+goes. The rest is measured:
 
-1. The road crossings are looked up in OpenStreetMap and place the picture. Each one is left out in turn, and the worst
-   result is the map's `accuracy`. Above 50 m the map is refused.
+1. The road crossings are looked up in OpenStreetMap and place the map. Each one is left out in turn, and the worst result is
+   the map's `accuracy`. Above 50 m the map is refused. So is one that is squeezed in one direction by more than a tenth, or
+   by more than a fifth with 12 crossings or more. At most one crossing in ten can be `misplaced`: drawn somewhere else on the
+   map, which is measured and reported.
 2. A trail follows its colour from one given point to the next, and is refused where it leaves it.
-3. The build looks for the agency's lines that go the way the trail is drawn. They draw the route, not the picture. If more
-   than a tenth is over 100 m from the drawing, the hike needs review.
+3. The build uses the drawing in one of two ways:
+   - It looks for the agency's lines that go the way the trail is drawn, out of all those with one name.
+   - Where the agency's lines and OpenStreetMap disagree, it tells which of the two the map shows. That settles it only if
+     almost nothing of the other one is on the map, and almost nothing of this one is missing there: a tenth of the trail,
+     or 0.2 miles, within the map's `accuracy`. The disagreement stays as a remark.
 
-So a picture never confirms a route, never closes a gap, and never counts as a source. It needs the same terms as any other
-source. `python -m trailgood.trace` needs the download of `fetch`, and stops when the map behind the link has changed.
+   Either way the route is from the open data, not from the map. If more than a tenth is over 100 m from the drawing, the hike
+   needs review.
+
+So a map never draws or confirms a route, never closes a gap, and never counts as a source. It needs the same terms as any
+other source. The lengths it prints are `quotes`, which have to be in the text of the PDF, and `claims/` can cite them. Some maps
+are drawn too freely to place, and are good for that only.
+
+`python -m trailgood.trace` needs the download of `fetch`, and stops when the map behind the link has changed. The maps on
+michigan.gov refuse automated requests. A person saved them by hand.
 
 ## Sources
 

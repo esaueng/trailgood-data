@@ -30,9 +30,12 @@ def numbers(quote: str) -> set[float]:
     return said | {float(i or 0.5) for i, word in enumerate(WORDS) if re.search(rf"\b{word}\b", quote, re.IGNORECASE)}
 
 
-def check(claims: list[dict], places: dict[str, dict], fetch=get) -> list[str]:
-    """`places` are the DNR's place records. A claim cites one of them by `record`, or a page by `url`."""
-    urls = sorted({c["url"] for c in claims if "record" not in c})
+def check(claims: list[dict], places: dict[str, dict], maps: dict[str, dict], fetch=get) -> list[str]:
+    """`places` are the DNR's place records, and `maps` the pictures of maps.
+
+    A claim cites a place by `record`, a map by `map`, or a page by `url`. What a map says is known since it was traced.
+    """
+    urls = sorted({c["url"] for c in claims if "url" in c})
 
     def load(url: str) -> str | None:
         try:
@@ -48,6 +51,8 @@ def check(claims: list[dict], places: dict[str, dict], fetch=get) -> list[str]:
             problems.append(f"{c['miles']:g} mi is not in the quote {c['quote']!r}")
         if "record" in c:
             where, text = record_url(c["record"]), description(places[c["record"]]) if c["record"] in places else None
+        elif "map" in c:
+            where, text = f"the map {c['map']}", "\n".join(maps[c["map"]].get("quotes", [])) if c["map"] in maps else None
         else:
             where, text = c["url"], pages[c["url"]]
         if text is None:

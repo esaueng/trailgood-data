@@ -59,7 +59,7 @@
     {"id": "blue-trail", "name": "Blue Trail", "place": "Proud Lake Recreation Area", "dnr": ["Proud Lake Blue Trail", "Proud Lake - Blue Trail & Proud Lake - Red Trail"], "osm": ["Blue Trail"], "near": [-83.5251, 42.5757, 2.1]},
     {"id": "blue-trail-bald-mountain-recreation-area", "name": "Blue Trail", "place": "Bald Mountain Recreation Area", "dnr": ["Bald Mountain Blue Trail"], "osm": ["Blue"], "near": [-83.2118, 42.7774, 2.2]},
     {"id": "blue-trail-dauner-martin-nature-sanctuary", "name": "Blue Trail", "place": "Dauner Martin Nature Sanctuary", "osm": ["Blue Trail"], "near": [-83.6995, 42.8191, 0.5]},
-    {"id": "blue-trail-island-lake-recreation-area", "name": "Blue Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake Blue Trail"], "osm": ["Blue Trail"], "near": [-83.7278, 42.4955, 3.7], "about": "6536bb4a-b29d-421e-b879-c10d221566bd"},
+    {"id": "blue-trail-island-lake-recreation-area", "name": "Blue Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake Blue Trail", "SPTR270 And SPTR271"], "osm": ["Blue Trail"], "near": [-83.7278, 42.4955, 3.7], "about": "6536bb4a-b29d-421e-b879-c10d221566bd", "draw": "OpenStreetMap", "picture": "island-lake", "trail": "Blue Trail"},
     {"id": "bluebird-loop", "name": "Bluebird Loop", "place": "Orion Oaks County Park", "osm": ["Bluebird Loop"], "near": [-83.2982, 42.7588, 0.9]},
     {"id": "bluffs-nature-area-trails", "name": "Bluffs Nature Area trails", "place": "Washtenaw County", "park": "way/394236848"},
     {"id": "bog-trail", "name": "Bog Trail", "place": "Waterloo Recreation Area", "dnr": ["Waterloo Bog Trail"], "osm": ["Bog Trail"], "near": [-84.0821, 42.3209, 2.0]},
@@ -534,7 +534,7 @@
     {"id": "shiawassee-park-trails", "name": "Shiawassee Park trails", "place": "Oakland County", "park": "way/223087614"},
     {"id": "shields-trail", "name": "Shields Trail", "place": "Holly Recreation Area", "dnr": ["Holly Shields Trail"]},
     {"id": "silver-lake-park-trails", "name": "Silver Lake Park trails", "place": "Genesee County", "park": "way/259815592"},
-    {"id": "silver-lake-trail", "name": "Silver Lake Trail", "place": "Pinckney Recreation Area", "dnr": ["Pinckney Silver Lake Trail"], "osm": ["Silver Lake Trail"], "near": [-83.977, 42.4143, 2.7], "about": "71f55fc5-134d-45ae-954a-b47a2759f30f"},
+    {"id": "silver-lake-trail", "name": "Silver Lake Trail", "place": "Pinckney Recreation Area", "dnr": ["Pinckney Silver Lake Trail"], "osm": ["Silver Lake Trail"], "near": [-83.977, 42.4143, 2.7], "about": "71f55fc5-134d-45ae-954a-b47a2759f30f", "draw": "OpenStreetMap", "picture": "pinckney", "trail": "Silver Lake Trail"},
     {"id": "singletrack-mountain-bike", "name": "Singletrack Mountain Bike", "place": "Addison Oaks County Park", "osm": ["Singletrack Mountain Bike"], "near": [-83.1732, 42.8053, 0.7], "several": true},
     {"id": "sloan-preserve-trails", "name": "Sloan Preserve trails", "place": "Washtenaw County", "park": "relation/9425695"},
     {"id": "sorensen-park-trails", "name": "Sorensen Park trails", "place": "Oakland County", "park": "way/718247564"},
@@ -594,7 +594,6 @@
     {"id": "waterfall-loop-trail", "name": "Waterfall Loop Trail", "place": "Wayne County", "osm": ["Waterfall Loop Trail"], "near": [-83.2375, 42.3104, 0.6]},
     {"id": "waterford-oaks-trail", "name": "Waterford Oaks Trail", "place": "Oakland County", "osm": ["Waterford Oaks Trail"], "near": [-83.3381, 42.6642, 0.3]},
     {"id": "waterford-oaks-trails", "name": "Waterford Oaks trails", "place": "Oakland County", "park": "way/449854138"},
-    {"id": "waterloo-pinckney-trail", "name": "Waterloo Pinckney Trail", "place": "Pinckney Recreation Area", "dnr": ["Pinckney Waterloo Pinckney Trail"], "osm": ["Waterloo-Pinckney Trail"], "near": [-84.0129, 42.4068, 7.7]},
     {"id": "waterloo-pinckney-trail-southeast-michigan", "name": "Waterloo-Pinckney Trail (Southeast Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Waterloo Waterloo Pinckney Trail", "Pinckney Waterloo Pinckney Trail"]},
     {"id": "watershed-preserve-trails", "name": "Watershed Preserve trails", "place": "Oakland County", "park": "way/1018281831"},
     {"id": "watkins-lake-county-preserve-trails", "name": "Watkins Lake County Preserve trails", "place": "Washtenaw County", "park": "way/690068306"},
@@ -638,7 +637,7 @@
     {"id": "yellow-trail", "name": "Yellow Trail", "place": "Holly Recreation Area", "dnr": ["Holly Yellow Trail"]},
     {"id": "yellow-trail-bald-mountain-recreation-area", "name": "Yellow Trail", "place": "Bald Mountain Recreation Area", "dnr": ["Bald Mountain Yellow Trail"], "osm": ["Yellow Trail"], "near": [-83.2157, 42.7496, 5.8], "several": true},
     {"id": "yellow-trail-central-loop", "name": "Yellow Trail (Central Loop)", "place": "Hewen's Creek Park", "osm": ["Yellow Trail (Central Loop)"], "near": [-83.6278, 42.1781, 0.1]},
-    {"id": "yellow-trail-island-lake-recreation-area", "name": "Yellow Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake Yellow Trail"], "osm": ["Yellow Trail"], "near": [-83.7057, 42.5107, 2.9], "about": "4fa1a7e4-0457-4c38-8283-bb91fe392560"},
+    {"id": "yellow-trail-island-lake-recreation-area", "name": "Yellow Trail", "place": "Island Lake Recreation Area", "dnr": ["Island Lake Yellow Trail", "SPTR270 And SPTR271"], "osm": ["Yellow Trail"], "near": [-83.7057, 42.5107, 2.9], "about": "4fa1a7e4-0457-4c38-8283-bb91fe392560", "draw": "OpenStreetMap", "picture": "island-lake", "trail": "Yellow Trail"},
     {"id": "yellow-trail-oakwoods-metropark", "name": "Yellow Trail", "place": "Oakwoods Metropark", "osm": ["Yellow Trail"], "near": [-83.337, 42.1097, 0.6]},
     {"id": "ypsilanti-historic-district-trails", "name": "Ypsilanti Historic District trails", "place": "Washtenaw County", "park": "way/873390354"},
     {"id": "zibiw-s-nature-area-trails", "name": "Zibiwés Nature Area trails", "place": "Wayne County", "park": "way/406937427"}
@@ -651,8 +650,7 @@
     "dnr": {
       "Holly Short Cut Trail": "Shorter than a tenth of a mile.",
       "Holly West Long Loop Return": "Shorter than a tenth of a mile.",
-      "Proud Lake Pines Organizational Campground": "Shorter than a tenth of a mile.",
-      "SPTR270 And SPTR271": "The name is a route number or a code."
+      "Proud Lake Pines Organizational Campground": "Shorter than a tenth of a mile."
     },
     "usfs": {}
   }

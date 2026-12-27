@@ -5,7 +5,11 @@ one goes. Everything that is measured comes from the picture and from OpenStreet
 
 - `points` are road crossings, by the names of the roads. Where they are on the ground is looked up. Then each one is left
   out in turn. How far the others miss it, or how far that moves a trail, whichever is worst, is the `accuracy` of the map.
-- `trails` are points along each trail, in the order it is walked. The line between them follows the ink.
+- `trails` are points along each trail, in the order it is walked. The line between them follows the `ink`, which is one
+  colour for all trails or one for each. A map without an embedded picture is drawn first, `wide` pixels across.
+- `misplaced` are crossings that the map draws somewhere else, each with the reason. They are measured, but not used.
+- `quotes` are words of the map, such as the length of a trail. They must be in the text of the PDF. A map that is only
+  good for these has no `points`.
 
 Such a line is only as good as the drawing. The build uses it to tell which mapped paths a trail takes, never as its route.
 A map that its site hands out to people only can be saved by hand as .cache/pictures/<name>, whatever kind of file it is.
@@ -34,6 +38,8 @@ WORST = 50.0  # m: a map that places its own crossings worse than this cannot te
 SAME = 50.0  # m: two roads can cross in several places this close, as where one has two lanes. They count as one
 COARSE = 10.0  # m: the most that one pixel of a picture may cover
 EVEN = 0.9  # a map has the same scale in every direction, but for a poor scan
+SQUEEZED = 0.8  # unless someone fitted it to a page. It takes twice as many crossings to tell that from a mistake
+MISPLACED = 0.1  # share of the crossings that a map may draw somewhere else
 BEYOND = 0.3  # how far trails may reach outside the crossings, as a share of their extent
 ON_INK = 0.9  # share of a traced line that must be on the trail's colour. Names and roads are printed over it
 STRAY = 25  # pixels: how far a given point may be from the ink
@@ -104,7 +110,7 @@ def fitted(points: list[dict], found: dict[frozenset, list]):
         raise ValueError(f"The other crossings place {roads} {worst:.0f} m from where it is")
     best = fit(np.ones(len(points), dtype=bool))
     across, along = np.linalg.svd(best[:2], compute_uv=False)
-    if along < EVEN * across:
+    if along < (EVEN if len(points) < 2 * FEWEST else SQUEEZED) * across:
         raise ValueError(f"These crossings squeeze the picture to {along / across:.0%} in one direction")
     known = shapely.convex_hull(shapely.MultiPoint(page[:, :2]))
     middle, extent = shapely.get_coordinates(known.centroid)[0], 1 + 2 * BEYOND
@@ -264,13 +270,18 @@ def left_over(ink: np.ndarray, lines: list[np.ndarray], frame, width: float, met
     return float(rest.sum() / (ink & np.asarray(done)).sum()) * traced / METRES_PER_MILE
 
 
-def picture_of(path: Path, page: int = 0):
-    """The picture itself, or the one that fills a page of a PDF."""
+def picture_of(path: Path, page: int = 0, wide: int = 0):
+    """The picture itself, or the one that fills a page of a PDF, or that page drawn `wide` pixels across."""
     from PIL import Image
 
     Image.MAX_IMAGE_PIXELS = 400_000_000
     if path.read_bytes()[:5] != b"%PDF-":
         return Image.open(path)
+    if wide:
+        from pypdfium2 import PdfDocument
+
+        sheet = PdfDocument(path)[page]
+        return sheet.render(scale=wide / sheet.get_width()).to_pil()
     from pypdf import PdfReader
 
     images = [i.image for i in PdfReader(path).pages[page].images if i.image is not None]
@@ -279,22 +290,49 @@ def picture_of(path: Path, page: int = 0):
     return max(images, key=lambda i: i.size[0] * i.size[1])
 
 
+def said(path: Path, quotes: list[str], page: int = 0) -> list[str]:
+    """The quotes, which must all be in the text of a page of a PDF."""
+    from pypdf import PdfReader
+
+    text = " ".join(PdfReader(path).pages[page].extract_text().split())
+    if missing := [q for q in quotes if q not in text]:
+        raise ValueError(f"{path.name} does not say {missing[0]!r}")
+    return quotes
+
+
+def off(misplaced: list[dict], fit, found: dict[frozenset, list]) -> list[dict]:
+    """The crossings that a map draws somewhere else, and by how many metres."""
+    away = []
+    for p in misplaced:
+        spots = _spots(found.get(frozenset(p["roads"]), []))
+        if not len(spots):
+            raise ValueError(f"{' and '.join(p['roads'])} do not meet here")
+        away.append(p | {"miss": round(float(np.hypot(*(spots - on_ground([p["at"]], fit)).T).min()), 1)})
+    return away
+
+
 def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tuple[str, object]], dict]:
     """The trails of a picture in longitude and latitude, by name, and how good they are."""
     fit, without, miss, known = fitted(plan["points"], found)
     metres, most = scale(fit)
-    ink = inked(picture, **plan["ink"])
-    thin = _lines_of(ink, most)
-    lines, shares = [], []
-    for name, ways in plan["trails"].items():
-        for points in ways:
-            line, share = follow(ink, thin, points, metres, most)
-            if not known.covers(shapely.LineString(line)):
-                raise ValueError(f"{name} is too far outside the road crossings")
-            lines.append((name, line))
-            shares.append(share)
-    depth = _depth(ink)
-    width = 2 * float(np.median([depth[int(y), int(x)] for _, line in lines for x, y in line if ink[int(y), int(x)]]))
+    if len(misplaced := off(plan.get("misplaced", []), fit, found)) > MISPLACED * len(plan["points"]):
+        raise ValueError(f"The map draws {len(misplaced)} crossings somewhere else, which is too many to trust the others")
+    lines, shares, rest = [], [], 0.0
+    colours = {name: plan["ink"] if "colour" in plan["ink"] else plan["ink"][name] for name in plan["trails"]}
+    for colour in [c for i, c in enumerate(colours.values()) if c not in [*colours.values()][:i]]:
+        ink = inked(picture, **colour)
+        thin, drawn = _lines_of(ink, most), []
+        for name in [n for n in plan["trails"] if colours[n] == colour]:
+            for points in plan["trails"][name]:
+                line, share = follow(ink, thin, points, metres, most)
+                if not known.covers(shapely.LineString(line)):
+                    raise ValueError(f"{name} is too far outside the road crossings")
+                drawn.append(line)
+                lines.append((name, line))
+                shares.append(share)
+        depth = _depth(ink)
+        width = 2 * float(np.median([depth[int(y), int(x)] for line in drawn for x, y in line if ink[int(y), int(x)]]))
+        rest += left_over(ink, drawn, plan["frame"], width, metres)
     every = np.vstack([line for _, line in lines])
     sway = max(float(np.hypot(*(on_ground(every, other) - on_ground(every, fit)).T).max()) for other in without)
     if sway > WORST:
@@ -303,9 +341,11 @@ def traced(picture, plan: dict, found: dict[frozenset, list]) -> tuple[list[tupl
         "accuracy": round(max(sway, *miss), 1),
         "metres_per_pixel": round(metres, 2),
         "on_ink": round(min(shares), 3),
-        "not_traced_miles": round(left_over(ink, [line for _, line in lines], plan["frame"], width, metres), 2),
+        "not_traced_miles": round(rest, 2),
         "points": [p | {"miss": round(m, 1)} for p, m in zip(plan["points"], miss, strict=True)],
     }
+    if misplaced:
+        about["misplaced"] = misplaced
     ground = [(name, shapely.set_precision(to_degrees(shapely.LineString(on_ground(line, fit))), 0.000001)) for name, line in lines]
     return ground, about
 
@@ -321,7 +361,12 @@ def main(names: list[str]) -> None:
             checksum = hashlib.sha256(path.read_bytes()).hexdigest()
             if checksum != plan["sha256"]:
                 raise SystemExit(f"{name} is another picture now ({checksum}). Look at it, and mark it again.")
-            lines, about = traced(picture_of(path, plan.get("page", 0)), plan, crossings(ROOT / ".cache" / "osm.pbf", plan["box"]))
+            page, lines, about = plan.get("page", 0), [], {}
+            if "points" in plan:
+                picture = picture_of(path, page, plan.get("wide", 0))
+                lines, about = traced(picture, plan, crossings(ROOT / ".cache" / "osm.pbf", plan["box"]))
+            if "quotes" in plan:
+                about["quotes"] = said(path, plan["quotes"], page)
         head = {k: plan[k] for k in ("owner", "title", "dated", "source", "terms")} | about
         head |= {"retrieved": datetime.now(UTC).isoformat(timespec="seconds"), "sha256": checksum}
         body = ",\n".join(
@@ -329,7 +374,8 @@ def main(names: list[str]) -> None:
         )
         text = json.dumps({"type": "FeatureCollection", **head}, indent=1)[:-2]
         (ROOT / "pictures" / f"{name}.geojson").write_text(f'{text},\n "features": [\n{body}\n]}}\n')
-        print(f"{name}: within {about['accuracy']} m, {about['not_traced_miles']} mi of its colour left over")
+        placed = f"within {about['accuracy']} m, {about['not_traced_miles']} mi of its colour left over" if lines else "not placed"
+        print(f"{name}: {placed}, {len(about.get('quotes', []))} quotes")
         for trail in dict.fromkeys(n for n, _ in lines):
             print(f"  {trail}: {miles(to_metres(shapely.MultiLineString([g for n, g in lines if n == trail]))):.2f} mi")
 

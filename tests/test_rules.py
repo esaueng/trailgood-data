@@ -292,23 +292,35 @@ def test_an_answer_that_breaks_off_is_asked_for_again(monkeypatch):
 def test_claims_need_their_exact_quote():
     page = b"<script>10 miles</script><p>has 10&nbsp;miles of <b>trail</b></p>"
     good = {"miles": 10, "url": "u", "quote": "has 10 miles of trail"}
-    assert claims.check([good], {}, fetch=lambda _: page) == []
-    assert claims.check([{**good, "quote": "has 10 miles of path"}], {}, fetch=lambda _: page)
-    assert claims.check([{**good, "miles": 12}], {}, fetch=lambda _: page)
+    assert claims.check([good], {}, {}, fetch=lambda _: page) == []
+    assert claims.check([{**good, "quote": "has 10 miles of path"}], {}, {}, fetch=lambda _: page)
+    assert claims.check([{**good, "miles": 12}], {}, {}, fetch=lambda _: page)
 
 
 def test_a_claim_can_cite_a_dnr_record():
     places = {"d": {"Description2": "The <b>half-mile</b> Dune Trail &amp; the .75-mile Bog Trail. All nine miles are open."}}
 
     def check(**claim):
-        return claims.check([{"record": "d", **claim}], places, fetch=None)
+        return claims.check([{"record": "d", **claim}], places, {}, fetch=None)
 
     assert check(miles=0.5, quote="The half-mile Dune Trail") == []
     assert check(miles=0.75, quote="Trail & the .75-mile Bog") == []
     assert check(miles=9, quote="All nine miles") == []
     assert check(miles=1, quote="All nine miles")
     assert check(miles=9, quote="All nine miles are closed")
-    assert claims.check([{"record": "gone", "miles": 9, "quote": "All nine miles"}], places, fetch=None)
+    assert claims.check([{"record": "gone", "miles": 9, "quote": "All nine miles"}], places, {}, fetch=None)
+
+
+def test_a_claim_can_cite_a_map():
+    maps = {"park": {"quotes": ["DUNE TRAIL - .5 MILES", "BOG TRAIL - 3 MILES"]}, "other": {}}
+    good = {"map": "park", "miles": 0.5, "quote": "DUNE TRAIL - .5 MILES"}
+    assert claims.check([good], {}, maps, fetch=None) == []
+    assert claims.check([{**good, "miles": 5}], {}, maps, fetch=None)
+    assert claims.check([{**good, "quote": "FEN TRAIL - .5 MILES"}], {}, maps, fetch=None)
+    assert claims.check([{**good, "map": "other"}], {}, maps, fetch=None)
+    assert claims.check([{**good, "map": "gone"}], {}, maps, fetch=None) == ["could not open the map gone"]
+    # One quote does not go on in the next one.
+    assert claims.check([{**good, "miles": 3, "quote": ".5 MILES BOG TRAIL - 3 MILES"}], {}, maps, fetch=None)
 
 
 def test_damaged_pack_is_caught(tmp_path):

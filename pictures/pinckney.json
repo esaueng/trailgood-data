@@ -1,0 +1,224 @@
+{
+ "owner": "Michigan DNR",
+ "title": "Pinckney Recreation Area",
+ "dated": "April 2026",
+ "source": "https://www.michigan.gov/recsearch/-/media/Project/Websites/recsearch/documents/MapsO-S/pinckney_map.pdf",
+ "terms": "This information is a public record and, as more fully described below, there are no restrictions on the use, reproduction, or distribution of this information.",
+ "sha256": "52e2815122b89211129e98b156c317d186bed22dfbfb697d58e73a2012793ddf",
+ "box": [
+  -84.14,
+  42.33,
+  -83.9,
+  42.48
+ ],
+ "wide": 8000,
+ "points": [
+  {
+   "at": [6024, 5342],
+   "roads": [
+    "Dexter Townhall Road",
+    "North Territorial Road"
+   ]
+  },
+  {
+   "at": [4678, 5488],
+   "roads": [
+    "Hankerd Road",
+    "North Territorial Road"
+   ]
+  },
+  {
+   "at": [3538, 5888],
+   "roads": [
+    "Stofer Road",
+    "North Territorial Road"
+   ]
+  },
+  {
+   "at": [6670, 3158],
+   "roads": [
+    "Tiplady Road",
+    "Toma Road"
+   ]
+  },
+  {
+   "at": [6656, 2472],
+   "roads": [
+    "Patterson Lake Road",
+    "Toma Road"
+   ]
+  },
+  {
+   "at": [5774, 2512],
+   "roads": [
+    "Cedar Lake Road",
+    "Patterson Lake Road"
+   ]
+  },
+  {
+   "at": [5744, 1832],
+   "roads": [
+    "Cedar Lake Road",
+    "Monks Road"
+   ]
+  },
+  {
+   "at": [4420, 1850],
+   "roads": [
+    "Kelly Road",
+    "Monks Road"
+   ]
+  },
+  {
+   "at": [4420, 2038],
+   "roads": [
+    "Doyle Road",
+    "Kelly Road"
+   ]
+  },
+  {
+   "at": [3432, 2104],
+   "roads": [
+    "Doyle Road",
+    "Patterson Lake Road"
+   ]
+  },
+  {
+   "at": [3080, 2098],
+   "roads": [
+    "Doyle Road",
+    "Graves Road"
+   ]
+  },
+  {
+   "at": [1982, 2056],
+   "roads": [
+    "Doyle Road",
+    "Livermore Road"
+   ]
+  },
+  {
+   "at": [3992, 2752],
+   "roads": [
+    "Glenbrook Road",
+    "Patterson Lake Road"
+   ]
+  },
+  {
+   "at": [4566, 3820],
+   "roads": [
+    "Glenbrook Road",
+    "Hankerd Road"
+   ]
+  },
+  {
+   "at": [4564, 4186],
+   "roads": [
+    "Hankerd Road",
+    "Noah Road"
+   ]
+  },
+  {
+   "at": [4704, 5118],
+   "roads": [
+    "Hankerd Road",
+    "North Lake Road"
+   ]
+  },
+  {
+   "at": [2866, 4112],
+   "roads": [
+    "Bartell Road",
+    "Goodband Road"
+   ]
+  },
+  {
+   "at": [2220, 4182],
+   "roads": [
+    "Bartell Road",
+    "Hadley Road"
+   ]
+  },
+  {
+   "at": [3232, 5364],
+   "roads": [
+    "Goodband Road",
+    "Hadley Road"
+   ]
+  },
+  {
+   "at": [1556, 4330],
+   "roads": [
+    "Boyce Road",
+    "Joslin Lake Road"
+   ]
+  },
+  {
+   "at": [466, 4506],
+   "roads": [
+    "Boyce Road",
+    "Roepke Road"
+   ]
+  },
+  {
+   "at": [1792, 4776],
+   "roads": [
+    "Embury Road",
+    "Joslin Lake Road"
+   ]
+  },
+  {
+   "at": [1798, 6194],
+   "roads": [
+    "Embury Road",
+    "North Territorial Road"
+   ]
+  },
+  {
+   "at": [1624, 3148],
+   "roads": [
+    "Kaiser Road",
+    "Unadilla Road"
+   ]
+  },
+  {
+   "at": [3156, 8060],
+   "roads": [
+    "Waterloo Road",
+    "Werkner Road"
+   ]
+  }
+ ],
+ "misplaced": [
+  {
+   "at": [3144, 4942],
+   "roads": [
+    "Goodband Road",
+    "North Lake Road"
+   ],
+   "why": "The map draws this crossing somewhere else."
+  }
+ ],
+ "ink": {
+  "colour": [
+   35,
+   31,
+   32
+  ],
+  "within": 60,
+  "dash": 14
+ },
+ "frame": [
+  [4880, 3720], [5880, 3720], [5880, 4400], [4880, 4400]
+ ],
+ "trails": {
+  "Silver Lake Trail": [
+   [
+    [5797, 3929], [5779, 3948], [5757, 3965], [5731, 3963], [5707, 3960], [5701, 3987], [5691, 4007], [5688, 4035], [5673, 4055], [5650, 4065], [5627, 4078], [5600, 4081], [5573, 4085], [5550, 4095], [5543, 4121], [5523, 4137], [5503, 4152], [5480, 4165], [5457, 4183], [5440, 4205], [5423, 4223], [5408, 4247], [5387, 4263], [5360, 4275], [5335, 4281], [5310, 4283], [5283, 4290], [5262, 4307], [5251, 4327], [5237, 4347], [5207, 4335], [5180, 4328], [5155, 4315], [5143, 4293], [5140, 4270], [5152, 4245], [5163, 4221], [5175, 4197], [5191, 4175], [5191, 4148]
+   ],
+   [
+    [5238, 3993], [5257, 3979], [5287, 3980], [5317, 3980], [5341, 3977], [5368, 3972], [5395, 3962], [5420, 3955], [5447, 3950], [5477, 3942], [5500, 3947], [5527, 3951], [5553, 3941], [5572, 3927], [5583, 3900], [5597, 3877], [5613, 3858], [5627, 3837], [5639, 3813], [5650, 3787], [5673, 3773], [5700, 3763]
+   ]
+  ]
+ }
+}
