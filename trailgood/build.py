@@ -796,7 +796,7 @@ class Build:
                 found.append(f"{h['id']}: its closed sections do not match its status, {access['status']}")
             if access["closed_miles"] and not any(s["kind"] == "closed" for s in sections):
                 found.append(f"{h['id']}: miles are closed, but no section is")
-            listed, inside = self._listed(defined[h["id"]]), self._inside(defined[h["id"]], h["_g"])
+            listed, inside = self._listed(defined[h["id"]], h["_g"]), self._inside(defined[h["id"]], h["_g"])
             if any(listed(f) and inside(f["g"]) for f in shut) and access["status"] not in ("closed", "partly_closed"):
                 found.append(f"{h['id']}: the DNR lists a closure that the hike does not show")
         return found
@@ -816,15 +816,21 @@ class Build:
 
         return follows
 
-    def _listed(self, h: dict):
-        """A test for whether the DNR lists a closure or reroute for this trail: by its name, unless that is on the wrong line.
+    def _listed(self, h: dict, whole):
+        """A test for whether the DNR lists a closure for the trail that is `whole`: by its name, unless that is on the wrong line.
 
-        A line that is a part `of` another trail has its closures there. That goes only for the very line that somebody looked
-        at. One that the DNR has drawn anew since may be on this trail after all.
+        A line that is a part `of` another trail has its closures there, but here too where this trail follows it for a bit.
+        That goes only for the very line that somebody looked at. One that the DNR has drawn anew since may be on this trail.
         """
         names, numbers = set(h.get("dnr", [])), {i for x in h.get("leave_out", []) if "of" in x for i in _numbers(x)}
         misnamed = {(f["p"]["GlobalID"], f["g"].wkb) for f in self.dnr if f["p"]["GlobalID"] in numbers} if numbers else set()
-        return lambda f: bool(self._trails(f["p"]) & names) and (f["p"].get("GlobalID"), f["g"].wkb) not in misnamed
+
+        def listed(f) -> bool:
+            if (f["p"].get("GlobalID"), f["g"].wkb) not in misnamed:
+                return bool(self._trails(f["p"]) & names)
+            return any(self._follows(p, shapely.STRtree([f["g"]]), NEAR, careful=True) for p in shapely.get_parts(whole))
+
+        return listed
 
     def _settled(self, around, mapped, other) -> bool:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.
@@ -1009,7 +1015,7 @@ class Build:
         about = self._about(h.get("about"))
         told, yearly = told_closed(about["text"]) if about else ([], [])
         theirs = None if drawn_by_osm else theirs
-        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), self._listed(h), added, inside, theirs, told)
+        access, sections = self._access(whole, total, dnr, usfs, set(h.get("dnr", [])), self._listed(h, whole), added, inside, theirs, told)
         access["barred"] = conflict
         access["notes"] += yearly
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
@@ -1054,7 +1060,7 @@ class Build:
     def _access(self, whole, total: float, dnr: list, usfs: list, names: set, listed, links=(), inside=lambda line: True, theirs=None, told=()) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is.
 
-        `listed` tells which closures and reroutes the DNR lists for this trail, and `names` is what it calls the trail.
+        `listed` tells which closures the DNR lists for this trail, and `names` is what it calls the trail.
         `theirs` are the stretches of `whole` that OpenStreetMap drew, or None when it drew all of it. `told` is what the
         DNR's description says about a closure, which its list may not have.
         """
@@ -1095,7 +1101,8 @@ class Build:
             and (listed(f) or on_route(f["g"]) or on_link(f["g"]))
         ]
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
-        detours += [f for f in self.reroutes if inside(f["g"]) and listed(f)]
+        # The note of a reroute can be about any trail with the name, wherever its line is.
+        detours += [f for f in self.reroutes if inside(f["g"]) and self._trails(f["p"]) & names]
         lost = [p for p in self.undrawn if self._trails(p) & names.union(*(self._trails(f["p"]) for f in others))]
         lost += [{"OpenClosedStatusNonmotor": "Closed", "PublicComments": sentence} for sentence in told]
         said = [f["p"] for f in shut + detours] + lost

@@ -964,26 +964,49 @@ def test_a_closure_of_a_line_with_the_wrong_name_is_on_its_own_trail_only(hike):
     """A side trail carries the name of this one. The DNR lists the same line, or a new one, as closed."""
     main, side = [dnr("A", (0, 0), (2000, 0), number=1)], ((1000, 0), (1000, 900))
     ours = {"dnr": ["A"], "leave_out": [{"id": "{A (1000, 0)}", "of": "Side Trail", "why": "The map names it"}]}
-    shut, moved = {"OpenClosedStatusNonmotor": "Temporarily Closed"}, {"OpenClosedStatusNonmotor": "Temporary Reroute"}
+    shut = {"OpenClosedStatusNonmotor": "Temporarily Closed"}
 
-    def access(points=side, definition=ours, **status):
-        layer = "reroutes" if status == moved else "closures"
-        listed = {layer: [dnr("A", *points, number=2, **status)]}
-        found = hike(definition, [*main, dnr("A", *side, number=2)], **listed)["access"]
+    def access(points=side, definition=ours):
+        found = hike(definition, [*main, dnr("A", *side, number=2)], closures=[dnr("A", *points, number=2, **shut)])["access"]
         return found["status"], found["closed_miles"], found["sections_placed"]
 
-    clear = ("no_closure_listed", 0, None)
-    assert access(**shut) == access(**moved) == clear
+    assert access() == ("no_closure_listed", 0, None)
     # Also where the trail layer has it closed, and the closure layer does not know it.
     assert hike(ours, [*main, dnr("A", *side, number=2, **shut)])["access"]["status"] == "no_closure_listed"
     # A line that was drawn anew, or that nobody gave to another trail, can be on this one.
-    assert access(((1000, 0), (1000, 800)), **shut) == ("partly_closed", 0, False)
-    assert access(((1000, 0), (1000, 800)), **moved)[0] == "rerouted"
-    assert access(definition=ours | {"leave_out": [{"id": "{A (1000, 0)}", "why": "far off"}]}, **shut)[0] == "partly_closed"
-    # The trail follows a part of the side trail that is closed.
-    along = [dnr("A", (0, 0), (1000, 0), number=1), dnr("A", (1000, 0), (1000, 500), number=3)]
-    found = hike(ours | {"leave_out": [{"id": "{A (1000, 10)}", "of": "Side Trail", "why": "The map names it"}]}, along, closures=[dnr("A", (1000, 10), (1000, 900), number=2, **shut)])
-    assert found["access"]["status"] == "partly_closed" and found["access"]["closed_miles"] == pytest.approx(490 / 1609.344, abs=0.02)
+    assert access(((1000, 0), (1000, 800))) == ("partly_closed", 0, False)
+    assert access(definition=ours | {"leave_out": [{"id": "{A (1000, 0)}", "why": "far off"}]})[0] == "partly_closed"
+
+
+@pytest.mark.parametrize(("shared", "off", "counts"), [(500, 0, True), (100, 0, True), (12, 0, True), (100, 20, True), (8, 0, False), (100, 30, False)])
+def test_a_closed_line_of_another_trail_counts_where_this_one_follows_it(hike, shared, off, counts):
+    """The other trail is 1 km long, and this one goes along with it for a bit before it turns off."""
+    theirs = ((1000 + off, 0), (1000 + off, 1000))
+    trails = [dnr("A", (0, 0), (1000, 0), (1000, shared), (100, shared), number=1), dnr("A", *theirs, number=2)]
+    ours = {"dnr": ["A"], "leave_out": [{"id": trails[1]["properties"]["GlobalID"], "of": "B", "why": "The map names it"}]}
+    found = hike(ours, trails, closures=[dnr("A", *theirs, number=2, OpenClosedStatusNonmotor="Closed")])["access"]
+    assert found["status"] == ("partly_closed" if counts else "no_closure_listed")
+    assert found["closed_miles"] == (pytest.approx(shared / 1609.344, abs=0.01) if counts and not off else 0)
+
+
+@pytest.mark.parametrize("theirs", [((50, 0), (50, 1000)), ((3050, 0), (3050, 1000)), ((500, 0), (509, 4))])
+def test_a_closed_line_of_another_trail_counts_beside_each_part_of_this_one(hike, theirs):
+    """Also a short one that leaves at a slant."""
+    shapes = [((-900, 0), (50, 0), (50, 100), (900, 100)), ((2100, 0), (3050, 0), (3050, 100), (3900, 100)), ((-900, 0), (900, 0))]
+    ours = shapes[:2] if theirs[-1][1] == 1000 else shapes[2:]
+    trails = [*(dnr("A", *points, number=k) for k, points in enumerate(ours, 1)), dnr("A", *theirs, number=9)]
+    definition = {"dnr": ["A"], "several": True, "leave_out": [{"id": trails[-1]["properties"]["GlobalID"], "of": "B", "why": "The map names it"}]}
+    found = hike(definition, trails, closures=[dnr("A", *theirs, number=9, OpenClosedStatusNonmotor="Closed")])
+    assert found["access"]["status"] == "partly_closed"
+
+
+def test_a_reroute_on_a_line_with_the_wrong_name_is_shown_on_both_trails(hike):
+    """Its note can be about this trail, as the DNR calls both the same."""
+    trails = [dnr("A", (0, 0), (2000, 0), number=1), dnr("A", (1000, 0), (1000, 900), number=2)]
+    ours = {"dnr": ["A"], "leave_out": [{"id": "{A (1000, 0)}", "of": "Side Trail", "why": "The map names it"}]}
+    status = {"OpenClosedStatusNonmotor": "Temporary Reroute", "PublicComments": "A starts at the other lot"}
+    found = hike(ours, trails, reroutes=[dnr("A", (1000, 0), (1000, 900), number=2, **status)])["access"]
+    assert found["status"] == "rerouted" and found["notes"] == ["A starts at the other lot"]
 
 
 def test_what_a_length_that_is_left_out_means_can_be_said(hike):
@@ -1130,7 +1153,7 @@ def test_a_closure_at_the_very_limit_counts_in_every_direction():
         beside = max((shapely.LineString(x) for x in pairwise(corners)), key=lambda x: x.length)
         beyond += not shapely.dwithin(whole, beside, module.NEAR)
         build.closures = [{"p": closed, "g": beside}]
-        access, sections = build._access(whole, 1.24, [], [], {"A"}, build._listed({"dnr": ["A"]}))
+        access, sections = build._access(whole, 1.24, [], [], {"A"}, build._listed({"dnr": ["A"]}, whole))
         assert len(sections) == 1 and access["status"] != "unknown", degrees
     assert beyond  # or this shows nothing
 
