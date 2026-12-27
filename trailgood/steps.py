@@ -25,10 +25,6 @@ def region(name: str) -> dict:
     return json.loads((ROOT / "regions" / f"{name}.json").read_text())
 
 
-def extract(name: str) -> None:
-    osm.extract(CACHE / "osm.pbf", CACHE / name / "osm.new.json", region(name))
-
-
 def fetch(names: list[str]) -> None:
     tool = shutil.which("pmtiles", path=str(ROOT / ".tools")) or shutil.which("pmtiles")
     if not tool:
@@ -51,7 +47,7 @@ def fetch(names: list[str]) -> None:
         jobs = [pool.submit(sources.fetch_all, CACHE), *(pool.submit(cut, n, kind) for n in names for kind in maps)]
         for job in jobs:
             job.result()
-    spread(extract, names)
+    osm.extract(CACHE / "osm.pbf", {CACHE / name / "osm.new.json": region(name) for name in names})
     # Only when all of it has arrived. A mix of old and new would not match the maps that are published.
     for name in names:
         for new in (*(f"{kind}.new.pmtiles" for kind in maps), "osm.new.json"):
