@@ -2153,21 +2153,45 @@ def test_each_end_of_a_way_is_as_good_as_its_own_page(hike, off, good, goes_on):
 
 
 @pytest.mark.parametrize(
-    "first",
+    "pages",
     [
-        ((1000, 0), (1000, 300), (1200, 300)),
-        ((1000, 0), (1000, 340), (1290, 340)),  # 40 m off, and still there where the third page begins
+        # The first is good to 60 m. The two others show the same 40 m, which is enough for them, as they are good to 25 m.
+        ((60, (1000, 0), (1000, 300), (1200, 300)), (25, (1110, 300), (1300, 300)), (25, (1260, 300), (1500, 300), (1500, 0))),
+        # It is 40 m off, and still there where the third begins.
+        ((60, (1000, 0), (1000, 340), (1290, 340)), (25, (1110, 300), (1300, 300)), (25, (1260, 300), (1500, 300), (1500, 0))),
+        # The first and the third are 70 m apart, and only the second is close enough to both.
+        ((60, (1000, 0), (1000, 340), (1290, 340)), (35, (1110, 300), (1370, 300)), (25, (1180, 270), (1500, 270), (1500, 0))),
+        # The second begins 50 m from the trail, which is not at it, however good the first is.
+        ((60, (1000, 0), (1000, 300)), (25, (1000, 50), (1000, 300), (1300, 300)), (25, (1200, 300), (1500, 300), (1500, 0))),
+        # The worst is in the middle.
+        ((25, (1000, 0), (1000, 300), (1200, 300)), (60, (1110, 300), (1400, 300)), (25, (1300, 300), (1500, 300), (1500, 0))),
     ],
 )
-def test_the_order_of_the_pages_does_not_matter(hike, first):
-    """The first is good to 60 m. The two others show the same 40 m, which is enough for them, as they are good to 25 m."""
-    pages = [(first, 60), (((1110, 300), (1300, 300)), 25), (((1260, 300), (1500, 300), (1500, 0)), 25)]
+def test_two_pages_meet_whatever_others_there_are(hike, pages):
     for order in permutations(pages):
         for turn in product((1, -1), repeat=3):
-            shown = [(OVER["fill"], line(*w[::t]), {"accuracy": good}) for (w, good), t in zip(order, turn, strict=True)]
+            shown = [(OVER["fill"], line(*way[::t]), {"accuracy": good}) for (good, *way), t in zip(order, turn, strict=True)]
             found = hike(OVER, BROKEN, picture=[*over()[:2], *shown])
             assert found["shape"] == "one_way" and found["issues"][0].endswith("fit to within 60 m")
             assert drawn_as(found, (0, 0), (1000, 0), (1000, 300), (1500, 300), (1500, 0), (3000, 0)) < 45
+
+
+def test_a_way_ends_where_its_last_page_says(hike):
+    """That page is good to 25 m and ends 40 m from where the trail does. The first is good to 60 m, but does not show it."""
+    pages = [((1000, 0), (1250, 300), (1400, 300)), 60], [((1250, 300), (1400, 300), (1540, 0)), 25]
+    shown = [(OVER["fill"], line(*way), {"accuracy": good}) for way, good in pages]
+    found = hike(OVER, BROKEN, picture=[*over()[:2], *shown])
+    assert found["shape"] == "network" and len(found["from_map"]) == 1
+
+
+def test_ways_go_on_only_away_from_the_trail_and_lead_back_to_it():
+    trail = shapely.MultiLineString([((0, 0), (100, 0)), ((500, 0), (600, 0)), ((1000, 0), (1100, 0))])
+    ways = ((100, 0), (300, 200), (500, 0), (600, 0)), ((500, 0), (600, 0), (800, 200), (1000, 0))
+    pages = [(shapely.LineString(way), 25) for way in ways]
+    assert len(module._continued(pages, trail)) == 2  # each over its own hole
+    without = shapely.MultiLineString([trail.geoms[0], trail.geoms[2]])
+    assert len(module._continued(pages, without)) == 3  # and one over both
+    assert len(module._continued(pages, trail.geoms[0])) == 2  # which would end nowhere
 
 
 @pytest.mark.parametrize(("end", "start"), [(1502, 1518), (1540, 1500)])

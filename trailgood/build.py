@@ -432,36 +432,41 @@ class Way(NamedTuple):
 
 
 def _continued(ways: list[tuple], trail) -> list[Way]:
-    """The ways that a map shows, each with how good it is, and as one where one of them goes on along the next.
+    """Every way over a hole that a map shows, the best first. Each of the `ways` is what one page shows, with how good that is.
 
-    So it does from page to page. One ends on the other, which begins on the first. Both show the stretch in between, longer
-    than the two could be off, and neither of these two ends is at the `trail`. The best pages are put together first, so that
-    a worse one before them does not matter. In what order and direction they are listed never does.
+    A way can go on from page to page, from one end at the `trail` to the other. One page ends on the next, which begins on
+    it. Both show the stretch in between, longer than the two could be off, and neither of these two ends is at the trail.
+    Only the two pages themselves decide that, so it does not matter what other pages there are, or in which order.
     """
 
-    def turned(way: Way) -> Way:
-        return way._replace(line=way.line.reverse(), ends=way.ends[::-1])
+    def at_trail(page: Way, end: int) -> bool:
+        return trail.distance(shapely.get_point(page.line, end)) <= page.good
 
-    def both(a: Way, b: Way) -> tuple[float, Way] | None:
-        """The two as one, after how good the pages are that show where they meet."""
-        for a, b in product((a, turned(a)), (b, turned(b))):
-            good = max(a.ends[1], b.ends[0])
-            end, start = shapely.get_point(a.line, -1), shapely.get_point(b.line, 0)
-            on, off = b.line.project(end), a.line.project(start)
-            if on == b.line.length or off == 0 or min(trail.distance(end), trail.distance(start)) <= good:
-                continue
-            shared = substring(a.line, off, a.line.length), substring(b.line, 0, on)
-            if min(line.length for line in shared) > good >= shapely.hausdorff_distance(*shared, densify=0.1):
-                line = shapely.LineString([*a.line.coords, *substring(b.line, on, b.line.length).coords])
-                return good, Way(line, max(a.good, b.good), (a.ends[0], b.ends[1]), a.around.union(b.around))
-        return None
+    def onto(a: Way, b: Way) -> float | None:
+        """How far along `b` it is where the way leaves `a`, if it goes on there."""
+        good = max(a.good, b.good)
+        on, off = b.line.project(shapely.get_point(a.line, -1)), a.line.project(shapely.get_point(b.line, 0))
+        if on == b.line.length or off == 0 or at_trail(a, -1) or at_trail(b, 0):
+            return None
+        shared = substring(a.line, off, a.line.length), substring(b.line, 0, on)
+        same = min(line.length for line in shared) > good >= shapely.hausdorff_distance(*shared, densify=0.1)
+        return on if same else None
 
     ways = sorted(((line.normalize(), good) for line, good in ways), key=lambda way: (way[1], way[0].wkb))
-    ways = [Way(line, good, (good, good), line.buffer(good)) for line, good in ways]
-    while found := [(*one, pair) for pair in combinations(range(len(ways)), 2) if (one := both(*(ways[k] for k in pair)))]:
-        _, one, pair = min(found, key=lambda x: x[0])
-        ways = [*(way for k, way in enumerate(ways) if k not in pair), one]
-    return ways
+    found = [Way(line, good, (good, good), line.buffer(good)) for line, good in ways]
+    pages = [(k, way) for k, one in enumerate(found) for way in (one, one._replace(line=one.line.reverse()))]
+    begun = [((k,), way, way) for k, way in pages if at_trail(way, 0)]
+    for used, last, way in begun:  # which gets longer meanwhile, by one page at a time
+        for k, page in pages:
+            if k in used or (on := onto(last, page)) is None:
+                continue
+            line = shapely.LineString([*way.line.coords, *substring(page.line, on, page.line.length).coords])
+            more = Way(line, max(way.good, page.good), (way.ends[0], page.good), way.around.union(page.around))
+            begun.append(((*used, k), page, more))
+            # The same way is found from its other end too.
+            if used[0] < k and at_trail(page, -1):
+                found.append(more)
+    return sorted(found, key=lambda way: way.good)
 
 
 def _drawn(f: dict) -> tuple:
