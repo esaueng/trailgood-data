@@ -123,6 +123,23 @@ def shortest(start, end, lines, kinds, sealed, trail, longest: float, exact: boo
     band, most = trail.buffer(TOUCH if exact else NEAR), NEAR if exact else 3 * NEAR
     shapely.prepare(band)
     edges = [e for e in _off(edges, band, most, exact) if not barred(kinds[e[0]], e[3])]
+    while found := _between(edges, kinds, steps, start, end, longest):
+        taken, whole = found
+        wrong = _astray(taken, whole, kinds, [start, end], trail, band, most, barred)
+        if not wrong:
+            break
+        edges = [e for e in edges if not any(e is x for x in wrong)]
+    else:
+        return None
+    stretches = [(e[0], e[3].coords[::heading]) for e, heading in taken]
+    # The steps onto the first line and off the last one belong to these.
+    stretches[0] = stretches[0][0], [*start.coords, *stretches[0][1]]
+    stretches[-1] = stretches[-1][0], [*stretches[-1][1], *end.coords]
+    return [(n, shapely.LineString(coords)) for n, coords in stretches]
+
+
+def _between(edges: list[tuple], kinds, steps: dict, start, end, longest: float) -> tuple[list[tuple], shapely.LineString] | None:
+    """The best way along the `edges`: each that it takes with the direction, 1 or -1, and the line of all of it."""
     ways = defaultdict(list)
     for e, (n, u, v, line) in enumerate(edges):
         ways[u].append((v, line.length, kinds[n], (e, 1)))
@@ -135,22 +152,39 @@ def shortest(start, end, lines, kinds, sealed, trail, longest: float, exact: boo
             return None
         middle, begin = _chain(seen, there)
         (head, _), (tail, _) = _chain(first, begin), _chain(last, there)
-        taken = [*head, *middle, *((e, -heading) for e, heading in reversed(tail))]
-        stretches = [(edges[e][0], edges[e][3].coords[::heading]) for e, heading in taken]
-        whole = shapely.LineString([*start.coords, *(c for _, coords in stretches for c in coords), *end.coords])
+        taken = [(edges[e], heading) for e, heading in [*head, *middle, *((e, -heading) for e, heading in reversed(tail))]]
+        whole = shapely.LineString([*start.coords, *(c for e, heading in taken for c in e[3].coords[::heading]), *end.coords])
         if whole.length <= longest:
-            break
-    else:
-        return None
-    if not stretches or (whole.length > 2 * LINK and covered(whole, [*shapely.get_parts(trail)], NEAR) > 0.5):
-        return None  # it is beside the trail
-    again = shapely.line_merge(shapely.multilinestrings(_lines(shapely.intersection(whole, band))))
-    if max(shapely.length(shapely.get_parts(again)), default=0) > most:
-        return None  # it goes along the trail for a while, in several short edges
-    # The steps onto the first line and off the last one belong to these.
-    stretches[0] = stretches[0][0], [*start.coords, *stretches[0][1]]
-    stretches[-1] = stretches[-1][0], [*stretches[-1][1], *end.coords]
-    return [(n, shapely.LineString(coords)) for n, coords in stretches]
+            return (taken, whole) if taken else None
+    return None
+
+
+def _astray(taken: list[tuple], whole, kinds, ends: list, trail, band, most: float, barred) -> list[tuple]:
+    """The edges to do without, as this way back is no good with them, although each alone is. If it is good, there are none.
+
+    A place where lines meet can cut in two what is closed, what is private, or what goes along the trail.
+    """
+    wrong = []
+    for (a, x), (b, y) in pairwise(taken):
+        # Each has less than SNAP of it, or it would be barred. Whoever goes through one half of it can only go on through the other,
+        # or turns off in the middle of it.
+        before, after = shapely.LineString(a[3].coords[::x]), shapely.LineString(b[3].coords[::y])
+        both = [*substring(before, max(before.length - SNAP, 0), before.length).coords, *substring(after, 0, SNAP).coords]
+        kind = next((k for k in (kinds[a[0]], kinds[b[0]]) if k not in ("path", "trail")), "path")
+        if barred(kind, shapely.LineString(both)):
+            wrong += [a, b]
+    if wrong:
+        return wrong
+    own = shapely.get_parts(trail).tolist()
+    if whole.length > 2 * LINK and covered(whole, own, NEAR) > 0.5:  # it is beside the trail
+        return [e for e, _ in taken if covered(e[3], own, NEAR) > 0.5] or [e for e, _ in taken]
+    for again in shapely.get_parts(shapely.line_merge(shapely.multilinestrings(_lines(shapely.intersection(whole, band))))):
+        if again.length > most:
+            # It may begin with the trail and then leave it, so what has to go is where it is furthest from the ends.
+            parts = [(e, [p for p in _lines(shapely.intersection(e[3], band)) if p.dwithin(again, TOUCH)]) for e, _ in taken]
+            far = [(shapely.distance(shapely.multilinestrings(p), ends).min() if p else -1, e) for e, p in parts]
+            return [max(far, key=lambda x: x[0])[1]]
+    return []
 
 
 def _lines(geometry) -> list:

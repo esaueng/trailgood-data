@@ -167,6 +167,37 @@ def test_a_way_back_does_not_start_with_the_trail_itself(source, good, bad):
     assert there(bad) == (None, None)
 
 
+def test_a_junction_in_the_middle_of_a_closure_does_not_open_it():
+    around, shut = way((1000, 0), (1000, -300), (0, -300), (0, 0), name="Oak Road"), [((492, 0), (508, 0))]
+    side = way((500, 0), (500, 200))
+    halves = way((1000, 0), (500, 0)), way((500, 0), (0, 0))
+    for roads in ((way((1000, 0), (500, 0), (0, 0)), side), (*halves, side), halves):
+        assert metres(back(*roads)) == 1000
+        assert back(*roads, shut=shut) is None
+        assert metres(back(*roads, around, shut=shut)) == 1600
+
+
+def test_a_junction_in_the_middle_of_a_private_stretch_does_not_open_it():
+    link, side = way((1000, 0), (1000, -48), (1000, -90), highway="path"), way((1000, -48), (1200, -48), highway="path")
+    road, private = way((1000, -90), (0, -90), (0, 0)), hike((1000, -40), (1000, -56), private="No owner is known")
+    assert back(link, side, road)
+    assert back(link, road, others=[private]) is None is back(link, side, road, others=[private])
+
+
+def test_a_bad_way_back_does_not_hide_a_good_one():
+    around = way((1000, 0), (1000, -300), (0, -300), (0, 0), name="Oak Road")
+    along = way((1000, 0), (1000, 40)), way((1000, 40), (1000, 80), (500, 80), (500, 0), (0, 0))
+    assert back(*along, source="Michigan DNR") is None
+    assert back(*along, around, source="Michigan DNR") == back(around, source="Michigan DNR")
+    # The trail can also be left after its first 40 m.
+    leaves = way((1000, 40), (900, 40), (900, -100), (0, -100), (0, 0), name="Elm Road")
+    assert back(*along, leaves, around, source="Michigan DNR")["parts"][-1]["name"] == "Elm Road"
+    straight = (0, 0), (1000, 0), (1000, 30), (1100, 30), (1100, 0), (2000, 0)
+    beside, other = way((2000, 0), (2000, -15), (0, -15), (0, 0)), way((2000, 0), (2000, -28), (0, -28), (0, 0))
+    assert back(beside, trail=straight, source="Michigan DNR") is None
+    assert metres(back(beside, other, trail=straight, source="Michigan DNR")) == 2050
+
+
 def test_roads_meet_only_where_they_share_a_point():
     over = way((1000, 0), (500, 0), (500, -300), bridge="yes"), way((400, -100), (600, -100), (600, -400), (0, -400), (0, 0))
     assert back(*over) is None
