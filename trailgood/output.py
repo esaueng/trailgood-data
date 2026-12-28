@@ -25,7 +25,7 @@ def public(hike: dict) -> dict:
     return {k: v for k, v in hike.items() if not k.startswith("_") and k not in ("geometry", "blind_label")}
 
 
-def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dict, listed: dict, out: Path, gone=()) -> None:
+def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dict, listed: dict, out: Path, gone=(), unused=()) -> None:
     out.mkdir(parents=True, exist_ok=True)
     head = {
         "region": region["id"],
@@ -55,10 +55,10 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
     (out / "closures.geojson").write_text(
         json.dumps({"type": "FeatureCollection", **head, "features": sections}, ensure_ascii=False)
     )
-    (out / "report.md").write_text(report(hikes, unassigned, region, gone))
+    (out / "report.md").write_text(report(hikes, unassigned, region, gone, unused))
 
 
-def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> str:
+def report(hikes: list[dict], unassigned: list[str], region: dict, gone=(), unused=()) -> str:
     counts = Counter(h["confidence"] for h in hikes)
     text = [f"# {region['name']}: review report", "", f"Built {date.today().isoformat()}. {len(hikes)} hikes.", ""]
     text += [f"- {TITLES[k]}: **{counts[k]}**" for k in ORDER]
@@ -82,6 +82,8 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> s
         text += ["", "## Official trails no hike uses", "", *(f"- {n}" for n in unassigned)]
     if gone:
         text += ["", "## Hikes that no source shows as open to walkers any more", "", *(f"- `{i}`" for i in gone)]
+    if unused:
+        text += ["", "## Closures in a national park that no hike shows", "", *(f"- {n}" for n in unused)]
     for level in ORDER:
         group = [h for h in hikes if h["confidence"] == level]
         if not group:

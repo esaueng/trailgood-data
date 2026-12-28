@@ -83,6 +83,12 @@ def stale(hikes: Path) -> dict[str, str]:
     return {name: day[:10] for name, day in dates.items() if (now - datetime.fromisoformat(day)).days >= STALE}
 
 
+def lost(old: Path, new: Path) -> set[str]:
+    """The sources that the published data has and the new one lacks. What they closed is open again only because they are missing."""
+    before, now = (json.loads(p.read_text()).get("retrieved", {}) if p.exists() else {} for p in (old, new))
+    return before.keys() - now.keys()
+
+
 def _region(old: Path, new: Path) -> tuple[str, str | None]:
     def read(folder: Path, name: str) -> dict | None:
         return json.loads((folder / name).read_text()) if (folder / name).exists() else None
@@ -104,13 +110,16 @@ def main(old: Path, new: Path, report: Path) -> None:
     if not found:
         raise SystemExit(f"{new} holds no region")
     text = "\n".join(f"# {name}\n\n{said}" for name, (said, _) in found.items() if said)
-    late = {}
+    late, away = {}, set()
     for name in found:
         was, now = (stale(folder / name / "hikes.json") for folder in (old, new))
         late |= {source: day for source, day in now.items() if source not in was}
+        away |= lost(*(folder / name / "hikes.json" for folder in (old, new)))
     # Like any change, this is said until it is published. A hold repeats it, as `publish_anyway` can end one at any time.
-    if late:
-        text = "\n".join(["# Old copies\n", *(f"- {quoted(s)} could not be read since {day}" for s, day in sorted(late.items())), "", text])
+    if late or away:
+        said = [f"- {quoted(s)} could not be read since {day}" for s, day in sorted(late.items())]
+        said += [f"- {quoted(s)} could not be read, and there is no copy of it. Its closures are missing" for s in sorted(away)]
+        text = "\n".join(["# Old copies\n", *said, "", text])
     hold = next((why for _, why in found.values() if why), None)
     top = f"**Not published.** {hold} Check the DNR's list, then run the workflow by hand with `publish_anyway`.\n\n" if hold else ""
     report.write_text(top + text)

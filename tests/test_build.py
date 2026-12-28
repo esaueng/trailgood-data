@@ -10,6 +10,7 @@ import shapely.affinity
 from made_up import ORIGIN, dnr, line, way
 
 from trailgood import build as module
+from trailgood import parks as nps
 from trailgood.build import Build, official_lines, shared_by, stands_for
 from trailgood.geometry import to_metres
 from trailgood.osm import FORMAT, walkable
@@ -27,7 +28,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), streets=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking"):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), streets=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking", alerts=None, read="2025-12-30"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -61,6 +62,9 @@ def hike(tmp_path, monkeypatch):
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
         places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text, "ActivitiesTags": tags}}]
         write(".cache/dnr_places.json", {"retrieved": "2025-12-31", "features": places})
+        (tmp_path / ".cache/nps_alerts.json").unlink(missing_ok=True)
+        if alerts is not None:
+            write(".cache/nps_alerts.json", {"parks": {"slbe": {"retrieved": read, "alerts": alerts}} if alerts else {}})
         build = Build(tmp_path, "r")
         hikes = build.run()
         assert build.faults(hikes) == []
@@ -2605,3 +2609,182 @@ def test_the_part_of_a_long_trail_in_a_region_needs_no_way_back(hike):
     # Its ends are where the region ends, not where the trail does.
     trails, road = [dnr("A", (0, 0), (0, 600), (1000, 600), (1000, 0))], way(2, (1000, 0), (0, 0), highway="tertiary")
     assert hike({"dnr": ["A"], "within_region": True}, trails, beside=[road])["way_back"] is None
+
+
+@pytest.fixture
+def in_park(hike, monkeypatch):
+    """A hike in a region with a national park, which is the east half of it, and what the park says."""
+    monkeypatch.setitem(nps.PARKS, "slbe", ("Pine National Lakeshore", "r"))
+    park = {"id": "relation/9", "tags": {"name": "Pine National Lakeshore"}, "area": square(0, -5000, 5000, 10000)}
+
+    def make(definition, osm, *said, **more):
+        alerts = [alert(*(x if isinstance(x, tuple) else (x,))) if not isinstance(x, dict) else x for x in said]
+        return hike(definition, osm=osm, **{"parks": [park], "alerts": alerts} | more)
+
+    return make
+
+
+def alert(title, text="", category="Park Closure", **more):
+    dates = {"start_date": "", "end_date": "", "road_closure_event_type": "no", "road_closure_road_names": ""}
+    return {"site_code": "slbe", "title": title, "description": text, "category": category, "is_active": 1, **dates, **more}
+
+
+OAK, IN_OAK = {"osm": ["Oak Trail"]}, [way(1, (1000, 0), (3000, 0), name="Oak Trail")]
+
+
+def test_a_closed_park_closes_its_hikes(in_park):
+    text = "Pine National Lakeshore is <b>closed</b> to all\n visitors &amp; staff. Call us."
+    found = in_park(OAK, IN_OAK, ("Storm", text))
+    access, sections = found["access"], found["_sections"]
+    assert access["status"] == "closed" and access["closed_miles"] == found["trail_miles"] and access["sections_placed"] is True
+    assert access["reasons"] == ["Park Closure"] and access["as_of"] == "2025-12-30"  # the DNR says nothing about this trail
+    assert access["notes"] == ["National Park Service: Storm. Pine National Lakeshore is closed to all visitors & staff. Call us."]
+    assert [(s["kind"], s["status"], s["note"], s["on_route"]) for s in sections] == [("closed", "Park Closure", access["notes"][0], True)]
+    assert "Storm. Pine National Lakeshore" in report([found], [], {"name": "R"})
+
+
+def test_a_closed_park_closes_only_what_is_in_it(in_park):
+    osm, shut = [way(1, (-3000, 0), (1000, 0), name="Oak Trail")], "The park is closed."
+    found = in_park(OAK, osm, shut)
+    assert found["access"]["status"] == "partly_closed" and found["access"]["sections_placed"] is True
+    assert found["access"]["closed_miles"] == pytest.approx(1000 / 1609.344, abs=0.01)
+    assert shapely.length(to_metres(found["_sections"][0]["geometry"])) == pytest.approx(1000, abs=1)
+    forked = [way(1, (1000, 0), (3000, 0), name="Oak Trail"), way(2, (2000, 0), (2000, 900), name="Oak Trail")]
+    found = in_park(OAK, forked, shut)
+    assert found["access"]["status"] == "closed" and [s["on_route"] for s in found["_sections"]] == [True]
+    # The outline is not good enough to tell on which side of it a path is that follows it.
+    for x in (-500, 10):
+        away = in_park(OAK, [way(1, (x, 0), (x, 2000), name="Oak Trail")], shut)["access"]
+        assert (away["status"], away["notes"], away["as_of"]) == ("unknown", [], None)
+
+
+def test_a_closure_of_the_dnr_and_one_of_the_park_are_both_shown(in_park):
+    trails = [dnr("Oak Trail", (-2000, 0), (-1000, 0), **CLOSED), dnr("Oak Trail", (-1000, 0), (1000, 0), number=2)]
+    found = in_park({"dnr": ["Oak Trail"]}, [], "The park is closed.", trails=trails)["access"]
+    assert found["status"] == "partly_closed" and found["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
+    assert found["reasons"] == ["Park Closure", "Temporarily Closed"] and len(found["notes"]) == 2
+    assert found["as_of"] == "2025-12-30"  # the older of the two
+
+
+def test_a_closed_visitor_center_closes_no_trail(in_park):
+    found = in_park(OAK, IN_OAK, "The Oak Trail is closed.", ("Visitor Centers are Closed", "All park visitor centers are closed."))
+    assert found["access"]["notes"] == ["National Park Service: The Oak Trail is closed."]
+
+
+def test_only_what_is_in_force_counts(in_park):
+    """The closures were read on New Year's Day of 2026."""
+
+    def status(**more):
+        return in_park(OAK, IN_OAK, alert("The park is closed.", **more))["access"]["status"]
+
+    past, future = "December, 30 2025 23:59:00", "January, 03 2026 00:00:00"
+    assert status() == status(start_date=past) == status(end_date=future) == status(start_date=past, end_date=future) == "closed"
+    assert status(end_date=past) == status(start_date=future) == status(is_active=0) == "unknown"
+
+
+def test_a_closed_trail_closes_the_hike_with_its_name(in_park):
+    found = in_park(OAK, IN_OAK, ("Oak Trail Closed", "The Oak Trail within Pine National Lakeshore is closed until further notice."))
+    assert found["access"]["status"] == "closed" and found["access"]["sections_placed"] is True
+    # Of a hike along two trails, only one.
+    osm, both = [*IN_OAK, way(2, (3000, 0), (3000, 1500), name="Elm Trail")], {"name": "Loop", "osm": ["Oak Trail", "Elm Trail"]}
+    found = in_park(both, osm, "The Elm Trail is closed.")
+    assert found["access"]["status"] == "partly_closed" and found["access"]["sections_placed"] is True
+    assert found["access"]["closed_miles"] == pytest.approx(1500 / 1609.344, abs=0.01)
+    # A line of the DNR can be some metres off the path. A path that leaves it at a slant is another trail all the same.
+    slanted = [way(1, (1000, 9), (3000, 9), name="Oak Trail"), way(2, (3000, 0), (4000, 300), name="Elm Trail")]
+    for name, status in (("Oak", "partly_closed"), ("Elm", "no_closure_listed")):
+        found = in_park({"dnr": ["A"]}, slanted, f"The {name} Trail is closed.", trails=[dnr("A", (1000, 0), (5000, 0))])
+        assert found["access"]["status"] == status
+    # Not one that only meets it, and not one outside the park.
+    assert in_park(OAK, osm, "The Elm Trail is closed.")["access"]["status"] == "unknown"
+    assert in_park(OAK, [way(1, (-3000, 0), (-1000, 0), name="Oak Trail")], "The Oak Trail is closed.")["access"]["status"] == "unknown"
+
+
+@pytest.mark.parametrize("text", ["A section of the Oak Trail is closed.", "The Oak Trail is closed between the lake and the dune.", "The Oak Trail is closed at night."])
+def test_a_closed_part_of_a_trail_has_no_known_place(in_park, text):
+    found = in_park(OAK, IN_OAK, text)
+    access = found["access"]
+    assert (access["status"], access["closed_miles"], access["sections_placed"]) == ("partly_closed", 0, False)
+    assert access["notes"] == [f"National Park Service: {text}"] and not found["_sections"]
+
+
+def test_a_trail_whose_paths_have_other_names_too_is_not_said_to_be_open(in_park):
+    osm = [*IN_OAK, way(2, (3000, 0), (3000, 1500), name="Oak Trail (High Trail)")]
+    definition = {"name": "Oak Trail", "osm": ["Oak Trail", "Oak Trail (High Trail)"]}
+    access = in_park(definition, osm, "The Oak Trail is closed.")["access"]
+    assert access["status"] == "partly_closed" and access["sections_placed"] is False
+    assert access["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
+    unmapped = in_park(OAK | {"name": "Elm Trail"}, IN_OAK, "The Elm Trail is closed.")["access"]
+    assert (unmapped["status"], unmapped["sections_placed"]) == ("partly_closed", False)
+
+
+@pytest.mark.parametrize("name", ["Oak Trail (High Trail)", "Upper Oak Trail", "Oak Trail Loop"])
+def test_a_similar_name_is_another_trail(in_park, name):
+    high = {"name": name, "osm": [name]}, [way(1, (1000, 0), (3000, 0), name=name), way(2, (1000, 900), (1500, 900), name="Oak Trail")]
+    assert in_park(*high, "The Oak Trail is closed.")["access"]["status"] == "unknown"
+    assert in_park(*high, f"The {name} is closed.")["access"]["status"] == "closed"
+    assert in_park(OAK, IN_OAK, f"The {name} is closed.")["access"]["status"] == "unknown"
+
+
+def test_a_closed_road_is_a_note_for_the_hikes_that_touch_it(in_park):
+    def access(at, **more):
+        roads = ((at, "Slide Road"), (2500, "Pine Road"))
+        beside = [way(x, (x, -900), (x, -5), highway="unclassified", name=name) for x, name in roads]
+        return in_park(OAK, IN_OAK, alert("Slide Road Closed", "Slide Road is closed to vehicles.", **more), beside=beside)["access"]
+
+    for more in ({}, {"category": "Information", "road_closure_event_type": "incident", "road_closure_road_names": "Slide Road"}):
+        near = access(2000, **more)
+        assert (near["status"], near["sections_placed"], near["closed_miles"]) == ("unknown", None, 0)
+        assert near["notes"] == ["National Park Service: Slide Road Closed. Slide Road is closed to vehicles."] and near["as_of"] == "2025-12-30"
+        assert not access(4000, **more)["notes"]
+    assert access(2000, category="Information")["notes"] == near["notes"]  # it is closed under any heading
+
+
+def test_a_long_closed_path_closes_the_hikes_along_a_part_of_it(in_park):
+    trail = [dnr("A", (200, 0), (1200, 0))]
+    for far in (-3800, -1000):
+        found = in_park({"dnr": ["A"]}, [way(1, (1200, 5), (far, 5), name="Oak Trail")], "The Oak Trail is closed.", trails=trail)["access"]
+        assert (found["status"], found["sections_placed"], found["closed_miles"]) == ("closed", True, 0.62)
+    # One that goes along it for a few metres and then leaves is a note.
+    leaves = [way(1, (1200, 5), (1140, 5), (1140, 900), name="Oak Trail")]
+    found = in_park({"dnr": ["A"]}, leaves, "The Oak Trail is closed.", trails=trail)["access"]
+    assert (found["status"], found["notes"]) == ("no_closure_listed", ["National Park Service: The Oak Trail is closed."])
+
+
+def test_a_closed_path_does_not_close_the_trail_beside_it(in_park):
+    text = "The Oak Trail is closed. Hikers can continue to use the Elm Trail."
+    oak, elm = way(1, (0, 20), (5000, 20), name="Oak Trail"), way(2, (1000, 3), (2000, 3), name="Elm Trail")
+    trail = {"trails": [dnr("Elm Trail", (1000, 0), (2000, 0))]}
+    for name in ("Elm Trail", "Loop 1"):
+        for osm in ([oak, elm], [oak]):
+            found = in_park({"dnr": ["Elm Trail"], "name": name}, osm, text, **trail)["access"]
+            # When nothing tells the two apart, a warning too many is better than one too few.
+            assert found["status"] == ("closed" if name == "Loop 1" and osm == [oak] else "no_closure_listed"), (name, osm)
+            assert found["notes"] == [f"National Park Service: {text}"]
+    # The agency's line can be some metres off, also to the side of another path.
+    osm = [way(1, (0, 12), (5000, 12), name="Oak Trail"), way(2, (0, -9), (5000, -9), name="Elm Trail")]
+    assert in_park({"dnr": ["Elm Trail"], "name": "Loop 1"}, osm, "The Oak Trail is closed.", **trail)["access"]["status"] == "closed"
+
+
+def test_a_closure_that_is_over_is_only_a_note(in_park):
+    found = in_park(OAK, IN_OAK, ("Oak Trail Closure", "The closure of the Oak Trail has been lifted."))
+    assert (found["access"]["status"], len(found["access"]["notes"])) == ("unknown", 1) and not found["_sections"]
+
+
+def test_a_closure_that_nobody_can_place_is_a_note_for_the_whole_park(in_park):
+    text = "The park is closed on Christmas Day."
+    found = in_park(OAK, IN_OAK, text)["access"]
+    assert (found["status"], found["notes"]) == ("unknown", [f"National Park Service: {text}"])
+
+
+def test_a_park_that_says_nothing_or_was_never_read(in_park):
+    shown = in_park(OAK, IN_OAK, "The park is closed.")["access"]
+    for more in ({"alerts": None}, {"alerts": []}, {"alerts": [alert("Hunting", "Wear orange.", "Information")]}):
+        access = in_park(OAK, IN_OAK, **more)["access"]
+        assert access["status"] == "unknown" != shown["status"] and access["as_of"] is None and access["notes"] == []
+
+
+def test_a_park_without_an_outline_is_named(tmp_path, in_park):
+    in_park(OAK, IN_OAK, "The park is closed.", parks=[])
+    build = Build(tmp_path, "r")
+    assert build.no_outline == "Pine National Lakeshore" and build.retrieved["nps_slbe"] == "2025-12-30"

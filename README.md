@@ -46,11 +46,11 @@ for every region. `--region northeast-michigan` limits a step to one region and 
 | `claims` | Checks that every published length we test against is still quoted on its page. |
 | `build` | Writes `out/<region>/`: the data, `report.md` and the offline pack, and `out/app/`: the [files for an app](#files-for-an-app). Fails if two hikes have one id, if an official trail is not accounted for, if a hike has lost its source, or if a result contradicts itself. |
 
-`fetch --quick` reads only the agencies' trails, closures and descriptions, in a few seconds.
+`fetch --quick` reads only the agencies' trails, closures and descriptions, and the alerts of the national parks, in a few seconds.
 
 ## Daily check
 
-Twice a day, [on time](#starting-on-time), GitHub reads the closures and descriptions again, runs the tests on the real data, and replaces the files in the
+Twice a day, [on time](#starting-on-time), GitHub reads the closures, descriptions and alerts of the national parks again, runs the tests on the real data, and replaces the files in the
 release of each region, such as `northeast-michigan`, and those [for an app](#files-for-an-app). The base map, elevation and OpenStreetMap are refreshed once a week.
 
 - An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
@@ -59,6 +59,9 @@ release of each region, such as `northeast-michigan`, and those [for an app](#fi
 - When the server with the descriptions does not answer, or suddenly has less than half as many, their last copy is used, and `access.as_of` of a closure that only a
   description tells is the date of that copy. The last copy of the Forest Service's trails is
   used too when their server is down. When any copy gets 10 days old, the issue about changes says so.
+- When a national park does not answer within a minute, or sends something else than its list of alerts, its own last copy is used, with its own date. Without a copy
+  the check goes on without that park, and the issue about changes says that its closures are missing. The DNR's closures never wait for it.
+- A closure in a national park goes away by itself when its alert is gone or has ended. The issue shows that like any other change.
 - A closure without a usable place still goes out: the hike is `partly_closed` and `sections_placed` is `false`.
 - An official trail that no hike uses is named in the issue: run `propose`. It fails `build` on your computer, but not here.
 - What is only for the app can fail without holding up the regions. Then an issue labelled `app-files-failing` is open, and the app keeps its
@@ -373,11 +376,13 @@ Such a line is held to the same checks as any other, and its closures count.
   `unknown` means no source reports closures for this trail. A status we don't recognise counts as closed. So does a
   closure listed for another trail that runs along this one. A detour of another trail does not. When only the DNR's
   description says that a trail is closed, the hike is `partly_closed`, `access.notes` has the sentence, and nobody knows where.
+  In a national park, [its alerts](#closures-in-national-parks) count too. Without one that closes a trail, it stays `unknown`.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
   not, and `null` when none is listed. When it is `false`, treat any part of the trail as possibly closed.
 - `access.notes`: what an agency says about the closures, in its own words. A closure that comes back every year without
   dates, such as one for hunting in a wildlife refuge or "this trail closes each winter", stands only here and does not change
-  `access.status`.
+  `access.status`. A note that begins with "National Park Service:" has the whole text of an alert, also of one that is only about a road.
+- `access.as_of`: when the oldest of the sources that this hike's `access` rests on was read, or `null` when it rests on none.
 - `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
   open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `may_be_private`: why the land may be private, as a sentence, or `null`. An app should draw such a trail in another way than the
@@ -417,12 +422,30 @@ Such a line is held to the same checks as any other, and its closures count.
   separate parts of a trail lie. For a trail that a map tells from others, or where a map settles a disagreement, which map
   that was, and of when if it is a picture.
 
+### Closures in national parks
+
+Isle Royale, Pictured Rocks, Sleeping Bear Dunes, Keweenaw and River Raisin publish alerts on their pages. One counts while it is in
+force: from its start to its end, in Michigan's time. When its text gives the days of a closure, such as "from November 1 - April 15",
+only these count. `trailgood/parks.py` has the rules:
+
+- An alert says that the whole park is closed to visitors: every hike is closed as far as it is in the park. A closed visitor center, road or
+  campground is not that. A path along the edge of a park does not count as in it.
+- It says that a trail is closed, by its full name: the hike with that name, or along paths with that name, is closed there. When only
+  a part is closed, or the map does not tell where, it is `partly_closed` and `sections_placed` is `false`. So it is when the sentence says
+  more than the few things that we know to mean a closure of all of it, or names a time in a way that is not read here. A closure that has
+  not begun, or that lasted until a day that is over, is only a note.
+- It is about another closure, or says that one is over: only a note, on the hikes that touch the road or have the trail that it names.
+  When it names nothing like that, such as "all trails east of the river are closed", every hike in the park has the note.
+- What no hike shows, such as a closed visitor center or a trail that we do not have, is in `report.md`.
+
+Where a park is comes from its outline in OpenStreetMap.
+
 ### Closed and rerouted sections
 
-`closures.geojson`, also in the pack, has one line for each section the DNR lists.
+`closures.geojson`, also in the pack, has one line for each section the DNR lists, and one for what an alert of a national park closes of a hike.
 
 - `hike`: the hike's `id`. `kind`: `closed` or `reroute`. Anything else must be read as `closed`.
-- `status` and `note`: the DNR's own words.
+- `status` and `note`: the agency's own words. In a national park, `status` is `Park Closure`, the kind of alert, or `Closed` for an alert of another kind.
 - `on_route`: `true` when the line is part of the hike's own route. When `false` it is the DNR's line as it is.
 
 ## Layout
@@ -490,6 +513,7 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [USDA Forest Service trails](https://data.fs.usda.gov/geodata/edw/datasets.php) | Routes and seasons in the national forests | US government data |
 | [U.S. Fish and Wildlife Service trails](https://www.arcgis.com/home/item.html?id=a0120cfde3dd4082bbee9deb280f2cfa) | Confirming mapped trails in wildlife refuges | US government data |
 | [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |
+| National Park Service alerts, such as [those of Isle Royale](https://www.nps.gov/isro/park-alerts-isro.json) | [Closures in national parks](#closures-in-national-parks) | Public domain |
 | [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
 | [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines, the shores of the Great Lakes, and golf courses, camps and the like, whose paths are left out | ODbL |

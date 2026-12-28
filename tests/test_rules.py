@@ -15,6 +15,12 @@ from trailgood.elevation import climb
 from trailgood.pack import DATA, MAPS, pack, verify
 
 
+@pytest.fixture(autouse=True)
+def no_parks(monkeypatch):
+    """Nothing here may ask the pages of the parks. Those have tests of their own."""
+    monkeypatch.setattr(sources, "fetch_alerts", lambda _: None)
+
+
 @pytest.mark.parametrize(
     ("status", "kind"),
     [
