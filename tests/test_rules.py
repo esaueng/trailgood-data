@@ -1,5 +1,9 @@
 import io
 import json
+import os
+import sys
+import time
+import zipfile
 from http.client import IncompleteRead
 
 import pytest
@@ -8,7 +12,7 @@ import shapely
 from trailgood import claims, sources
 from trailgood.build import along, claim_issue, closure_kind, digest, label, told_closed, undrawn
 from trailgood.elevation import climb
-from trailgood.pack import pack, verify
+from trailgood.pack import DATA, MAPS, pack, verify
 
 
 @pytest.mark.parametrize(
@@ -373,6 +377,29 @@ def test_a_claim_can_add_up_the_stretches_on_a_map():
     assert claims.check([{**good, "miles": 0.7}], {}, maps, fetch=None)
 
 
+def test_the_same_data_gives_the_same_pack_at_any_time(tmp_path, monkeypatch):
+    maps, out = tmp_path / "maps", tmp_path / "out"
+    maps.mkdir(), out.mkdir()
+    files = [*(maps / name for name in MAPS), *(out / name for name in DATA)]
+    for path in files:
+        path.write_text("some of it is empty" * 500 if path.name != "hikes.geojson" else "")
+    (out / "hikes.json").write_text('{"region": "r"}')
+    first = pack("r", maps, out).read_bytes()
+    for path in files:
+        os.utime(path, (2_000_000_000, 2_000_000_000))
+    monkeypatch.setattr(time, "time", lambda: 2_000_000_000.0)
+    monkeypatch.setattr(sys, "platform", "linux" if sys.platform == "win32" else "win32")
+    made = pack("r", maps, out)
+    assert made.read_bytes() == first
+    verify(made)
+    with zipfile.ZipFile(made) as z:
+        assert z.testzip() is None and z.read("hikes.geojson") == b""
+        assert {i.filename: i.compress_type for i in z.infolist() if i.filename in (*MAPS, *DATA)} == {
+            **dict.fromkeys(MAPS, zipfile.ZIP_STORED),
+            **dict.fromkeys(DATA, zipfile.ZIP_DEFLATED),
+        }
+
+
 def test_damaged_pack_is_caught(tmp_path):
     for d in ("cache", "out"):
         (tmp_path / d).mkdir()
@@ -383,8 +410,6 @@ def test_damaged_pack_is_caught(tmp_path):
         pack("other", tmp_path / "cache", tmp_path / "out")
     made = pack("r", tmp_path / "cache", tmp_path / "out")
     verify(made)
-    import zipfile
-
     bad = tmp_path / "bad.zip"
     with zipfile.ZipFile(made) as a, zipfile.ZipFile(bad, "w") as b:
         for n in a.namelist():

@@ -6,6 +6,7 @@ job that publishes installs nothing.
 
 import hashlib
 import json
+import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -26,6 +27,16 @@ MAPS = ("basemap.pmtiles", "terrain.pmtiles")
 DATA = ("hikes.json", "hikes.geojson", "closures.geojson")
 
 
+def _entry(name: str, path: Path | None = None) -> zipfile.ZipInfo:
+    """With the same time for every file, as the same data has to give the same bytes whenever it is packed."""
+    entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    entry.create_system, entry.external_attr = 3, 0o644 << 16  # as on Linux, wherever it is packed
+    if path:
+        entry.file_size = path.stat().st_size  # tells whether it needs the format for large files
+        entry.compress_type = zipfile.ZIP_STORED if name in MAPS else zipfile.ZIP_DEFLATED
+    return entry
+
+
 def pack(region_id: str, maps: Path, out: Path, built: str | None = None) -> Path:
     """Writes the pack. With `built`, the manifest of an earlier one, only if every file is still the same."""
     files = {name: out / name for name in DATA} | {name: maps / name for name in MAPS}
@@ -42,11 +53,11 @@ def pack(region_id: str, maps: Path, out: Path, built: str | None = None) -> Pat
     target = out / f"{region_id}.zip"
     part = target.with_suffix(".part")
     with zipfile.ZipFile(part, "w") as z:
-        z.writestr("manifest.json", manifest)
-        z.writestr("ATTRIBUTION.txt", ATTRIBUTION)
+        z.writestr(_entry("manifest.json"), manifest)
+        z.writestr(_entry("ATTRIBUTION.txt"), ATTRIBUTION)
         for name, path in files.items():
-            squeeze = zipfile.ZIP_STORED if name in MAPS else zipfile.ZIP_DEFLATED
-            z.write(path, name, compress_type=squeeze)
+            with path.open("rb") as source, z.open(_entry(name, path), "w") as entry:
+                shutil.copyfileobj(source, entry, 1 << 20)
     part.replace(target)
     return target
 
