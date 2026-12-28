@@ -25,7 +25,8 @@ jobs:
       # The tests on real data are skipped here. The daily check runs them.
       - run: python -m pytest -q
 
-  # The job at Cloudflare that copies every edition to data.trailgood.app. It needs nothing installed.
+  # The two jobs at Cloudflare: one copies every edition to data.trailgood.app, one starts the jobs here on time. They need
+  # nothing installed.
   mirror:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -37,4 +38,4 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: node --test tests/mirror.test.mjs
+      - run: node --test tests/mirror.test.mjs tests/starter.test.mjs
