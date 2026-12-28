@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 
 import { PUBLIC_KEYS } from "../cloudflare/keys.js";
-import job, { PLACES, files, mirror, open } from "../cloudflare/mirror.js";
+import job, { PLACES, files, mirror, open, tidy } from "../cloudflare/mirror.js";
 
 const [TRAILS, WEATHER] = PLACES;
 const HOUR = 3600e3;
@@ -233,6 +233,44 @@ test("of two runs at the same time, the slower one doesn't replace a newer index
   };
   assert.match(await run(), /another run was faster/);
   assert.equal(live(), newest);
+});
+
+test("an edition that another run replaces during the cleanup keeps its files", async () => {
+  await publish(1);
+  await run();
+  now += 3 * DAY;
+  const second = await publish(2);
+  await run();
+  now += 3 * DAY;
+  const third = await sign({ format: 1, edition: 3, closures: file("closures", "json.gz", "closures 3").about });
+  // Whatever this run does first with the storage in its cleanup, the other one is done right after it.
+  for (const step of ["get", "list"]) {
+    const saved = new Map(storage);
+    const real = bucket[step];
+    let other = false;
+    bucket[step] = async (...args) => {
+      const answer = await real(...args);
+      if (!other) {
+        other = true;
+        const last = live();
+        await bucket.put(`app-files/past/${sha256(last)}.json`, last);
+        await bucket.put("app-files/index-1.json", third);
+      }
+      return answer;
+    };
+    await tidy(bucket, TRAILS, keys, now);
+    bucket[step] = real;
+    assert.ok(other && storage.has(second.closures) && storage.has(second.basemap), step);
+    storage = saved;
+  }
+});
+
+test("the weather can be an edition without files, and the trails can't", async () => {
+  const none = { format: 1, kind: "weather", edition: 8, forecast: null, rain: null, alerts: null };
+  github.set("weather/weather-1.json", Buffer.from(await sign(none)));
+  assert.match(await run(WEATHER), /edition 8 is out/);
+  github.set("weather/weather-1.json", Buffer.from(await sign({ ...none, edition: 9 })));
+  assert.match(await run(WEATHER), /edition 9 is out/);
 });
 
 test("the weather, and one that fails doesn't hold up the other", async () => {

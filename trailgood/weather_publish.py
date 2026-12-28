@@ -6,7 +6,8 @@ named for some hours are deleted. Only the standard library and the `gh` command
 
 publish FOLDER  what `python -m trailgood.weather build` made
 needed          prints needed=true or needed=false: whether what is out is old enough for a new edition
-late            prints what phones get from data.trailgood.app that is out of date by more than a few missed runs, or nothing
+late            prints what phones get that is out of date by more than a few missed runs, or nothing. Whether they get its files
+                is a matter of `trailgood.served`
 """
 
 import hashlib
@@ -19,7 +20,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import edition, noaa, publish, served
+from . import edition, noaa, publish
 
 FORMAT = 1
 KIND = "weather"  # inside of what is signed, so that no other signed text can be taken for the weather
@@ -166,7 +167,7 @@ def main(step: str, folder: str | None = None) -> None:
     if step == "needed":
         print(f"needed={str(is_needed(live(), time.time())).lower()}")
     elif step == "late":
-        print("; ".join(late(live(f"{served.URL}{TAG}/{INDEX}"), time.time())))
+        print("; ".join(late(live(f"{publish.SERVER}{TAG}/{INDEX}"), time.time())))
     elif step == "publish" and folder:
         key = publish.signer(publish.ROOT / "keys")  # first, so that no other command sees it
         if key is None:

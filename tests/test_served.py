@@ -6,52 +6,78 @@ import urllib.error
 import pytest
 from test_publish import KEY, PUBLIC
 
-from trailgood import ed25519, edition, noaa, served
+from trailgood import edition, noaa, publish, served
 
 HOUR = 3600
 START = 1_800_000_000
 FILE = {"name": "closures-0123456789abcdef.json.gz", "bytes": 10, "sha256": "0123456789abcdef" * 4}
+RAIN = {"name": "rain-0123456789abcdef.grid", "bytes": 10, "sha256": "0123456789abcdef" * 4}
+TRAILS, WEATHER = served.PLACES
+GONE = noaa.Missing("HTTP 404")
 
 
-def index(number: int, published: str = "2027-01-15T08:00:00Z") -> bytes:
-    body = {"format": 1, "edition": number, "published": published, "regions": []} | dict.fromkeys(edition.WHOLE, FILE)
-    return edition.index(json.dumps(body).encode(), *KEY)
+def index(number: int, key=KEY) -> bytes:
+    body = {"format": 1, "edition": number, "published": "2027-01-15T08:00:00Z", "regions": []} | dict.fromkeys(edition.WHOLE, FILE)
+    return edition.index(json.dumps(body).encode(), *key)
+
+
+def weather(number: int, rain: dict | None = RAIN) -> bytes:
+    body = {"format": 1, "kind": "weather", "edition": number, "published": "2027-01-15T08:00:00Z", "forecast": None, "alerts": None}
+    return edition.index(json.dumps(body | {"rain": rain and {"file": rain, "made": START}}).encode(), *KEY)
 
 
 @pytest.fixture
-def look(tmp_path):
+def state(tmp_path):
     (tmp_path / "test-1.pub").write_text(edition._text(PUBLIC))
 
-    def look(there: bytes | Exception, released: bytes | Exception, now: float = START, size=lambda url: 10) -> list[str]:
+    def state(now: float = START, size=lambda url: 10, **answers) -> str:
+        """`there` and `released` are the index of the trails, `rain` and `made` that of the weather."""
+        known = {
+            publish.SERVER + TRAILS: answers.get("there", index(2)),
+            served.RELEASES + TRAILS: answers.get("released", index(2)),
+            publish.SERVER + WEATHER: answers.get("rain", weather(2)),
+            served.RELEASES + WEATHER: answers.get("made", weather(2)),
+        }
+
         def read(url):
-            answer = there if url.startswith(served.URL) else released
-            if isinstance(answer, Exception):
-                raise answer
-            return answer
+            if isinstance(known[url], Exception):
+                raise known[url]
+            return known[url]
 
-        return served.problems(now, tmp_path, read, size)
+        return served.state(now, tmp_path, read, size)
 
-    return look
+    return state
 
 
-def test_nothing_is_said_when_all_is_well(look):
+def test_nothing_is_said_when_all_is_well(state):
     assert START == edition.published({"published": "2027-01-15T08:00:00Z"})
-    assert look(index(2), index(2), START + 90 * HOUR) == []
-    assert look(index(1), index(2), START + HOUR / 2) == []  # it is on its way
-    assert look(index(2), noaa.Missing("HTTP 404"), START) == []  # while GitHub renames
+    assert state(START + 90 * HOUR) == ""
+    assert state(START + HOUR / 2, there=index(1)) == ""  # it is on its way
+    assert state(rain=weather(3, None), made=weather(3, None)) == ""  # too old to go out, which `late` tells
 
 
-def test_it_says_what_phones_cannot_get(look):
-    [late] = look(index(1), index(2), START + 3 * HOUR)
-    assert late == "edition 2 has been out for 3 hours, and phones still get 1"
-    [gone] = look(noaa.Missing("HTTP 404"), index(2))
-    assert "cannot be used" in gone
-    signed = json.loads(index(2)) | {"signatures": [{"key": "test-1", "ed25519": edition._text(ed25519.sign(bytes(32), b"other"))}]}
-    assert "cannot be used" in look(json.dumps(signed).encode(), index(2))[0]
-    assert "another size" in look(index(2), index(2), size=lambda url: 9)[0]
+def test_it_says_what_phones_cannot_get(state):
+    assert state(START + 3 * HOUR, there=index(1)) == f"{TRAILS}: edition 2 has been out for 3 hours, and phones still get 1"
+    assert state(START + 3 * HOUR, rain=weather(1)) == f"{WEATHER}: edition 2 has been out for 3 hours, and phones still get 1"
+    assert state(there=GONE).startswith(f"{TRAILS} cannot be used")
+    assert state(rain=GONE).startswith(f"{WEATHER} cannot be used")
+    altered = json.loads(index(2)) | {"signatures": json.loads(index(3))["signatures"]}
+    assert "cannot be used" in state(there=json.dumps(altered).encode())
+    assert "another size" in state(size=lambda url: 9)
 
-    def missing(url):
-        assert url == f"{served.URL}app-files/{FILE['name']}"
-        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
 
-    assert "cannot be downloaded" in look(index(2), index(2), size=missing)[0]
+@pytest.mark.parametrize("file", [f"app-files/{FILE['name']}", f"weather/{RAIN['name']}"])
+def test_it_misses_a_file_of_the_trails_and_of_the_weather(state, file):
+    def size(url):
+        if url == publish.SERVER + file:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        return 10
+
+    assert f"{file.split('/')[1]} cannot be downloaded" in state(size=size)
+
+
+def test_it_never_calls_that_well_which_it_cannot_know(state):
+    assert state(START + 3 * HOUR, there=index(1), released=GONE) == served.UNKNOWN
+    assert state(made=GONE) == served.UNKNOWN
+    # What it does know, it says all the same.
+    assert "another size" in state(released=GONE, size=lambda url: 9)

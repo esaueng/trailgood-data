@@ -19,10 +19,10 @@ const TYPES = {
 };
 
 // `kept` is how long a file stays after the last index that named it was replaced. A phone may go on with an index of the
-// trails for 14 days.
+// trails for 14 days. After a long outage the weather is an index without files: what was there is too old to go by.
 export const PLACES = [
-  { tag: "app-files", index: "index-1.json", kind: undefined, kept: (14 * 24 + 1) * HOUR },
-  { tag: "weather", index: "weather-1.json", kind: "weather", kept: 24 * HOUR },
+  { tag: "app-files", index: "index-1.json", kind: undefined, kept: (14 * 24 + 1) * HOUR, mayBeEmpty: false },
+  { tag: "weather", index: "weather-1.json", kind: "weather", kept: 24 * HOUR, mayBeEmpty: true },
 ];
 // A file that no index names yet can belong to an edition that is on its way.
 const UNDER_WAY = 24 * HOUR;
@@ -49,7 +49,7 @@ export async function open(text, place, keys = PUBLIC_KEYS) {
 }
 
 /** Every file that an index names, wherever in it, so that a new kind of file needs no change here. */
-export function files(body) {
+export function files(body, mayBeEmpty = false) {
   const found = new Map();
   const look = (value) => {
     if (value === null || typeof value !== "object") return;
@@ -65,7 +65,7 @@ export function files(body) {
     }
   };
   look(body);
-  if (!found.size) throw new Error("The index names no files");
+  if (!found.size && !mayBeEmpty) throw new Error("The index names no files");
   return found;
 }
 
@@ -105,17 +105,19 @@ async function all(bucket, prefix) {
 }
 
 /** Deletes what no index names that was in use lately. When any of those indexes can't be read, nothing is deleted. */
-async function tidy(bucket, place, keys, now) {
+export async function tidy(bucket, place, keys, now) {
   const past = `${place.tag}/past/`;
-  const objects = await all(bucket, `${place.tag}/`);
   const old = (object, age) => now - object.uploaded.getTime() > age;
   const named = new Set();
-  const live = `${place.tag}/${place.index}`;
-  if (!objects.some((o) => o.key === live)) throw new Error(`${live} is missing`);
-  for (const { key } of objects.filter((o) => o.key === live || (o.key.startsWith(past) && !old(o, place.kept)))) {
+  const keep = async (key) => {
     const text = await (await bucket.get(key)).text();
-    for (const name of files(await open(text, place, keys)).keys()) named.add(`${place.tag}/${name}`);
-  }
+    for (const name of files(await open(text, place, keys), place.mayBeEmpty).keys()) named.add(`${place.tag}/${name}`);
+  };
+  // The live index before the list. Another run puts its copy of an index up before it replaces it, so whichever one is live
+  // here, the one before it is in the list. The other way round it could be in neither.
+  await keep(`${place.tag}/${place.index}`);
+  const objects = await all(bucket, `${place.tag}/`);
+  for (const o of objects) if (o.key.startsWith(past) && !old(o, place.kept)) await keep(o.key);
   const gone = objects.filter((o) =>
     o.key.startsWith(past) ? old(o, place.kept) : NAME.test(o.key.slice(place.tag.length + 1)) && !named.has(o.key) && old(o, UNDER_WAY),
   );
@@ -139,7 +141,7 @@ export async function mirror(bucket, place, { keys = PUBLIC_KEYS, now = Date.now
 
   // Also when the index is the same: whatever went missing comes back.
   const there = new Map((await all(bucket, `${place.tag}/`)).map((o) => [o.key, o.size]));
-  const missing = [...files(body).values()].filter((file) => there.get(`${place.tag}/${file.name}`) !== file.size);
+  const missing = [...files(body, place.mayBeEmpty).values()].filter((file) => there.get(`${place.tag}/${file.name}`) !== file.size);
   let copied = 0;
   // Three at a time. The first error ends it: what has arrived stays, and the next run goes on from there.
   await Promise.all(

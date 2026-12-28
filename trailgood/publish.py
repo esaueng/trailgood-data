@@ -24,6 +24,7 @@ from . import ed25519, edition
 
 ROOT = Path(__file__).resolve().parent.parent
 TAG = "app-files"
+SERVER = "https://data.trailgood.app/"  # where phones get it, a few minutes later (cloudflare/)
 # s: how long a phone can go on with an index after it was replaced. `published` is the time at which the upload began, so
 # one hour more than the 14 days: longer than the job may take.
 KEPT = 14 * 86400 + 3600
