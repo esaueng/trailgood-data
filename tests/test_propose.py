@@ -27,7 +27,7 @@ def proposed(tmp_path):
         (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
         (tmp_path / name).write_text(json.dumps(body))
 
-    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1, routes=(), land=(), marks=()):
+    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1, routes=(), land=(), marks=(), equestrian=()):
         for region, x in (("west", -9000), ("east", 9000)):
             write(f"regions/{region}.json", {"id": region, "name": region.title(), "bbox": [-84, 44, -83, 46]})
             county = {region.title(): square(x, -9000, 18000).wkt}
@@ -39,14 +39,14 @@ def proposed(tmp_path):
             write("hikes/west.json", {"hikes": list(hikes), "skipped": {"osm": skipped or {}, "dnr": {}, "usfs": {}}})
         if east:
             write("hikes/east.json", east)
-        empty = ("dnr_partner", "dnr_hunter", "dnr_rail", "usfs_trails", "dnr_parks", *(f"dnr_{m}" for m in MOTOR))
-        for name, features in {"dnr_hiking": trails, **dict.fromkeys(empty, ()), "dnr_orv_trails": motor}.items():
+        empty = ("dnr_partner", "dnr_hunter", "dnr_rail", "usfs_trails", "dnr_parks", "dnr_biking", *(f"dnr_{m}" for m in MOTOR))
+        for name, features in {"dnr_hiking": trails, **dict.fromkeys(empty, ()), "dnr_orv_trails": motor, "dnr_equestrian": equestrian}.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
         dnr_land, usgs_land = [[f for f in land if ("Unit_Nm" in f["properties"]) == usgs] for usgs in (False, True)]
         for name, features in zip(LAND, (dnr_land, usgs_land), strict=True):
             write(f".cache/{name}.json", {"features": features})
         write(".cache/landmarks.json", list(marks))
-        tags = {"LocationTypeTags": "Trail", "Description2": "Nice."}
+        tags = {"LocationTypeTags": "Trail", "Description2": "Nice.", "ActivitiesTags": "Hiking, Equestrian"}
         write(".cache/dnr_places.json", {"features": [{"properties": {"ID": "d", "Title": "Pine - Loop Trail", **tags}}]})
         for _ in range(times):
             propose.update_all(tmp_path)
@@ -70,6 +70,17 @@ def test_every_official_trail_is_a_hike_or_skipped(proposed):
         {"id": "pine-loop-trail", "name": "Pine Loop Trail", "place": "West County", "dnr": ["Pine Loop Trail"], "about": "d"}
     ]
     assert set(west["skipped"]["dnr"]) == {"Tiny Trail", "LP 37"}
+
+
+def test_a_trail_for_riders_is_a_hike_where_its_page_lists_hiking(proposed):
+    names = {"Hiking": "No", "HikingName": None, "RecreationSearchTrailID": "d"}
+    lines = [
+        dnr(None, (0, 0), (2000, 0), **names, EquestrianName="Pine Horse Trail"),
+        dnr(None, (0, 900), (2000, 900), **names | {"RecreationSearchTrailID": "e"}, EquestrianName="Elm Horse Trail"),
+    ]
+    assert proposed(equestrian=lines)["west"]["hikes"] == [
+        {"id": "pine-horse-trail", "name": "Pine Horse Trail", "place": "West County", "dnr": ["Pine Horse Trail"], "about": "d"}
+    ]
 
 
 def test_a_long_trail_has_a_part_in_each_region(proposed):

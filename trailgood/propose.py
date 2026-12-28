@@ -352,6 +352,9 @@ class Proposals:
         else:
             title, place = titled(name), self._forest(features[0]["p"])
         record = self.about.get(slug(name)) if key == "dnr" else None
+        pages = {f["p"]["RecreationSearchTrailID"] for f in features if "riders" in f["p"]}
+        if not record and len(pages) == 1:  # the page that lists hiking there
+            record = pages.pop()
         self.add(home, title, place, **{key: names}, **self._same_in_osm(home, title, lines), about=record)
 
     def _in_parts(self, key: str, names: list[str], shares: dict[Region, float], has_part: set[str]) -> None:
