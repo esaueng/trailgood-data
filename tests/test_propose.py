@@ -338,6 +338,14 @@ def test_unnamed_paths_along_a_route_for_motor_vehicles(proposed):
     winding = dnr("ORV Trail", *((20 * n, -23 if n % 2 else -5) for n in range(-10, 23)))
     found = proposed(osm=osm, motor=[winding], land=[land(-3000, -3000, 9000)])["west"]
     assert len(drawn(found, osm)) == 2
+    # Two paths make one stretch when they come close to each other where they leave the route.
+    osm = [way(1, (0, 1700), (0, 0), (130, 0), (130, 45)), way(2, (137, 45), (137, 0), (267, 0), (267, 1700))]
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == pytest.approx([1.056, 1.056], abs=0.02)
+    # Or they part there, and the way from one to the other is the one by the fork.
+    osm = [way(1, (200, 0), (210, 23), (330, 23), (331, 45), (0, 1800)), way(2, (200, 0), (337, 0), (338, 45), (700, 1800))]
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2.247, abs=0.01)]  # without the 300 m by the route
     # Forks in a stretch along the route do not make it shorter.
     osm = [way(1, (-30, 50), (0, 0), (15, 0), (200, 0), (215, 0), (245, 50))]
     osm += [way(2, (15, 0), (15, -1700)), way(3, (200, 0), (200, -1800))]
