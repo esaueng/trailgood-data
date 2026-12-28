@@ -71,8 +71,6 @@ def gather(draft: dict, folder: Path) -> dict[str, Path]:
             if not OURS.fullmatch(file["name"]) or edition.about(folder / file["name"], name, ending) != file or type(part["made"]) is not int:
                 raise ValueError(f"{name}: this is not the file that the build made")
             found[file["name"]] = folder / file["name"]
-    if not found:
-        raise ValueError("The build made nothing")
     return found
 
 
@@ -176,6 +174,8 @@ def main(step: str, folder: str | None = None) -> None:
         draft = json.loads((Path(folder) / DRAFT).read_text())
         files = gather(draft, Path(folder))
         send(publish.Release(os.environ["GH_REPO"], os.environ.get("GITHUB_SHA", "main"), TAG, "Weather for the app", NOTES), draft, files, key, time.time())
+        if not files:  # after what got too old is gone
+            raise SystemExit("The build made nothing: neither forecast nor rain map nor alerts.")
     else:
         raise SystemExit(__doc__)
 

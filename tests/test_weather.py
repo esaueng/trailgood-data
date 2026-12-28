@@ -583,6 +583,51 @@ def test_a_part_that_got_too_old_goes_and_the_next_run_still_builds(tmp_path):
     assert not weather_publish.send(github, *same(now + 900), KEY, now + 900)
 
 
+def test_when_nothing_could_be_made_what_is_too_old_goes_and_the_step_fails(tmp_path, monkeypatch):
+    github, start = Dated(), int(Dated.now)
+    send(github, tmp_path, start)
+    first, before = out(github), dict(github.files)
+    monkeypatch.setenv("GH_REPO", "some/where")
+    monkeypatch.setattr(weather_publish.publish, "signer", lambda _: KEY)
+    monkeypatch.setattr(weather_publish.publish, "Release", lambda *_: github)
+
+    def run(now):
+        folder = tmp_path / str(now)
+        folder.mkdir()
+        (folder / weather_publish.DRAFT).write_text(json.dumps({"edition": now} | dict.fromkeys(weather_publish.ENDINGS)))
+        github.now = now
+        monkeypatch.setattr(weather_publish.time, "time", lambda: now)
+        with pytest.raises(SystemExit) as end:
+            weather_publish.main("publish", str(folder))
+        assert end.value.code not in (None, 0)
+
+    run(start + 3600)
+    assert github.files == before
+    late = first["rain"]["made"] + weather_publish.USABLE["rain"]
+    run(late)
+    body = out(github)
+    assert body["edition"] == late and body["published"] == first["published"]
+    assert body["rain"] is None and body["alerts"] is None and body["forecast"] == first["forecast"]
+    before = dict(github.files)
+    run(late + 900)
+    assert github.files == before
+
+
+def test_lay_out_says_which_edition_is_there(tmp_path):
+    folder, to = tmp_path / "weather", tmp_path / "out"
+    (tmp_path / "cache").mkdir()
+
+    def lay_out(number, made):
+        draft, _ = dated(folder, number, dict.fromkeys(weather_publish.ENDINGS, made), **{n: b"same" for n in weather_publish.ENDINGS})
+        (folder / weather_publish.DRAFT).write_text(json.dumps(draft))
+        said = weather.lay_out(to, folder, tmp_path / "cache")
+        assert said == edition.read((to / weather_publish.INDEX).read_bytes())["edition"]
+        return said
+
+    start = 1_800_000_000
+    assert [lay_out(start, start), lay_out(start + 60, start), lay_out(start + 120, start + 90)] == [start, start, start + 120]
+
+
 def test_the_radar_does_not_go_back_either(tmp_path):
     github, start = Dated(), int(Dated.now)
     made = {"rain": start - 3600}
@@ -605,8 +650,6 @@ def test_a_part_that_failed_stays_the_last_one_until_it_is_too_old(tmp_path):
         assert out(github)["forecast"] != first["forecast"]
     send(github, tmp_path, start + 3600 * 5, rain=None)
     assert out(github)["rain"] is None
-    with pytest.raises(ValueError):
-        send(github, tmp_path, start + 3600 * 6, rain=None, forecast=None, alerts=None)
 
 
 @pytest.mark.parametrize("step", ["upload forecast", "upload weather-1-next", "rename weather-1.json", "rename weather-1-", "delete"])
