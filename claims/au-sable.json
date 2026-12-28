@@ -3,6 +3,8 @@
   "claims": [
     {"hikes": ["au-sable-river-trail"], "miles": 3, "measures": "total", "record": "090650cb-9a90-4507-92c0-7520eca49af7", "quote": "The 3-mile Au Sable River Trail passes crosses over the"},
     {"hikes": ["green-pine-lake-pathway"], "miles": 13, "measures": "total", "record": "83f300b9-8529-4644-8d73-4e00f8b1ee6e", "quote": "The 13-mile Green Pine Lake Pathway winds through mature hardwood forests and by Mud, Pike and Green Lakes"},
+    {"hikes": ["loop-a"], "miles": 2, "measures": "total", "record": "e6d6033f-33e1-481d-8baa-cf67d8276a29", "quote": "the 2-mile Green Loop A"},
+    {"hikes": ["loop-a", "loop-b", "loop-c"], "miles": 5.5, "measures": "total", "record": "e6d6033f-33e1-481d-8baa-cf67d8276a29", "quote": "The park's 5.5-mile trail system winds through diverse landscapes, including wetlands, hardwood forests and serene Marl Lake"},
     {"hikes": ["lost-twin-lakes-pathway"], "miles": 3.3, "measures": "total", "record": "ce015657-8170-4c58-92a7-7197774cce35", "quote": "This 3.3-mile loop offers a diverse hiking and biking experience, with rugged terrain featuring ridges, wetlands and swamps"},
     {"hikes": ["mason-tract-pathway"], "miles": 8.7, "measures": "total", "record": "6a488264-376f-42d2-a52b-2057e4d9f38a", "quote": "The 8.7 mile Mason Tract Pathway runs through the Mason Tract"},
     {"hikes": ["mertz-grade-trail"], "miles": 2, "measures": "total", "record": "7044963f-2af5-45e3-bd20-86486e62b198", "quote": "The 2-mile Mertz Grade Trail passes crosses over the East"},

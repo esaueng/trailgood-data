@@ -636,7 +636,8 @@ class Build:
             return {"url": record_url(claim["record"]), "cite": "the DNR's own description", **claim}
         if "map" in claim:
             picture, _ = self.pictures[claim["map"]]
-            return {"url": picture["source"], "cite": printed_by(picture), **claim}
+            cite = f"the stretches on {printed_by(picture)} together" if claim.get("sum") else printed_by(picture)
+            return {"url": picture["source"], "cite": cite, **claim}
         return claim
 
     def unassigned(self) -> list[str]:

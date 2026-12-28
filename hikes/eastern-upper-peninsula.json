@@ -7,7 +7,7 @@
     {"id": "big-knob-and-crow-lake-pathways", "name": "Big Knob and Crow Lake Pathways", "place": "State forest, Mackinac County", "dnr": ["Big Knob And Crow Lake Pathways"], "about": "eff95e83-31b4-4942-b167-23918d010e80"},
     {"id": "big-loop", "name": "Big Loop", "place": "Mackinac County", "osm": ["Big Loop"], "near": [-84.2386, 45.981, 0.1]},
     {"id": "binnobin-trail", "name": "Binnobin Trail", "place": "Hiawatha National Forest", "usfs": ["BINNOBIN"]},
-    {"id": "blind-sucker-pathway", "name": "Blind Sucker Pathway", "place": "State forest, Luce County", "dnr": ["Blind Sucker Pathway"], "osm": ["Blind Sucker Pathway"], "near": [-85.7764, 46.6788, 3.8], "about": "72b6cc41-84bc-40dd-9a69-9f053503b358"},
+    {"id": "blind-sucker-pathway", "name": "Blind Sucker Pathway", "place": "State forest, Luce County", "dnr": ["Blind Sucker Pathway"], "osm": ["Blind Sucker Pathway"], "near": [-85.7764, 46.6788, 3.8], "about": "72b6cc41-84bc-40dd-9a69-9f053503b358", "draw": "agency", "picture": "blind-sucker", "trail": "Blind Sucker Pathway"},
     {"id": "bodi-lake-pathway", "name": "Bodi Lake Pathway", "place": "State forest, Luce County", "dnr": ["Bodi Lake Pathway"], "about": "96cd8428-94d2-4c82-adb4-016b51de7346"},
     {"id": "canada-lakes-pathway", "name": "Canada Lakes Pathway", "place": "State forest, Luce County", "dnr": ["Canada Lakes Pathway"], "about": "c61801de-7837-4828-aa77-1abe6a12b0d8"},
     {"id": "carl-a-gerstacker-nature-preserve-trails", "name": "Carl A. Gerstacker Nature Preserve trails", "place": "Chippewa County", "park": "relation/14984761"},

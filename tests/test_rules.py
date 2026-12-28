@@ -338,6 +338,18 @@ def test_a_claim_can_cite_a_map():
     assert claims.check([{**good, "miles": 3, "quote": ".5 MILES BOG TRAIL - 3 MILES"}], {}, maps, fetch=None)
 
 
+def test_a_claim_can_add_up_the_stretches_on_a_map():
+    maps = {"park": {"quotes": ["0.4 mi. 0.7 mi. .4 mi. 1 mi."]}}
+    good = {"map": "park", "miles": 2.5, "sum": True, "quote": "0.4 mi. 0.7 mi. .4 mi. 1 mi."}
+    assert claims.check([good], {}, maps, fetch=None) == []
+    # The same length twice counts twice.
+    assert claims.check([{**good, "miles": 2.1}], {}, maps, fetch=None) == ["2.1 mi is not the sum of the quote '0.4 mi. 0.7 mi. .4 mi. 1 mi.'"]
+    assert claims.check([{**good, "quote": "0.4 mi. 0.7 mi. 1.4 mi."}], {}, maps, fetch=None)
+    # What a quote adds up to is not what it says, nor the other way round.
+    assert claims.check([{k: v for k, v in good.items() if k != "sum"}], {}, maps, fetch=None)
+    assert claims.check([{**good, "miles": 0.7}], {}, maps, fetch=None)
+
+
 def test_damaged_pack_is_caught(tmp_path):
     for d in ("cache", "out"):
         (tmp_path / d).mkdir()
