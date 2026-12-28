@@ -36,7 +36,7 @@
     {"id": "dune-harbor-park-north-lake-trail", "name": "Dune Harbor Park North Lake Trail", "place": "Dune Harbor Park", "osm": ["Dune Harbor Park North Lake Trail"], "near": [-86.3107, 43.1986, 0.4]},
     {"id": "dune-harbor-park-south-lake-trail", "name": "Dune Harbor Park South Lake Trail", "place": "Dune Harbor Park", "osm": ["Dune Harbor Park South Lake Trail"], "near": [-86.3024, 43.1931, 0.1]},
     {"id": "dune-overlook-trail", "name": "Dune Overlook Trail", "place": "P.J. Hoffmaster State Park", "dnr": ["Hoffmaster Dune Overlook Trail"], "about": "009f3bf0-029e-4717-b041-005cba1c2157"},
-    {"id": "dune-ridge-trail", "name": "Dune Ridge Trail", "place": "Muskegon State Park", "dnr": ["Muskegon Dune Ridge Trail"], "osm": ["Dune Ridge Trail"], "near": [-86.3371, 43.2407, 2.6], "about": "38c03760-1688-42b8-a2da-aeb7c23adcce", "draw": "both"},
+    {"id": "dune-ridge-trail", "name": "Dune Ridge Trail", "place": "Muskegon State Park", "dnr": ["Muskegon Dune Ridge Trail"], "osm": ["Dune Ridge Trail"], "near": [-86.3371, 43.2407, 2.6], "about": "38c03760-1688-42b8-a2da-aeb7c23adcce"},
     {"id": "ensley-township-nature-preserve-trails", "name": "Ensley Township Nature Preserve trails", "place": "Newaygo County", "park": "way/1576254199"},
     {"id": "evergreen-trail", "name": "Evergreen Trail", "place": "Ludington State Park", "dnr": ["Ludington Evergreen Trail"], "osm": ["Evergreen Trail"], "near": [-86.4988, 44.0303, 1.9]},
     {"id": "fred-meijer-berry-junction-trail", "name": "Fred Meijer Berry Junction Trail", "place": "State trail, Muskegon County", "dnr": ["Fred Meijer Berry Junction Trail"], "osm": ["Fred Meijer Berry Junction Trail"], "near": [-86.2733, 43.3496, 11.5]},

@@ -9,7 +9,7 @@ import shapely
 
 CREDIT = (
     "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service; National Park Service; Oakland County; "
-    "U.S. Fish and Wildlife Service; U.S. Geological Survey; data provided by Ottawa County, Michigan (Geospatial Insights & Solutions), "
+    "U.S. Fish and Wildlife Service; data provided by Ottawa County, Michigan (Geospatial Insights & Solutions), "
     "changed: only its lines were compared with other maps"
 )
 ORDER = ["needs_review", "unverified", "sources_agree", "checked"]
