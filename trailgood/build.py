@@ -10,6 +10,7 @@ from functools import cache
 from itertools import combinations, product
 from math import ceil, inf
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import shapely
@@ -421,28 +422,43 @@ def _moved(line, start, end):
     return shapely.LineString(corners + (1 - share) * shift[0] + share * shift[1])
 
 
-def _continued(ways: list[tuple], trail) -> list[tuple]:
+class Way(NamedTuple):
+    """What a map shows of a trail, which may take more than one page."""
+
+    line: shapely.LineString
+    good: float  # how good the map is, on the worst of its pages
+    ends: tuple[float, float]  # how good the pages are that show the two ends
+    around: shapely.Geometry  # where the trail can be, along each page no further off than that one is good to
+
+
+def _continued(ways: list[tuple], trail) -> list[Way]:
     """The ways that a map shows, each with how good it is, and as one where one of them goes on along the next.
 
-    So it does from page to page. One ends on the other, which begins on the first. They are the same in between, and neither
-    of these two ends is at the `trail`.
+    So it does from page to page. One ends on the other, which begins on the first. Both show the stretch in between, longer
+    than the two could be off, and neither of these two ends is at the `trail`.
     """
 
-    def both(a, b, good: float):
-        for a, b in product((a, a.reverse()), (b, b.reverse())):
-            end, start = shapely.get_point(a, -1), shapely.get_point(b, 0)
-            on, off = b.project(end), a.project(start)
-            same = substring(a, off, a.length).hausdorff_distance(substring(b, 0, on)) <= good
-            if same and off > 0 and on < b.length and good < min(trail.distance(end), trail.distance(start)):
-                return shapely.LineString([*a.coords, *substring(b, on, b.length).coords])
+    def turned(way: Way) -> Way:
+        return way._replace(line=way.line.reverse(), ends=way.ends[::-1])
+
+    def both(a: Way, b: Way) -> Way | None:
+        good = max(a.good, b.good)
+        for a, b in product((a, turned(a)), (b, turned(b))):
+            end, start = shapely.get_point(a.line, -1), shapely.get_point(b.line, 0)
+            on, off = b.line.project(end), a.line.project(start)
+            if on == b.line.length or off == 0 or min(trail.distance(end), trail.distance(start)) <= good:
+                continue
+            shared = substring(a.line, off, a.line.length), substring(b.line, 0, on)
+            if min(line.length for line in shared) > good >= shapely.hausdorff_distance(*shared, densify=0.1):
+                line = shapely.LineString([*a.line.coords, *substring(b.line, on, b.line.length).coords])
+                return Way(line, good, (a.ends[0], b.ends[1]), a.around.union(b.around))
         return None
 
-    ways = list(ways)
+    ways = [Way(line, good, (good, good), line.buffer(good)) for line, good in ways]
     for _ in range(len(ways)):  # each time, two become one
-        for (a, good), (b, good_too) in combinations(ways, 2):
-            worst = max(good, good_too)
-            if line := both(a, b, worst):
-                ways = [*(way for way in ways if way[0] is not a and way[0] is not b), (line, worst)]
+        for a, b in combinations(ways, 2):
+            if one := both(a, b):
+                ways = [*(way for way in ways if way is not a and way is not b), one]
                 break
     return ways
 
@@ -847,14 +863,15 @@ class Build:
             rest = kept
         return whole, [], [], []
 
-    def _filled(self, whole, ways: list[tuple], area=None) -> tuple:
+    def _filled(self, whole, ways: list[Way], area=None) -> tuple:
         """`whole` with holes filled where a map draws the way: the new links along mapped paths, these, and what is only drawn.
 
-        Each of the `ways` comes with how good the map is, and so does each that is returned. Its ends have to be that close
-        to two parts of the trail that nothing joins yet, or it is left out. Where the agency or OpenStreetMap has a path all
-        along it, that is the way, also while the DNR lists it as closed: the route is the same then, and the closure is on
-        it. Else it is the drawing, with its ends moved onto the trail, but not where a path that is closed to walkers may be
-        the one that the map means. None joins the trail in the middle of a bridge, joins a third part of it, or leaves the `area`.
+        Each that is returned comes with how good the map is. One of the `ways` is left out unless each end is as close to a part
+        of the trail as the page that shows it is good, and nothing joins these two parts yet. Where the agency or OpenStreetMap
+        has a path all along it, that is the way, also while the DNR lists it as closed: the route is the same then, and the
+        closure is on it. Else it is the drawing, with its ends moved onto the trail, but not where a path that is closed to
+        walkers may be the one that the map means. None joins the trail in the middle of a bridge, joins a third part of it, or
+        leaves the `area`.
         """
         links, added, sketched = [], [], []
 
@@ -896,13 +913,12 @@ class Build:
             """Whether it is in the `area`, but for a step onto a path at its edge."""
             return area is None or shapely.difference(way, area).length <= SNAP
 
-        for line, good in ways:
+        for line, good, goods, around in ways:
             parts, ends = pieces(whole), [shapely.get_point(line, k) for k in (0, -1)]
             i, j = (int(np.argmin(shapely.distance(parts, end))) for end in ends)
             near = parts[i], parts[j]
-            if any(part.distance(end) > good for part, end in zip(near, ends, strict=True)):
+            if any(part.distance(end) > off for part, end, off in zip(near, ends, goods, strict=True)):
                 continue
-            around = line.buffer(good)
             inside = around if area is None else shapely.intersection(around, area)
             found = ((mapped(near, inside, source), source) for source in ("agency", "OpenStreetMap"))
             way, source = next((x for x in found if x[0] is not None and stays(x[0])), (None, None))
@@ -910,7 +926,7 @@ class Build:
                 # Where open data has a way, but one that leaves the region, the drawing would be a wrong one inside.
                 if area is not None and any(mapped(near, around, source) is not None for source in ("agency", "OpenStreetMap")):
                     continue
-                drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
+                drawing = _moved(line, *(foot(*at) for at in zip(near, ends, goods, strict=True)))
                 drawing = parted(drawing)
                 way = None if drawing is None else link(*near, [drawing], longest=inf, decks=on_bridges())
                 # One that comes back to the trail before its end is no way over a hole.
@@ -1347,8 +1363,9 @@ class Build:
                 has, lacks = ("the agency", "OpenStreetMap") if drawn_by_osm else ("OpenStreetMap", "the agency")
                 shows = f"{has[0].upper()}{has[1:]} shows {max(differ):.1f} mi of this trail where {lacks} does not"
                 around = shapely.union_all([g.buffer(good) for g, good in on_map])
-                # No map says that a trail follows the agency where a hole in the agency's line was filled.
-                if drawing and not chosen and not differ[1] and self._settled(around, mapped, close):
+                # No map says that a trail follows the agency where a hole in the agency's line was filled, or where nobody has
+                # looked at the rest of the trail on it.
+                if drawing and "trail" in h and not chosen and not differ[1] and self._settled(around, mapped, close):
                     remarks.append(f"{shows}. This follows {lacks}, as {their_map} does")
                 elif drawn_by_osm and (county := self._as_county(mapped, close)):
                     remarks.append(f"{shows}. This follows {lacks}, as {county}'s own map does")

@@ -3,12 +3,9 @@
   "claims": [
     {"hikes": ["dry-marsh"], "miles": 0.5, "measures": "total", "record": "46a62c27-54fe-4655-ba29-d7a0b9e5e938", "quote": "The Dry Marsh trail, located within the Waterloo Recreation Area, is a short, 0.5-mile trail that encircles a marsh"},
     {"hikes": ["lake-hudson-hiking-trail"], "miles": 1.5, "measures": "total", "record": "9a0e1768-1c8d-4f2a-975a-f5275685c95b", "quote": "The park's 1.5-mile (each way), out-and-back trail travels along Lake Hudson"},
-    {"hikes": ["red-and-blue-trail"], "miles": 1, "measures": "total", "map": "hayes", "quote": "1 MILE TRAIL 1/2 MILE TRAIL"},
+    {"hikes": ["red-and-blue-trail"], "miles": 2, "measures": "total", "record": "36cc3736-5bca-4c23-a596-b971d2d0b710", "quote": "The park's 2-mile trail, split into two 1-mile loops, winds through the forest between the east and west campgrounds"},
     {"hikes": ["sleepy-hollow-hike-and-bike-trail"], "miles": 16, "measures": "total", "record": "a99e508a-7d7e-46a7-bbe8-f06d565ef910", "quote": "The 16-mile Sleepy Hollow Hike/Bike Trail passes through picturesque forests"},
     {"hikes": ["sleepy-hollow-horse-trail"], "miles": 12.5, "measures": "total", "record": "94687b88-599a-455a-b7b1-df1a45efe51c", "quote": "The 12.5-mile trail includes three loops through grassland, pine stands and picturesque forests"},
     {"hikes": ["waterloo-equestrian-trails"], "miles": 21, "measures": "total", "record": "f92b7a64-af18-4076-93c8-204c4a183d8e", "quote": "a popular riding destination with approximately 21 miles of heavily wooded trails open to hiking and"}
-  ],
-  "left_out": [
-    {"hike": "red-and-blue-trail", "why": "The DNR's description says 2 miles in two loops of 1 mile. Its map of July 2025 has a loop of 1 mile, which is the one in its data, and one of half a mile.", "remark": "The DNR's description says 2 miles in two loops. Its map of July 2025 has this loop of 1 mile and another one of half a mile, which is not in its data"}
   ]
 }

@@ -2124,6 +2124,8 @@ PAGE = (1000, 0), (1250, 300), (1400, 120)
         (((1440, 72), (1500, 0)), False),  # begins further on
         (((1330, 210), (1330, 125), (1500, 0)), False),  # leads past the end of the first
         (((1250, 300), (1420, 300), (1400, 120), (1500, 0)), False),  # another way to the same place
+        (((1392, 130), (1500, 0)), False),  # begins 12 m before that end, where the two can be 15 m off
+        (((1410, 108), (1500, 0)), False),  # begins beside that end
     ],
 )
 def test_a_way_over_a_hole_goes_on_on_the_next_page(hike, next_page, goes_on):
@@ -2134,10 +2136,28 @@ def test_a_way_over_a_hole_goes_on_on_the_next_page(hike, next_page, goes_on):
         assert not goes_on or drawn_as(found, (0, 0), *DETOUR, (3000, 0)) < 15
 
 
-def test_two_holes_beside_each_other_stay_two(hike):
-    """Only 20 m of trail are between them, which is less than the map is good to. So the ways over them could be one."""
-    trails = [BROKEN[0], dnr("A", (1500, 0), (1520, 0), number=3), dnr("A", (2000, 0), (3000, 0), number=2)]
-    ways = (DETOUR[0], DETOUR[1], (1502, 0)), ((1518, 0), (1750, 300), (2000, 0))
+@pytest.mark.parametrize(("off", "good", "goes_on"), [(50, 25, False), (50, 60, True), (24, 25, True), (70, 60, False)])
+def test_each_end_of_a_way_is_as_good_as_its_own_page(hike, off, good, goes_on):
+    """The two other pages are good to 60 m, which says nothing about where the way begins on this one."""
+    corners = (1000, off), (1000, 200), (1250, 300), (1400, 120), (1500, 0)
+    pages = [(OVER["fill"], line(*corners[k : k + 3]), {"accuracy": 60 if k else good}) for k in range(3)]
+    for picture in (pages, pages[::-1], [(name, points[::-1], more) for name, points, more in pages]):
+        found = hike(OVER, BROKEN, picture=[*over()[:2], *picture])
+        assert (found["shape"] == "one_way") is goes_on
+        assert found["issues"][0].endswith("whose road crossings fit to within 60 m") is goes_on
+    # A path is the way only as close to each page as that one is good.
+    for beside in (20, 40):
+        path = way(1, (1000, 0), (1000 + beside, 20), (1000 + beside, 200), (1250, 300), (1400, 120), (1500, 0))
+        found = hike(OVER, BROKEN, [path], picture=[*over()[:2], *pages])
+        assert bool(found["links"]) is (goes_on and beside < good)
+
+
+@pytest.mark.parametrize(("end", "start"), [(1502, 1518), (1540, 1500)])
+def test_two_holes_beside_each_other_stay_two(hike, end, start):
+    """What is between them is short, or both pages show it. So the ways over them could be one."""
+    last = max(end, 1520), 0
+    trails = [BROKEN[0], dnr("A", (1500, 0), last, number=3), dnr("A", (2000, 0), (3000, 0), number=2)]
+    ways = (*DETOUR, (end, 0)), ((start, 0), last, (1750, 300), (2000, 0))
     found = hike(OVER, trails, picture=[*over()[:2], *((OVER["fill"], line(*w)) for w in ways)])
     assert found["shape"] == "one_way" and len(found["from_map"]) == 2
 
@@ -2149,6 +2169,11 @@ def test_a_map_can_be_there_for_a_hole_only(hike):
     assert found["shape"] == "one_way" and len(found["issues"]) == 1 and "on no open map" in found["issues"][0]
     with pytest.raises(KeyError):
         hike({k: v for k, v in alone.items() if k != "draw"}, BROKEN, picture=over(*DETOUR))
+    # Also not that a branch which only OpenStreetMap has is none of its lines.
+    osm, spur = [way(1, (0, 0), (3000, 0), name="A")], way(2, (2000, 0), (2000, 500), name="A")
+    short, near = [dnr("A", (0, 0), (3000, 0))], over((1000, 0), (1100, 0), off=0)
+    told = "OpenStreetMap shows 0.3 mi of this trail where the agency does not"
+    assert hike(alone | {"osm": ["A"]}, short, [*osm, spur], picture=near)["issues"] == [told]
 
 
 @pytest.mark.parametrize("between", ["trail", "hole", "stray", "other"])
