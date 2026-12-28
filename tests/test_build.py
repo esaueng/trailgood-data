@@ -2176,6 +2176,29 @@ def test_two_pages_meet_whatever_others_there_are(hike, pages):
             assert drawn_as(found, (0, 0), (1000, 0), (1000, 300), (1500, 300), (1500, 0), (3000, 0)) < 45
 
 
+@pytest.mark.parametrize(
+    ("notch", "pages"),
+    [
+        # The second page has to be left where the third begins.
+        (
+            ((9000, 320), (1310, 320), (1310, 365), (9000, 365)),
+            ((25, (1000, 0), (1000, 340), (1200, 340)), (35, (1110, 340), (1370, 340)), (60, (1260, 300), (1500, 300), (1500, 0))),
+        ),
+        # And here it may not be taken before the first ends either.
+        (
+            ((9000, 320), (1290, 320), (1290, 355), (1180, 355), (1180, 320), (1050, 320), (1050, 365), (9000, 365)),
+            ((45, (1000, 0), (1000, 300), (1200, 300)), (35, (1110, 340), (1370, 340)), (60, (1260, 300), (1500, 300), (1500, 0))),
+        ),
+    ],
+)
+def test_a_way_changes_pages_where_it_stays_in_the_region(hike, notch, pages):
+    for order in permutations(pages):
+        for turn in (1, -1):
+            shown = [(OVER["fill"], line(*way[::turn]), {"accuracy": good}) for good, *way in order]
+            found = hike(OVER | {"within_region": True}, BROKEN, picture=[*over()[:2], *shown], notch=notch)
+            assert found["shape"] == "one_way" and len(found["from_map"]) == 1
+
+
 def test_a_way_ends_where_its_last_page_says(hike):
     """That page is good to 25 m and ends 40 m from where the trail does. The first is good to 60 m, but does not show it."""
     pages = [((1000, 0), (1250, 300), (1400, 300)), 60], [((1250, 300), (1400, 300), (1540, 0)), 25]
@@ -2190,7 +2213,8 @@ def test_ways_go_on_only_away_from_the_trail_and_lead_back_to_it():
     pages = [(shapely.LineString(way), 25) for way in ways]
     assert len(module._continued(pages, trail)) == 2  # each over its own hole
     without = shapely.MultiLineString([trail.geoms[0], trail.geoms[2]])
-    assert len(module._continued(pages, without)) == 3  # and one over both
+    over_both = module._continued(pages, without)[2:]
+    assert over_both and all(way.line.length == pytest.approx(shapely.length(shapely.LineString([*ways[0], *ways[1][2:]]))) for way in over_both)
     assert len(module._continued(pages, trail.geoms[0])) == 2  # which would end nowhere
 
 

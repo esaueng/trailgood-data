@@ -436,36 +436,40 @@ def _continued(ways: list[tuple], trail) -> list[Way]:
 
     A way can go on from page to page, from one end at the `trail` to the other. One page ends on the next, which begins on
     it. Both show the stretch in between, longer than the two could be off, and neither of these two ends is at the trail.
-    Only the two pages themselves decide that, so it does not matter what other pages there are, or in which order.
+    Only the two pages themselves decide that, so it does not matter what other pages there are, or in which order. The way
+    changes over at either end of what both show, as only one of them may keep to the region or clear of something else.
     """
 
     def at_trail(page: Way, end: int) -> bool:
         return trail.distance(shapely.get_point(page.line, end)) <= page.good
 
-    def onto(a: Way, b: Way) -> float | None:
-        """How far along `b` it is where the way leaves `a`, if it goes on there."""
+    def onto(a: Way, b: Way) -> tuple[float, float] | None:
+        """Where `b` begins along `a`, and where `a` ends along `b`, if the way goes on there."""
         good = max(a.good, b.good)
-        on, off = b.line.project(shapely.get_point(a.line, -1)), a.line.project(shapely.get_point(b.line, 0))
+        off, on = a.line.project(shapely.get_point(b.line, 0)), b.line.project(shapely.get_point(a.line, -1))
         if on == b.line.length or off == 0 or at_trail(a, -1) or at_trail(b, 0):
             return None
         shared = substring(a.line, off, a.line.length), substring(b.line, 0, on)
         same = min(line.length for line in shared) > good >= shapely.hausdorff_distance(*shared, densify=0.1)
-        return on if same else None
+        return (off, on) if same else None
 
     ways = sorted(((line.normalize(), good) for line, good in ways), key=lambda way: (way[1], way[0].wkb))
     found = [Way(line, good, (good, good), line.buffer(good)) for line, good in ways]
     pages = [(k, way) for k, one in enumerate(found) for way in (one, one._replace(line=one.line.reverse()))]
-    begun = [((k,), way, way) for k, way in pages if at_trail(way, 0)]
-    for used, last, way in begun:  # which gets longer meanwhile, by one page at a time
+    # The pages so far, the points up to where the way comes to the last of them, and where that is along it.
+    begun = [([(k, page)], [], 0.0) for k, page in pages if at_trail(page, 0)]
+    for used, before, start in begun:  # which gets longer meanwhile, by one page at a time
+        last, taken = used[-1][1], {k for k, _ in used}
+        if len(used) > 1 and at_trail(last, -1):
+            line = shapely.LineString([*before, *substring(last.line, start, last.line.length).coords])
+            around = shapely.union_all([page.around for _, page in used])
+            found.append(Way(line, max(page.good for _, page in used), (used[0][1].good, last.good), around))
         for k, page in pages:
-            if k in used or (on := onto(last, page)) is None:
-                continue
-            line = shapely.LineString([*way.line.coords, *substring(page.line, on, page.line.length).coords])
-            more = Way(line, max(way.good, page.good), (way.ends[0], page.good), way.around.union(page.around))
-            begun.append(((*used, k), page, more))
-            # The same way is found from its other end too.
-            if used[0] < k and at_trail(page, -1):
-                found.append(more)
+            if k not in taken and (both := onto(last, page)):
+                off, on = both
+                for end, then in ((last.line.length, on), (off, 0.0)):
+                    if end > start:
+                        begun.append(([*used, (k, page)], [*before, *substring(last.line, start, end).coords], then))
     return sorted(found, key=lambda way: way.good)
 
 
