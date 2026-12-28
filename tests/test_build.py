@@ -1649,6 +1649,10 @@ def test_a_stretch_that_only_a_survey_shows_needs_review(hike, tmp_path):
     (stretch,) = found["from_map"]
     assert (stretch["map"], stretch["url"], stretch["accuracy_m"]) == ("Survey, laser scan, May 2018", "https://example.org/scan", 5)
     assert stretch["miles"] == 0.25 and len(stretch["line"]) == 3 and found["sources"] == ["OpenStreetMap"]
+    # Who approved the same line when it was mapped has not approved this, nor a longer stretch of it.
+    path = way(3, (1000, 0), (1004, 0), (1200, 50), (1395, 0), (1400, 0))
+    mapped = hike(definition, osm=[*osm, path])
+    assert not mapped["issues"] and mapped["digest"] != found["digest"]
     # The points along it do not cut it, and a trail that is all from the survey does not name OpenStreetMap as its source.
     found = hike({"through": line((1004, 0), (1200, 50), (1395, 0)), "miles": 0.25, "drawn": "s"}, osm=osm)
     assert found["sources"] == ["Survey"] and [m["miles"] for m in found["from_map"]] == [0.25]
@@ -1661,6 +1665,47 @@ def test_an_agency_can_confirm_a_hike_through_given_points(hike):
     shut = dnr("Shore Trail", (900, 5), (1100, 5), number=3, **CLOSED)
     assert hike({"through": line((500, 0), (1500, 0)), "miles": 0.62}, osm=osm, closures=[shut])["access"]["status"] == "partly_closed"
     assert hike({"through": line((2000, 0), (2900, 0)), "miles": 0.56}, osm=osm, closures=[shut])["access"]["status"] != "partly_closed"
+
+
+def test_a_hike_through_given_points_has_the_notices_for_the_trails_it_follows(hike):
+    osm = [way(1, (0, 0), (3000, 0), name="Shore Trail")]
+    walk = {"through": line((500, 0), (1500, 0)), "miles": 0.62}
+    status = {"OpenClosedStatusNonmotor": "Temporary Reroute", "PublicComments": "Use the road"}
+    trail, across = dnr("Shore Trail", (0, 5), (3000, 5)), dnr("Hill Trail", (900, -900), (900, 900), number=2)
+    moved = dnr("Shore Trail", (900, 5), (1100, 5), number=3, **status)
+    for trails in ([], [trail, across]):
+        found = hike(walk, trails, osm, reroutes=[moved])["access"]
+        assert found["status"] == "rerouted" and found["notes"] == ["Use the road"]
+    # Not one further along the trail, nor one for a trail that it only crosses.
+    for other in (dnr("Shore Trail", (2000, 5), (2200, 5), number=3, **status), dnr("Hill Trail", (900, 200), (900, 900), number=3, **status)):
+        assert hike(walk, [trail, across], osm, reroutes=[other])["access"]["status"] == "unknown"
+    # A closed leg of the trail that this one follows counts where the two meet. One of the trail that it crosses does not.
+    for name, said in (("Shore Trail", "partly_closed"), ("Hill Trail", "unknown")):
+        leg = dnr(name, (1000, 20), (1000, 400), number=4, **CLOSED)
+        assert hike(walk, [trail, across], osm, closures=[leg])["access"]["status"] == said
+    # What the DNR lists without a line can be anywhere on the trail.
+    for name, said in (("Shore Trail", "partly_closed"), ("Hill Trail", "unknown")):
+        lost = {**dnr(name, (0, 0), (1, 0), number=4, **CLOSED), "geometry": None}
+        assert hike(walk, [trail, across], osm, closures=[lost])["access"]["status"] == said
+
+
+def test_a_private_way_is_no_gap_for_a_hike_through_given_points(hike):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1006, 0), (2000, 0))]
+    walk, private = {"through": line((0, 0), (2000, 0)), "miles": 1.24}, way(3, (1000, 0), (1006, 0), access="private")
+    assert hike(walk, osm=osm)["trail_miles"] == 1.24
+    with pytest.raises(IndexError):
+        hike(walk, osm=[*osm, private])
+    # It is told when the hike names it.
+    assert hike({**walk, "also_on": [3]}, osm=[*osm, private], asked=[private])["access"]["barred"]
+
+
+def test_a_way_that_a_hike_names_is_taken_on_both_sides_of_a_private_park(hike):
+    osm = [way(1, (0, 0), (500, 0)), way(2, (2500, 0), (3000, 0))]
+    drive = way(3, (500, 0), (2500, 0), highway="service", service="driveway")
+    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(1000, -100, 500, 200)}
+    found = hike({"through": line((0, 0), (3000, 0)), "miles": 1.86, "also_on": [3]}, osm=osm, asked=[drive], parks=[park])
+    assert (found["trail_miles"], found["road_miles"]) == (1.86, 1.24)
+    assert found["issues"] == ["OpenStreetMap says that 0.3 mi of this trail is not open to everyone"]
 
 
 def test_a_trail_that_may_be_private_says_so(hike):

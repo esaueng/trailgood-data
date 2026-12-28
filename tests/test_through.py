@@ -14,8 +14,8 @@ def paths(*coords):
     return [shapely.LineString(c) for c in coords]
 
 
-def taken(points, lines, sealed=None):
-    found = through(points, lines, sealed or [False] * len(lines))
+def taken(points, lines, sealed=None, shut=()):
+    found = through(points, lines, sealed or [False] * len(lines), shut)
     return sum(g.length for _, g in found), sorted({n for n, _ in found})
 
 
@@ -67,6 +67,33 @@ def test_a_small_gap_is_crossed_but_not_onto_a_bridge(gap, sealed, met):
     else:
         with pytest.raises(Lost):
             through([(0, 0), (508, 300)], lines, [False, sealed])
+
+
+def test_a_bridge_that_ends_near_a_lower_path_is_not_left_there():
+    lines = paths([(0, 0), (500, 0)], [(505, -300), (505, 300)])
+    assert taken([(0, 0), (505, 300)], lines) == (800, [0, 1])
+    with pytest.raises(Lost, match="No way leads"):
+        through([(0, 0), (505, 300)], lines, [True, False])
+
+
+def test_a_short_way_that_is_closed_is_no_gap():
+    # 6 m of the path are private. They are mapped, so nothing is missing there that one could step over.
+    lines = paths([(0, 0), (500, 0)], [(506, 0), (1000, 0)])
+    assert taken([(0, 0), (1000, 0)], lines) == (994, [0, 1])
+    assert taken([(0, 0), (1000, 0)], lines, shut=paths([(500, 40), (506, 40)])) == (994, [0, 1])
+    with pytest.raises(Lost, match="No way leads"):
+        through([(0, 0), (1000, 0)], lines, [False, False], paths([(500, 0), (506, 0)]))
+    # Nor does a way around it count, or one that only crosses the gap.
+    for closed in ([(500, 0), (503, 4), (506, 0)], [(503, -50), (503, 50)]):
+        with pytest.raises(Lost, match="No way leads"):
+            through([(0, 0), (1000, 0)], lines, [False, False], paths(closed))
+
+
+def test_a_point_stays_on_its_own_path_beside_the_junction_of_another():
+    # Two paths side by side, 8 m apart. Only the other one has a junction there.
+    lines = paths([(0, 0), (1000, 0)], [(0, 8), (500, 8)], [(500, 8), (1000, 8)], [(500, 8), (500, 300)], [(0, 0), (0, 8)], [(1000, 0), (1000, 8)])
+    assert taken([(0, 0), (500, 1), (1000, 0)], lines) == (1000, [0])
+    assert taken([(0, 8), (500, 7), (1000, 8)], lines) == (1000, [1, 2])
 
 
 def test_a_path_that_crosses_itself_can_be_left_there():

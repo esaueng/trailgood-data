@@ -15,6 +15,7 @@ from .geometry import GRID, SNAP, _key
 
 NEAR = 30.0  # m: how far a point may be from its path
 REACH = 2000.0  # m: how far from the points their paths are looked for
+TOUCH = 0.5  # m: as far as rounding can part what meets
 AVOID = 4.0  # a gap in the map counts as this many times its length, so that a mapped way goes first
 
 
@@ -22,11 +23,12 @@ class Lost(Exception):
     """A point is on no path, or no way leads from it to the next one."""
 
 
-def through(points: list, lines: list, sealed) -> list[tuple[int, shapely.LineString]]:
+def through(points: list, lines: list, sealed, shut=()) -> list[tuple[int, shapely.LineString]]:
     """The shortest way from each point to the next one, all in metres: which of the `lines` it takes, and the stretch of it.
 
     Two lines meet only where they share a point: one may pass over the other on a bridge. Where a line ends within SNAP of
-    another one that is not `sealed`, which is a bridge or a tunnel, one can go on there, and the gap is not drawn.
+    another one, and neither is `sealed`, which is a bridge or a tunnel, one can go on there, and the gap is not drawn. A
+    gap that one of the `shut` lines touches, a mapped way that is not open, is no gap in the map but in the way.
     """
     # By distance, not by a buffer: GEOS can leave the start itself out of the buffer around a small closed line.
     near = [int(n) for n in np.flatnonzero(shapely.dwithin(shapely.LineString(points), np.array(lines, dtype=object), REACH))]
@@ -46,12 +48,13 @@ def through(points: list, lines: list, sealed) -> list[tuple[int, shapely.LineSt
         cuts[n].setdefault(next((x for x, _ in corners[n] if abs(x - at) <= GRID), at), place)
         return place
 
-    gaps = []
-    for n in near:
+    gaps, barred = [], shapely.STRtree(shut)
+    for n in (n for n in near if not sealed[n]):
         for end in (0, -1):
             if uses[place := corners[n][end][1]] == 1:
                 tip = shapely.Point(lines[n].coords[end])
                 others = [near[i] for i in tree.query(tip, predicate="dwithin", distance=SNAP) if near[i] != n and not sealed[near[i]]]
+                others = [i for i in others if not barred.query(shapely.shortest_line(tip, lines[i]), "dwithin", TOUCH).size]
                 if others:
                     other = min(others, key=lambda i: lines[i].distance(tip))
                     gaps.append((place, step_onto(other, tip), AVOID * lines[other].distance(tip)))
@@ -77,14 +80,15 @@ def through(points: list, lines: list, sealed) -> list[tuple[int, shapely.LineSt
 
 
 def _spot(point, tree, near: list[int], cuts: dict, lines: list, step_onto) -> tuple:
-    """Where on the paths a point is: at a junction within SNAP, or else on the nearest path."""
+    """Where on the paths a point is: on the nearest one, and at its junction or end if that is within SNAP."""
     found = [near[i] for i in tree.query(point, predicate="dwithin", distance=NEAR)]
     if not found:
         raise Lost(f"No path within {NEAR:.0f} m of {point.x:.0f}, {point.y:.0f}")
-    ends = [(point.distance(shapely.Point(place[:2])), place) for n in found for place in cuts[n].values() if len(place) == 2]
+    nearest = min(found, key=lambda n: lines[n].distance(point))
+    ends = [(point.distance(shapely.Point(place[:2])), place) for place in cuts[nearest].values() if len(place) == 2]
     if ends and (closest := min(ends))[0] <= SNAP:
         return closest[1]
-    return step_onto(min(found, key=lambda n: lines[n].distance(point)), point)
+    return step_onto(nearest, point)
 
 
 def _leg(ways: dict, start, end) -> list | None:
