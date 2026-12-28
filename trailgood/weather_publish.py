@@ -43,14 +43,20 @@ NOTES = (
 )
 
 
-def payload(draft: dict, last: dict | None, now: float) -> bytes:
-    """What gets signed. `made` of each part is when its model ran, or when the alerts were read."""
+def payload(draft: dict, last: dict | None, now: float) -> bytes | None:
+    """What gets signed, or None when it would say nothing else than the last. `made` of each part is when its model ran, or when the alerts were read."""
+    last = last or {}
     body = {"format": FORMAT, "kind": KIND, "edition": draft["edition"], "published": datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
     for name in ENDINGS:
-        # NOAA can answer with something older than the last time. Of two with the same time, the new one.
-        parts = [part for part in (draft[name], last and last.get(name)) if part]
+        # NOAA can answer with something older than the last time. Of two with the same time, the one that is out: phones have it.
+        parts = [part for part in (last.get(name), draft[name]) if part]
         newest = max(parts, key=lambda part: (part["made"], part.get("radar") or 0), default=None)
         body[name] = newest if newest and now - newest["made"] < USABLE[name] else None
+    changed = [name for name in ENDINGS if body[name] != last.get(name)]
+    if not changed:
+        return None
+    if last and not any(body[name] for name in changed):  # something only got too old. That must not pass for new weather.
+        body["published"] = last["published"]
     return json.dumps(body, separators=(",", ":")).encode()
 
 
@@ -104,7 +110,7 @@ def repair(release) -> None:
 
 
 def send(release, draft: dict, files: dict[str, Path], key: tuple[str, bytes, bytes], now: float) -> bool:
-    """Publishes an edition, unless a newer one is out. A part of it that is older than what is out stays behind."""
+    """Publishes an edition, unless a newer one is out or nothing in it is new. A part of it that is older than what is out stays behind."""
     repair(release)
     live = release.assets().get(INDEX)
     last = edition.read(release.read(live)) if live else None
@@ -112,10 +118,10 @@ def send(release, draft: dict, files: dict[str, Path], key: tuple[str, bytes, by
         print(f"Edition {last['edition']} is out already, so {draft['edition']} is not published.")
         return False
     body = payload(draft, last, now)
-    used = [part["file"] for name in ENDINGS if (part := draft[name]) and json.loads(body)[name] == part]
-    if not used:
-        print("Everything that is out is newer than what the build got, so nothing is published.")
+    if body is None:
+        print("The build got nothing newer than what is out, so nothing is published.")
         return False
+    used = [part["file"] for name in ENDINGS if (part := draft[name]) and json.loads(body)[name] == part]
     publish.add(release, {file["name"]: files[file["name"]] for file in used}, {file["name"]: (file["bytes"], file["sha256"]) for file in used})
     key_id, seed, public = key
     replace_index(release, edition.index(body, key_id, seed, public))
@@ -147,6 +153,7 @@ def live(url: str = URL, keys: Path = publish.ROOT / "keys") -> dict | None:
 
 
 def is_needed(body: dict | None, now: float) -> bool:
+    """`published` moves only with something new, so a run that got nothing doesn't keep the next one from trying."""
     return body is None or now - edition.published(body) > FRESH
 
 

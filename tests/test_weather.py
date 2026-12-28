@@ -547,6 +547,42 @@ def test_a_build_with_nothing_newer_is_not_published(tmp_path):
     assert github.files == before
 
 
+def test_the_same_weather_once_more_is_not_published(tmp_path):
+    """NOAA has no newer forecast, and the rest could not be made."""
+    github, start = Dated(), int(Dated.now)
+    send(github, tmp_path, start)
+    first, before = out(github), dict(github.files)
+    now = start + 45 * 60
+    assert weather_publish.is_needed(first, now)
+    same = dated(tmp_path, now, {"forecast": first["forecast"]["made"]}, forecast=f"forecast {start}".encode(), rain=None, alerts=None)
+    assert same[0]["forecast"] == first["forecast"]
+    assert not weather_publish.send(github, *same, KEY, now)
+    # The same run of the models in a file with fewer hours isn't newer either.
+    assert not weather_publish.send(github, *dated(tmp_path, now, {n: first[n]["made"] for n in weather_publish.ENDINGS}), KEY, now)
+    assert github.files == before and out(github)["published"] == first["published"]
+    # So the next run doesn't take it for new, and what it gets goes out.
+    now += 15 * 60
+    assert weather_publish.is_needed(out(github), now)
+    assert weather_publish.send(github, *dated(tmp_path, now, {"rain": start}, forecast=None, alerts=None), KEY, now)
+    assert out(github)["rain"]["made"] == start and out(github)["forecast"] == first["forecast"]
+    assert not weather_publish.is_needed(out(github), now + 60)
+
+
+def test_a_part_that_got_too_old_goes_and_the_next_run_still_builds(tmp_path):
+    github, start = Dated(), int(Dated.now)
+    send(github, tmp_path, start)
+    first = out(github)
+    now = first["rain"]["made"] + weather_publish.USABLE["rain"]
+    same = lambda at: dated(tmp_path, at, {"forecast": first["forecast"]["made"]}, rain=None, alerts=None)  # noqa: E731
+    assert weather_publish.send(github, *same(now), KEY, now)
+    body = out(github)
+    assert body["rain"] is None and body["alerts"] is None and body["forecast"] == first["forecast"]
+    # Phones have to take it, but nothing in it is new.
+    assert body["edition"] == now and body["published"] == first["published"]
+    assert weather_publish.is_needed(body, now + 60)
+    assert not weather_publish.send(github, *same(now + 900), KEY, now + 900)
+
+
 def test_the_radar_does_not_go_back_either(tmp_path):
     github, start = Dated(), int(Dated.now)
     made = {"rain": start - 3600}

@@ -73,9 +73,10 @@ def lay_out(to: Path, folder: Path, cache: Path) -> int:
     for name, path in files.items():
         place(path, to / name)
     (to / f"{TEST_KEY}.pub").write_text(base64.b64encode(public).decode() + "\n")
-    part = to / "index.part"
-    part.write_bytes(edition.index(weather_publish.payload(draft, last, draft["edition"]), TEST_KEY, seed, public))
-    part.replace(index)
+    if body := weather_publish.payload(draft, last, draft["edition"]):
+        part = to / "index.part"
+        part.write_bytes(edition.index(body, TEST_KEY, seed, public))
+        part.replace(index)
     return draft["edition"]
 
 

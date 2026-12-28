@@ -169,7 +169,7 @@ from NOAA data", and when. The texts of alerts are unchanged.
 ```
 
 **The index** is `weather-1.json`, signed like [that of the trails](#files-for-an-app), with the same key. Its payload has `format` (1),
-`kind` (`weather`: refuse anything else), `edition` (Unix seconds: never go back to a lower one), `published`, and `forecast`,
+`kind` (`weather`: refuse anything else), `edition` (Unix seconds: never go back to a lower one), `published` (when something new last came out), and `forecast`,
 `rain` and `alerts`. Each of these is `null` or has `file` with `name`, `bytes` and `sha256`, and `made`: when the model ran or the alerts were
 read, as Unix seconds. **Show the age by `made`, not by `published`.** `rain` also has `radar`, when the radar saw its picture, or `null`. When a part cannot
 be made anew, the last one goes out again, a forecast for up to 24 hours after `made` and the others for up to 6, and then it is `null`. A part never goes back to an older `made`. Files are deleted 6 hours or more after they were made, once neither the index nor
