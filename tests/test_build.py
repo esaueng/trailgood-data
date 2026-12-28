@@ -1604,6 +1604,13 @@ def test_a_hike_through_given_points(hike):
         hike(around, osm=[t for t in osm if t["id"] != 2])
 
 
+def test_a_lollipop_through_given_points_comes_back_the_way_it_went(hike):
+    osm = [way(1, (0, 0), (0, 600)), way(2, (0, 600), (1000, 1500), (-800, 1500), (0, 600))]
+    around = {"through": line((0, 0), (0, 600), (1000, 1500), (-800, 1500), (0, 600), (0, 0)), "miles": 3.08}
+    found = hike(around, osm=osm)
+    assert found["shape"] == "lollipop" and found["trail_miles"] == 3.08 and not found["issues"]
+
+
 def test_a_hike_through_given_points_takes_a_road_only_when_it_says_so(hike):
     osm = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
     street = way(3, (1000, 0), (1400, 0), highway="residential", name="Pine Street")

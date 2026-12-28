@@ -28,7 +28,8 @@ def through(points: list, lines: list, sealed) -> list[tuple[int, shapely.LineSt
     Two lines meet only where they share a point: one may pass over the other on a bridge. Where a line ends within SNAP of
     another one that is not `sealed`, which is a bridge or a tunnel, one can go on there, and the gap is not drawn.
     """
-    around = shapely.LineString(points).buffer(REACH)
+    # Step by step: a line that comes back to its start the way it went, as a lollipop does, gets a buffer that lacks parts of it.
+    around = shapely.multilinestrings([*pairwise(points)]).buffer(REACH)
     near = [int(n) for n in np.flatnonzero(shapely.intersects(around, np.array(lines, dtype=object)))]
     uses = Counter(_key(c) for n in near for c in lines[n].coords)
     cuts, corners = {}, {}
