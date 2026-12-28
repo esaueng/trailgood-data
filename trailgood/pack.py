@@ -30,7 +30,7 @@ DATA = ("hikes.json", "hikes.geojson", "closures.geojson")
 def _entry(name: str, path: Path | None = None) -> zipfile.ZipInfo:
     """With the same time for every file, as the same data has to give the same bytes whenever it is packed."""
     entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-    entry.external_attr = 0o644 << 16
+    entry.create_system, entry.external_attr = 3, 0o644 << 16  # as on Linux, wherever it is packed
     if path:
         entry.file_size = path.stat().st_size  # tells whether it needs the format for large files
         entry.compress_type = zipfile.ZIP_STORED if name in MAPS else zipfile.ZIP_DEFLATED

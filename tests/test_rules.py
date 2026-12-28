@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import sys
 import time
 import zipfile
 from http.client import IncompleteRead
@@ -387,6 +388,7 @@ def test_the_same_data_gives_the_same_pack_at_any_time(tmp_path, monkeypatch):
     for path in files:
         os.utime(path, (2_000_000_000, 2_000_000_000))
     monkeypatch.setattr(time, "time", lambda: 2_000_000_000.0)
+    monkeypatch.setattr(sys, "platform", "linux" if sys.platform == "win32" else "win32")
     made = pack("r", maps, out)
     assert made.read_bytes() == first
     verify(made)
