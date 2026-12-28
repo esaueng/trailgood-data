@@ -1,14 +1,18 @@
 """Ways back to where a made-up trail starts. It goes 600 m north, 1000 m east and 600 m south, so its ends are 1000 m apart."""
 
+from functools import partial
+
 import pytest
 import shapely
 from made_up import ORIGIN
 
+from trailgood.build import Build
 from trailgood.geometry import METRES_PER_MILE, to_degrees, to_metres
 from trailgood.ways_back import add
 
 TRAIL = (0, 0), (0, 600), (1000, 600), (1000, 0)
 ROAD = (1000, 0), (0, 0)
+FOLLOWS = partial(Build._follows, None, careful=True)
 
 
 class Flat:
@@ -31,10 +35,10 @@ def way(*points, highway="residential", **tags):
     return {"highway": highway, **tags}, at(*points)
 
 
-def back(*ways, trail=TRAIL, others=(), parks=(), **more):
+def back(*ways, trail=TRAIL, others=(), parks=(), shut=(), **more):
     """The way back of the trail, which OpenStreetMap has too."""
-    h = hike(*trail, **more)
-    add([h, *others], [way(*trail, highway="path"), *ways], [shapely.Polygon(at(*p).coords) for p in parks], Flat())
+    h, outlines = hike(*trail, **more), [shapely.Polygon(at(*p).coords) for p in parks]
+    add([h, *others], [way(*trail, highway="path"), *ways], [at(*x) for x in shut], outlines, Flat(), FOLLOWS)
     return h["way_back"]
 
 
@@ -128,6 +132,39 @@ def test_a_way_back_does_not_follow_a_closed_stretch():
     along = hike(*ROAD, **elm, closed=[((500, 0), (600, 0))])
     assert metres(back(path, road, others=[along])) == 1600
     assert back(path, others=[along]) is None
+
+
+@pytest.mark.parametrize("off", [0, 20])
+def test_a_road_that_is_listed_as_closed_is_no_way_back(off):
+    around = way((1000, 0), (1000, -300), (0, -300), (0, 0), name="Oak Road")
+    long, short = ((400, off), (600, off)), ((500, off), (508, off))
+    assert back(way(*ROAD), shut=[long]) is None is back(way(*ROAD), shut=[short])
+    assert metres(back(way(*ROAD), around, shut=[long])) == 1600
+    assert metres(back(way(*ROAD), around, shut=[((500, -100), (500, 100))])) == 1000  # it only crosses the road
+
+
+@pytest.mark.parametrize("highway", ["trunk", "motorway_link", "construction"])
+def test_no_way_back_along_what_a_route_has_besides_roads_and_paths(highway):
+    fast = way(*ROAD, highway=highway, foot="yes", name="US 2")
+    assert back(fast) is None is back(fast, parks=[((-50, -50), (1050, -50), (1050, 50), (-50, 50))])
+    assert back(fast, others=[hike(*ROAD)]) is None
+
+
+def test_a_trail_that_may_be_private_does_not_lead_to_the_road_either():
+    link, road = ((1000, 0), (1000, -90)), way((1000, -90), (0, -90), (0, 0))
+    assert back(way(*link, highway="path"), road)
+    assert back(way(*link, highway="path"), road, others=[hike(*link, private="No owner is known")]) is None
+    assert back(way(*link), road, others=[hike(*link, private="No owner is known")])  # a public road is for all
+
+
+@pytest.mark.parametrize(("source", "good", "bad"), [("OpenStreetMap", 20, 40), ("Michigan DNR", 40, 60)])
+def test_a_way_back_does_not_start_with_the_trail_itself(source, good, bad):
+    def there(far):
+        first, rest = ((1000, 0), (1000, far)), ((1000, far), (500, far), (500, 0), (0, 0))
+        return back(way(*first, *rest[1:]), source=source), back(way(*first), way(*rest), source=source)
+
+    assert there(good)[0]
+    assert there(bad) == (None, None)
 
 
 def test_roads_meet_only_where_they_share_a_point():
