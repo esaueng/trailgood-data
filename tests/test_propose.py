@@ -112,6 +112,8 @@ def test_a_trail_named_after_a_road_or_with_a_number_is_a_trail(proposed, name):
         "Horse Track",
         "Old Two-Track Trail",
         "Forest Trail 123",
+        "Forest Trail #123",
+        "LP 37 Trail",
         "Pine Pass #9",
         "Sand Road - Trail",
         "Pine Trail #3 (winter only)",
@@ -130,6 +132,10 @@ def test_a_trail_that_two_official_names_share_is_proposed_only_once(proposed):
     trails = [dnr("Pine Long Trail", (0, 0), (3000, 0)), dnr("Oak Long Trail", (3000, 0), (6000, 0))]
     mine = {"id": "long", "name": "Long Trail", "place": "Here", "within_region": True, "dnr": ["Pine Long Trail", "Oak Long Trail"]}
     assert ids(proposed(trails, hikes=[mine])["west"]) == ["long"]
+    # One goes on into the next region, where no hike has it.
+    trails = [dnr("Pine Long Trail", (0, 0), (16000, 0)), dnr("Oak Long Trail", (-3000, 0), (0, 0))]
+    found = proposed(trails, hikes=[mine])
+    assert [h["dnr"] for r in found.values() for h in r["hikes"] if h != mine] == [["Pine Long Trail"]]
 
 
 def test_a_skipped_name_is_not_proposed_again(proposed):

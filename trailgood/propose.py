@@ -49,7 +49,7 @@ ROAD = re.compile(
 CODE = re.compile(r"#\s?\d|winter only|^(UP|LP|SPTR|ORV) ?\d+\b|^ORV \w+ Route$", re.IGNORECASE)
 # "Platt Road Greenway" and "Dragon Trail - Segment #7" are trails, whatever they follow and however their parts are told apart.
 OWN = re.compile(r"\b(trail|path|pathway|loop|greenway|single.?track)s?( connector)?$", re.IGNORECASE)
-NEVER = re.compile(r"\btwo.?track|winter only", re.IGNORECASE)
+NEVER = re.compile(r"\btwo.?track|winter only|^(UP|LP|SPTR|ORV) ?\d+\b|\bforest trail\W*t?\d", re.IGNORECASE)
 SMALL = re.compile(
     r"\b(connect\w*|spur|access|cut.?off|cut.?across|short.?cut|bypass|by.pass|unnamed|parking|campsite|portage|boat|beach walk)\b",
     re.IGNORECASE,
@@ -237,8 +237,9 @@ class Proposals:
             return
         away = whole.length - shares[home]
         parts = [r for r, length in shares.items() if length > 0.25 * MILE] if whole.length > LONG and away > MILE else []
-        if not parts and any((home.id, n) in split for n in names):
-            return  # it has a part here already, together with another name
+        where = {home.id, *(r.id for r, length in shares.items() if length > 0.25 * MILE)}
+        if not parts and all(any((r, n) in split for n in names) for r in where):
+            return  # every region it is in has its part already, together with another name
         if parts:
             for r in shares:
                 if (r.id, names[0]) in split:

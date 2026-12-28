@@ -511,7 +511,6 @@
     {"id": "romanowski-park-trails", "name": "Romanowski Park trails", "place": "Wayne County", "park": "way/32463352"},
     {"id": "rose-oaks-county-park-trails", "name": "Rose Oaks County Park trails", "place": "Oakland County", "park": "way/659235488"},
     {"id": "rose-walking-path", "name": "Rose Walking Path", "place": "Oakland County", "osm": ["Rose Walking Path"], "near": [-83.5211, 42.4861, 0.6]},
-    {"id": "rose-walking-path-trail-5", "name": "Rose Walking Path (Trail #5)", "place": "Oakland County", "osm": ["Rose Walking Path (Trail #5)"], "near": [-83.5253, 42.4889, 0.1]},
     {"id": "rosies-park-trails", "name": "Rosie's Park trails", "place": "Oakland County", "park": "way/236094779"},
     {"id": "rotary-park-nature-preserve-trails", "name": "Rotary Park Nature Preserve trails", "place": "Wayne County", "park": "way/224921456"},
     {"id": "rotary-park-trails", "name": "Rotary Park trails", "place": "Oakland County", "park": "way/42726453"},
@@ -654,7 +653,8 @@
   "skipped": {
     "osm": {
       "Chase Trail": "In a park that OpenStreetMap marks as private, though it says people may walk the trail.",
-      "Connector": "Short links between the trails of a park, not one trail."
+      "Connector": "Short links between the trails of a park, not one trail.",
+      "Rose Walking Path (Trail #5)": "A stretch of the Rose Walking Path, which has all of it."
     },
     "dnr": {
       "Holly Short Cut Trail": "Shorter than a tenth of a mile.",
