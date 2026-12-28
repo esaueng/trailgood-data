@@ -236,7 +236,7 @@
     {"id": "strombolis-loop", "name": "Strombolis Loop", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Strombolis Loop"], "near": [-85.4305, 44.7037, 0.1]},
     {"id": "swallowtail", "name": "Swallowtail", "place": "Palmer Woods", "osm": ["Swallowtail"], "near": [-85.9223, 44.9215, 0.1]},
     {"id": "tamarack-cut-off-trail", "name": "Tamarack Cut Off Trail", "place": "Leelanau State Park", "dnr": ["Leelanau Tamarack Cut Off Trail"]},
-    {"id": "tart-trail", "name": "TART Trail", "place": "Grand Traverse County", "dnr": ["TART Trail"], "osm": ["Traverse Area Recreational Trail"], "draw": "both"},
+    {"id": "tart-trail", "name": "TART Trail", "place": "Grand Traverse County", "dnr": ["TART Trail"], "osm": ["Traverse Area Recreational Trail"]},
     {"id": "tc-to-k", "name": "TC to K", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["TC to K"], "near": [-85.3907, 44.7176, 0.1]},
     {"id": "the-bear-tunnels", "name": "The Bear Tunnels", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["The Bear Tunnels"], "near": [-85.462, 44.7219, 0.1]},
     {"id": "the-bluffs-common-area-trails", "name": "The Bluffs Common Area trails", "place": "Grand Traverse County", "park": "relation/18383565"},

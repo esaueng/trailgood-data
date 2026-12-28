@@ -306,7 +306,8 @@ shows a trail there.
 The state's line of a trail can be rougher than that of the county it runs through. A county's own map settles such a
 disagreement in favour of OpenStreetMap when it shows at least 90% of OpenStreetMap's line, and no more than small bits of what
 only the agency has. All that only the agency has must be within 200 m of what the county shows, or it may be another part of the
-trail, or outside of the county.
+trail, or outside of the county. And it must be there instead of the trail: a branch beside the agency's own line of the trail is
+not settled.
 
 `sources_agree` is not proof. OpenStreetMap volunteers sometimes trace agency maps, so the two can share a mistake.
 
@@ -318,7 +319,7 @@ trail, or outside of the county.
   - The parts of any other trail may be joined by open paths and roads that are not part of it, at most 3 km at a time. The
     remark says how far it is and along what. A path or road with a listed closure does not count.
   - Where no such way is known, the remark says so for a gap of up to 100 m, and for a longer one that is in both maps: the
-    agency and OpenStreetMap each show at least 90% of the trail under its own name, and neither joins the parts, not
+    agency and OpenStreetMap each show at least 90% of every part under the trail's own name, and neither joins the parts, not
     even with a stretch for riders or snowmobiles. Nothing is drawn across, so an app should tell people. With a closure listed
     there, it stays an issue.
   - The Iron Belle Trail is not finished, and its parts may be any distance apart. The DNR's own map of the whole route has to

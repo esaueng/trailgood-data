@@ -873,18 +873,21 @@ class Build:
             joined.append(groups_of(len(both), [(i, j) for i, j in near if max(i, j) >= len(parts)]))
         gaps = sorted((a.distance(b), i, j) for i, a in enumerate(parts) for j, b in enumerate(parts[:i]))
         for length, i, j in gaps:
-            shut = self.listed_shut.query(shapely.shortest_line(parts[i], parts[j]), predicate="dwithin", distance=NEAR)
-            if group[i] == group[j] or len(shut):  # what is closed there must not go unnoticed
+            if group[i] == group[j]:
                 continue
+            # What is closed there must not go unnoticed, nor be passed by over a longer gap to a third part.
+            shut = self.listed_shut.query(shapely.shortest_line(parts[i], parts[j]), predicate="dwithin", distance=max(NEAR, length / 2))
             here, there = ([k for k, g in enumerate(group) if g == group[x]] for x in (i, j))
+            if len(shut):
+                return []
             if length <= LINK:
                 found.append(f"{length:.0f} m without a known open way")
             elif joined and all({g[k] for k in here}.isdisjoint(g[k] for k in there) for g in joined):
-                found.append(f"a gap of {length:.0f} m in both maps")
+                found.append(f"{length:.0f} m, a gap in both maps")
             else:
-                continue
+                return []
             group = [group[i] if g == group[j] else g for g in group]
-        return found if len(set(group)) == 1 else []
+        return found
 
     def _unfinished(self, whole, name: str) -> str | None:
         """What the DNR's own map of the whole route of an unfinished trail has here besides `whole`.
@@ -1013,13 +1016,14 @@ class Build:
         return listed
 
     def _both_maps(self, whole, official: list[dict], wanted: set[str], named: list[int]) -> list[list]:
-        """All that an agency and OpenStreetMap have for a trail, when each alone shows `whole` under the trail's own name.
+        """All that an agency and OpenStreetMap have for a trail, when each alone shows every part under the trail's own name.
 
         What is not for walkers or left out of the hike counts too: where a map has that, it does not have a gap.
         """
         agency, walked = [f["g"] for f in official], [self.osm_lines[i] for i in named if on_foot(self.osm[i]["tags"])]
-        if any(covered(whole, [p for g in lines for p in shapely.get_parts(g)], NEAR) < AGREE for lines in (agency, walked)):
-            return []
+        for lines in ([p for g in lines for p in shapely.get_parts(g)] for lines in (agency, walked)):
+            if any(covered(part, lines, NEAR) < AGREE for part in pieces(whole)):
+                return []
         others = self.others_tree.geometries[self.others_tree.query(whole, predicate="dwithin", distance=APART)]
         return [[*agency, *others, *(self.dnr[i]["g"] for i in _found(self.dnr_named, wanted))], [self.osm_lines[i] for i in named]]
 
@@ -1027,15 +1031,19 @@ class Build:
         """The county whose own map shows a trail where `mapped` has it, and not where the agency's rougher line does.
 
         That line has to go along with what the county shows. Further than ROUGH from it, it may be another part of the trail,
-        or in a place that the county's map does not have.
+        or in a place that the county's map does not have. And it has to be there instead of the trail. Where another line of
+        the agency is nearer to the trail, it is a branch, which counts as if the county showed it too.
         """
+        rough = shapely.difference(other, mapped.buffer(NEAR))
+        along = [shapely.line_interpolate_point(p, np.arange(0, p.length, STEP)) for p in shapely.get_parts(mapped)]
+        nearest = shapely.get_point(shapely.shortest_line(other, np.concatenate(along)), 0)
+        branches = shapely.difference(rough, shapely.union_all(shapely.buffer(nearest, NEAR))).buffer(TOUCH)
         for name in COUNTIES:
             if tree := self.agencies.get(name):
                 near = tree.geometries[np.unique(tree.query(mapped, predicate="dwithin", distance=ROUGH + NEAR))]
                 around = shapely.union_all([g.buffer(NEAR) for g in near])
-                rough = shapely.difference(other, mapped.buffer(NEAR))
-                along = shapely.covered_by(rough, shapely.intersection(mapped, around).buffer(ROUGH))
-                if along and covered(mapped, near, NEAR) >= AGREE and self._settled(around, mapped, other):
+                beside = shapely.covered_by(rough, shapely.intersection(mapped, around).buffer(ROUGH))
+                if beside and covered(mapped, near, NEAR) >= AGREE and self._settled(around.union(branches), mapped, other):
                     return name
         return None
 

@@ -943,7 +943,7 @@ def test_a_gap_that_both_maps_have_is_only_told(hike):
     named = {"dnr": ["A"], "osm": ["Oak"]}
     for draw in ("agency", "both", "OpenStreetMap"):
         found = hike(named | {"draw": draw}, trails, osm)
-        assert found["remarks"] == ["The trail is in 2 separate parts. Between them: a gap of 600 m in both maps"]
+        assert found["remarks"] == ["The trail is in 2 separate parts. Between them: 600 m, a gap in both maps"]
         assert (found["confidence"], found["shape"], found["links"]) == ("sources_agree", "disconnected", [])
     unsure = {
         "not under its own name": hike({"dnr": ["A"]}, trails, osm),
@@ -968,7 +968,7 @@ def test_a_gap_that_one_map_joins_is_an_issue(hike):
     """Only the agency's line goes on where OpenStreetMap has a gap."""
     osm, named = [way(1, (0, 5), (4000, 5), name="Oak"), way(2, (4300, 5), (8000, 5), name="Oak")], {"dnr": ["A"], "osm": ["Oak"], "draw": "OpenStreetMap"}
     apart = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4300, 0), (8000, 0), number=2)]
-    assert hike(named, apart, osm)["remarks"][0].endswith("a gap of 300 m in both maps")
+    assert hike(named, apart, osm)["remarks"][0].endswith("300 m, a gap in both maps")
     detour = [(4000, 0), (4000, 1600), (4300, 1600), (4300, 0)]  # 3.5 km, more than a way between two parts may be
     found = hike(named, [*apart, dnr("A", *detour, number=3)], osm)
     assert any("2 separate pieces" in x for x in found["issues"]) and "both maps" not in str(found["remarks"])
@@ -980,10 +980,38 @@ def test_a_gap_is_not_told_by_way_of_a_third_part(hike):
     osm = [way(k, *p, name="Oak") for k, p in enumerate(parts)]
     trails = [dnr("A", *p, number=k) for k, p in enumerate(parts)]
     named = {"dnr": ["A"], "osm": ["Oak"], "draw": "OpenStreetMap"}
-    gap = "a gap of 600 m in both maps"
+    gap = "600 m, a gap in both maps"
     assert hike(named, trails, osm)["remarks"] == [f"The trail is in 3 separate parts. Between them: {gap}; {gap}"]
     around = dnr("A", (3000, 0), (3000, 500), (6600, 500), (6600, 0), number=9)
     assert any("3 separate pieces" in x for x in hike(named, [*trails, around], osm)["issues"])
+
+
+def test_a_closed_gap_is_not_passed_by_over_a_third_part(hike):
+    """Two parts are 80 m apart, where another trail is closed, and a third one is 500 m from both, far from there."""
+    parts = [((0, 0), (3000, 0)), ((3080, 0), (6000, 0)), ((1000, 500), (1000, 1500), (5000, 1500), (5000, 500))]
+    trails, osm = [dnr("A", *p, number=k) for k, p in enumerate(parts)], [way(k, *p, name="Oak") for k, p in enumerate(parts)]
+    named = {"dnr": ["A"], "osm": ["Oak"]}
+    assert hike(named, trails, osm)["remarks"][0].endswith("80 m without a known open way; 500 m, a gap in both maps")
+    found = hike(named, trails, osm, closures=[dnr("Elm", (3040, -300), (3040, 300), **CLOSED)])
+    assert "3 separate pieces" in found["issues"][0] and found["confidence"] == "needs_review"
+
+
+@pytest.mark.parametrize(("off", "told"), [(45, False), (55, True)])
+def test_a_closure_beside_a_gap_counts(hike, off, told):
+    """The way across need not be straight. As far from the line across as half of its length, a closed path can be on it."""
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1100, 0), (2000, 0), number=2)]
+    found = hike({"dnr": ["A"]}, trails, closures=[dnr("Elm", (1000, off), (1100, off), **CLOSED)])
+    assert bool(found["remarks"]) is told and bool(found["issues"]) is not told
+
+
+def test_both_maps_have_to_show_every_part(hike):
+    """OpenStreetMap leaves out a short part. All in all it still shows more than 90%."""
+    trails = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4600, 0), (4800, 0), number=2)]
+    osm = [way(1, (0, 0), (4000, 0), name="Oak"), way(2, (4600, 0), (4800, 0), name="Oak")]
+    named = {"dnr": ["A"], "osm": ["Oak"]}
+    assert not hike(named, trails, osm)["issues"]
+    for less in (osm[:1], [osm[0], way(2, (4600, 0), (4800, 0))]):
+        assert "2 separate pieces" in hike(named, trails, less)["issues"][0]
 
 
 @pytest.mark.parametrize("part", [{}, {"within_region": True}])
@@ -1527,15 +1555,25 @@ def test_a_county_map_outvotes_a_rougher_line_of_the_agency(hike):
 
 def test_a_county_map_says_nothing_about_what_lies_outside(hike):
     """The two draw it 100 m apart for the last 300 m, which are in the next county, and at a place that the county has."""
-    osm, rough = [way(1, (0, 0), (4000, 0), name="A")], dnr("A", (0, 0), (1000, 0), (1000, 100), (1400, 100), (1400, 0), (3700, 0), (3700, 100), (4000, 100))
+    osm, rough = [way(1, (0, 0), (4000, 0), name="A")], dnr("A", (0, 0), (1000, 0), (1100, 100), (1500, 100), (1600, 0), (3700, 0), (3750, 100), (4000, 100))
     named = {"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}
     assert not hike(named, [rough], osm, oakland=county(4000))["issues"]
     assert "The agency shows 0.6 mi" in hike(named, [rough], osm, oakland=county(3700))["issues"][0]
 
 
+@pytest.mark.parametrize("y", [0, 60])
+def test_a_county_map_does_not_dismiss_a_branch(hike, y):
+    """The agency has a dead end 100 m beside its line of the trail, whether that line is rough or not."""
+    osm = [way(1, (0, 0), (4000, 0), name="A")]
+    main, branch = dnr("A", (0, y), (4000, y)), dnr("A", (1000, y), (1000, y + 100), (1700, y + 100), number=2)
+    named = {"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}
+    assert not hike(named, [main], osm, oakland=county(4000))["issues"]
+    assert "The agency shows" in hike(named, [main, branch], osm, oakland=county(4000))["issues"][0]
+
+
 @pytest.mark.parametrize(("off", "settled"), [(190, True), (210, False)])
 def test_a_line_far_from_the_trail_is_not_a_rough_one(hike, off, settled):
-    osm, far = [way(1, (0, 0), (4000, 0), name="A")], dnr("A", (0, 0), (2000, 0), (2000, off), (4000, off))
+    osm, far = [way(1, (0, 0), (4000, 0), name="A")], dnr("A", (0, 0), (2000, 0), (2400, off), (4000, off))
     found = hike({"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}, [far], osm, oakland=county(4000))
     assert bool(found["issues"]) is not settled
 
