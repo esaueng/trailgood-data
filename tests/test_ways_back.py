@@ -1,0 +1,156 @@
+"""Ways back to where a made-up trail starts. It goes 600 m north, 1000 m east and 600 m south, so its ends are 1000 m apart."""
+
+import pytest
+import shapely
+from made_up import ORIGIN
+
+from trailgood.geometry import METRES_PER_MILE, to_degrees, to_metres
+from trailgood.ways_back import add
+
+TRAIL = (0, 0), (0, 600), (1000, 600), (1000, 0)
+ROAD = (1000, 0), (0, 0)
+
+
+class Flat:
+    def along(self, _):
+        return [200.0, 200.0]
+
+
+def at(*points):
+    return shapely.LineString([(ORIGIN.x + x, ORIGIN.y + y) for x, y in points])
+
+
+def hike(*points, shape="one_way", source="OpenStreetMap", private=None, status="unknown", placed=None, closed=()):
+    line = at(*points)
+    found = {"id": "h", "shape": shape, "sources": [source, "x"], "may_be_private": private, "_g": shapely.MultiLineString([line]), "_walk": line}
+    sections = [{"kind": "closed", "geometry": to_degrees(at(*x))} for x in closed]
+    return found | {"access": {"status": status, "sections_placed": placed}, "_sections": sections}
+
+
+def way(*points, highway="residential", **tags):
+    return {"highway": highway, **tags}, at(*points)
+
+
+def back(*ways, trail=TRAIL, others=(), parks=(), **more):
+    """The way back of the trail, which OpenStreetMap has too."""
+    h = hike(*trail, **more)
+    add([h, *others], [way(*trail, highway="path"), *ways], [shapely.Polygon(at(*p).coords) for p in parks], Flat())
+    return h["way_back"]
+
+
+def metres(found, key="miles"):
+    return round(found[key] * METRES_PER_MILE / 50) * 50
+
+
+def test_a_road_makes_a_loop_of_a_trail():
+    found = back(way(*ROAD, name="Oak Road"))
+    assert [metres(found, k) for k in ("miles", "loop_miles", "road_miles", "main_road_miles")] == [1000, 3200, 1000, 0]
+    (part,) = found["parts"]
+    assert (part["kind"], part["name"], part["miles"]) == ("road", "Oak Road", found["miles"])
+    line = to_metres(shapely.LineString(part["line"]))
+    assert line.hausdorff_distance(at(*ROAD)) < 0.2 and shapely.Point(line.coords[0]).distance(at((1000, 0), (1000, 1))) < 0.2
+
+
+@pytest.mark.parametrize("shape", ["loop", "lollipop", "network", "disconnected"])
+def test_only_a_trail_that_ends_elsewhere_needs_one(shape):
+    assert back(way(*ROAD), shape=shape) is None
+
+
+def test_going_back_the_same_way_is_no_loop():
+    assert back() is None
+
+
+def test_a_way_back_is_never_longer_than_the_trail():
+    assert back(way((1000, 0), (1000, -550), (0, -550), (0, 0)))  # 2100 m
+    assert back(way((1000, 0), (1000, -650), (0, -650), (0, 0))) is None  # 2300 m
+
+
+def test_a_way_back_of_more_than_5_miles_is_too_long():
+    far = (0, 0), (0, 5000), (8100, 5000), (8100, 0)
+    assert back(way((8100, 0), (0, 0)), trail=far) is None
+    near = (0, 0), (0, 5000), (7900, 5000), (7900, 0)
+    assert back(way((7900, 0), (0, 0)), trail=near)
+
+
+def test_drives_are_not_for_the_public():
+    drive = way(*ROAD, highway="service")
+    assert back(drive) is None
+    assert back(way(*ROAD, highway="service", name="Park Drive"))["parts"][0]["kind"] == "road"
+    assert back(drive, parks=[((-50, -50), (1050, -50), (1050, 50), (-50, 50))])["parts"][0]["kind"] == "road"
+    assert back(drive, parks=[((-50, -50), (500, -50), (500, 50), (-50, 50))]) is None
+
+
+def test_a_path_leads_only_from_the_trail_to_the_road():
+    def there(far):
+        return back(way((1000, 0), (1000, -far), highway="path"), way((1000, -far), (0, -far), (0, 0)))
+
+    assert [(p["kind"], metres(p)) for p in there(90)["parts"]] == [("path", 100), ("road", 1100)]
+    assert there(110) is None
+
+
+def test_a_road_only_near_the_trail_is_reached_when_the_trail_is_drawn_that_roughly():
+    road = way((1000, -20), (0, -20))
+    assert back(road) is None
+    assert metres(back(road, source="Michigan DNR")) == 1050
+
+
+def test_quiet_roads_go_first_when_they_are_not_twice_as_long():
+    main = way(*ROAD, highway="secondary", name="M-1")
+    assert metres(back(main), "main_road_miles") == metres(back(main), "road_miles") == 1000
+    around = way((1000, 0), (1000, -300), (0, -300), (0, 0), name="Oak Road")
+    assert [p["name"] for p in back(main, around)["parts"]] == ["Oak Road"]
+    further = way((1000, 0), (1000, -520), (0, -520), (0, 0), name="Oak Road")
+    assert [p["name"] for p in back(main, further)["parts"]] == ["M-1"]
+
+
+def test_a_main_road_is_better_than_none_when_the_quiet_way_is_too_long():
+    # The quiet way is less than twice as long as the main road, and longer than the trail.
+    trail = (0, 0), (0, 100), (1000, 100), (1000, 0)
+    main = way((1000, 0), (1000, -20), (0, -20), (0, 0), highway="primary")
+    quiet = way((1000, 0), (1000, -300), (0, -300), (0, 0))
+    assert back(main, quiet, trail=trail)["parts"][0]["kind"] == "main road"
+
+
+def test_another_trail_leads_back_but_not_one_that_may_be_private_or_is_closed():
+    path = way(*ROAD, highway="path", name="Elm Trail")
+    assert back(path) is None  # nobody knows whether it is for all
+    found = back(path, others=[hike(*ROAD)])
+    assert [(p["kind"], p["name"]) for p in found["parts"]] == [("trail", "Elm Trail")] and found["road_miles"] == 0
+    for reason in ({"private": "No owner is known"}, {"status": "closed", "placed": True}, {"status": "partly_closed", "placed": False}):
+        assert back(path, others=[hike(*ROAD, **reason)]) is None, reason
+
+
+def test_a_way_back_does_not_follow_a_closed_stretch():
+    path, road = way(*ROAD, highway="path"), way((1000, 0), (1000, -300), (0, -300), (0, 0), name="Oak Road")
+    elm = {"status": "partly_closed", "placed": True}
+    crossed = hike(*ROAD, **elm, closed=[((500, -400), (500, 400))])
+    assert metres(back(path, road, others=[crossed])) == 1000
+    along = hike(*ROAD, **elm, closed=[((500, 0), (600, 0))])
+    assert metres(back(path, road, others=[along])) == 1600
+    assert back(path, others=[along]) is None
+
+
+def test_roads_meet_only_where_they_share_a_point():
+    over = way((1000, 0), (500, 0), (500, -300), bridge="yes"), way((400, -100), (600, -100), (600, -400), (0, -400), (0, 0))
+    assert back(*over) is None
+    joined = way((1000, 0), (500, 0), (500, -100), (500, -300)), way((400, -100), (500, -100), (600, -100), (600, -400), (0, -400), (0, 0))
+    assert back(*joined)
+
+
+def test_nobody_steps_onto_a_bridge_in_the_middle():
+    assert back(way((1100, 0), (0, 0)))
+    assert back(way((1100, 0), (0, 0), bridge="yes")) is None
+    assert back(way(*ROAD, bridge="yes"))
+
+
+def test_a_way_back_beside_the_trail_is_none():
+    trail = (0, 0), (1000, 0), (1000, 30), (1100, 30), (1100, 0), (2000, 0)
+    assert back(way((2000, 0), (2000, -15), (0, -15), (0, 0)), trail=trail, source="Michigan DNR") is None
+
+
+def test_parts_go_on_from_each_other():
+    first, second = way((1000, 0), (1000, -200), name="Oak Road"), way((1000, -200), (0, -200), highway="tertiary", name="Elm Road")
+    more = way((0, -200), (0, -100), name="Ash Road"), way((0, -100), (0, 0), name="Ash Road")
+    parts = back(first, second, *more)["parts"]
+    assert [(p["name"], metres(p)) for p in parts] == [("Oak Road", 200), ("Elm Road", 1000), ("Ash Road", 200)]
+    assert all(a["line"][-1] == b["line"][0] for a, b in zip(parts, parts[1:], strict=False))

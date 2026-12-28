@@ -22,7 +22,7 @@ GROUNDS = (
 SHARED = (("landuse", "military"), ("tourism", "camp_site"))  # that a state forest can have in it and still be open
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
 CLOSE = 0.0014  # degrees: a little more than 100 m each way, the longest link that the build makes to a road
-FORMAT = 7  # raise this whenever what extract() writes changes, so that an old file is not misread
+FORMAT = 8  # raise this whenever what extract() writes changes, so that an old file is not misread
 KEEP = (
     *("highway", "name", "surface", "access", "foot", "bridge", "tunnel", "bicycle", "horse", "dog", "informal", "service"),
     *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator", "footway"),
@@ -130,6 +130,11 @@ def grounds(pbf: Path) -> list[dict]:
     return found
 
 
+def street(tags) -> bool:
+    """A road for the public, as far as OpenStreetMap says. What only serves a place has no name, and may be somebody's drive."""
+    return tags.get("highway") in ROADS and (tags["highway"] != "service" or "name" in tags) and walkable(tags)
+
+
 def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict], official) -> list[dict]:
     """The roads and sidewalks that meet a trail, maybe over a crossing, and the next two from there.
 
@@ -220,6 +225,7 @@ def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
         trails = got["trails"]
         named = [t for t in trails if "name" in t["tags"] or t["id"] in route_ways]
         beside = _meeting(got["beside"], got["crossings"], named, official)
+        kept_beside = {w["id"] for w in beside}
         counties = {}
         for county in region["counties"]:
             rings = shapely.polygonize([shapely.linestrings(lines[w]) for w in borders.get(county, []) if w in lines])
@@ -233,6 +239,7 @@ def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
             "trails": trails,
             "crossings": got["crossings"],
             "beside": beside,
+            "streets": [w for w in got["beside"] if w["id"] not in kept_beside and street(w["tags"])],
             "routes": [r for r in walked if r["ways"]],
             "parking": got["parking"],
             "parks": got["parks"],

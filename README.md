@@ -106,6 +106,7 @@ newer one: publishing refuses anything built before what is out.
 - `point`: `[lon, lat]` of a point of the trail itself: the one nearest to the nearest mapped parking, or without parking within
   200 m, nearest to the middle of the trail's `bbox`. It can lie between two corners of the line. It is not a trailhead, and nobody says that one may enter there.
 - `bbox`: `[west, south, east, north]` of the full route.
+- `loop_miles`: how long the trail is as a loop with its [`way_back`](#fields-worth-knowing), or `null`. The way back itself is in the region's trails.
 - `line`: the route with fewer points, for a small drawing or a map of the state. No part of it is more than about 10 m from the full
   route, and pieces shorter than about a metre are left out. Never measure, navigate or place a closure with it. The parts come in no particular order or direction.
 - It has nothing about closures, so an app must show them from the closures file, or say that it does not know.
@@ -128,7 +129,7 @@ lists of `[lon, lat]`, like [`closures.geojson`](#closed-and-rerouted-sections).
 
 **The overview** has tiles inside the outline around all regions, and none in the corners outside it.
 
-**A region's trails** change only with a route, a fact or a height. One label can still change with a closure: `checked` ends, as the review was
+**A region's trails** change only with a route, a fact, a height or a way back. One label can still change with a closure: `checked` ends, as the review was
 also about closures.
 
 ### Height lines
@@ -398,6 +399,20 @@ Such a line is held to the same checks as any other, and its closures count.
   of `trail_miles` and of `walk_miles`. `line` is such a stretch, as `[lon, lat]`, `map` and `url` say which map it is from, and
   `accuracy_m` how good that is. **The real path can be that far from the line, or a little more**, so an app should draw it differently,
   and not tell people there that they have left the trail. It stays here after a person approved the hike.
+- `way_back`: for a `one_way` or `near_loop` trail, another way back to where it starts, which makes a loop of it, or `null`.
+  **It is no part of the trail**: `trail_miles` and `walk_miles` leave it out. An app should offer it as a choice and draw it in another way.
+  - It follows public roads and other trails of this data, as OpenStreetMap has them, and avoids freeways and other trunk highways, what
+    is not open to walkers, trails that may be private, and listed closures. Of two ways it takes the one with less traffic, unless that is
+    more than twice as long. It is never longer than the trail, as going back the same way is better then, nor than 5 miles.
+  - `loop_miles` is how long the walk is with it: the trail and the way back together. Show that as the length, and count all of it as walked.
+  - `miles` is how long the way back is, `road_miles` how much of that is along roads, and `main_road_miles` how much of that is along main
+    roads, which can have much traffic and no sidewalk. Nobody has checked how good it is to walk there: say so.
+  - `climb_ft` is the climb of the way back alone, estimated like that of the trail, or `null`.
+  - `parts` has the way back in the order of walking, from the end of the trail to its start. So the trail is walked from where the last part
+    ends, which is also the direction of its own `climb_ft`. Each part has `kind`, `name` (or `null`), `miles` and `line`, as `[lon, lat]`.
+    `kind` is `road`, `main road`, `trail` for a stretch of another hike, or `path` for an open path or drive that leads there, at most
+    100 m at each end.
+  - It is not in the `digest`, so a review of the trail says nothing about it.
 - `remarks`: what a source says that is left out on purpose, what only OpenStreetMap shows of an agency's trail, and how the
   separate parts of a trail lie. For a trail that a map tells from others, or where a map settles a disagreement, which map
   that was, and of when if it is a picture.

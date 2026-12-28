@@ -36,8 +36,12 @@ def test_which_roads_and_sidewalks_are_kept(tmp_path):
         11: ((6, 11), {"highway": "residential"}),  # goes on from 5
         12: ((11, 12), {"highway": "residential"}),
         13: ((12, 13), {"highway": "residential"}),  # too far on
+        14: ((13, 14), {"highway": "service"}),
+        15: ((13, 14), {"highway": "service", "name": "Park Drive"}),
+        16: ((13, 14), {"highway": "residential", "access": "private"}),
+        17: ((13, 14), {"highway": "footway", "footway": "sidewalk"}),
     }
-    nodes = "".join(f'<node id="{n}" version="1" lon="{-84 + n / 100}" lat="45"/>' for n in range(1, 14))
+    nodes = "".join(f'<node id="{n}" version="1" lon="{-84 + n / 100}" lat="45"/>' for n in range(1, 15))
     lines = "".join(
         f'<way id="{n}" version="1">{"".join(f"""<nd ref="{r}"/>""" for r in refs)}'
         f'{"".join(f"""<tag k="{k}" v="{v}"/>""" for k, v in tags.items())}</way>'
@@ -48,6 +52,7 @@ def test_which_roads_and_sidewalks_are_kept(tmp_path):
     osm.extract(path, {tmp_path / "osm.json": {"bbox": [-84, 44.9, -83.8, 45.1], "counties": []}})
     found = json.loads((tmp_path / "osm.json").read_text())
     assert [[w["id"] for w in found[k]] for k in ("trails", "crossings", "beside")] == [[1, 4, 9], [2], [3, 5, 11, 12]]
+    assert [w["id"] for w in found["streets"]] == [8, 10, 13, 15]  # the other public roads, for ways back
 
 
 def test_roads_beside_the_trail_of_an_agency_are_kept(tmp_path):

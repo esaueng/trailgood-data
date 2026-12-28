@@ -93,6 +93,8 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> s
             shown += f", in whole or in part also in {' and '.join(more)}" if more else ""
             text.append(f"- **{h['name']}** ({h['place']}): {h['trail_miles']} mi, {h['shape'].replace('_', ' ')}{shown}")
             text += [f"  - May be private: {why}"] if (why := h["may_be_private"]) else []
+            if back := h["way_back"]:
+                text.append(f"  - A loop of {back['loop_miles']} mi with {back['miles']} mi another way back, {back['road_miles']} mi of it along roads")
             text += [f"  - {i}" for i in [*h["issues"], *h["remarks"], *(h["access"]["notes"] if h not in limited else [])]]
             own = [x["metres"] for x in h["links"] if "own" in x]
             if gaps := [x["metres"] for x in h["links"] if not {"own", "map"} & x.keys()]:

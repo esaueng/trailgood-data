@@ -17,6 +17,7 @@ import shapely
 from shapely.geometry import shape
 from shapely.ops import substring
 
+from . import ways_back
 from .claims import description, record_url
 from .elevation import FEET, Terrain, climb
 from .geometry import (
@@ -618,6 +619,7 @@ class Build:
             "road": (shapely.STRtree(lines), sealed),
         }
         streets = [road(t["tags"]) or t["tags"].get("footway") == "sidewalk" for t, _, _ in every]
+        self.open_ways, self.streets = [t["tags"] for t, _, _ in every], mapped_paths(osm["streets"], osm["parks"])
         self.known_as = ["roads" if s else t["tags"].get("name", "paths without a name") for s, (t, _, _) in zip(streets, every, strict=True)]
         self.roads = shapely.STRtree([g for t, g, _ in every if road(t["tags"])])
         shut = zip([*self.osm, *beside], [*self.osm_lines, *beside_lines], strict=True)
@@ -1092,7 +1094,16 @@ class Build:
             sources, shown = len(h["sources"]), h["_shown"]
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
             h["issues"], h["digest"] = h["_issues"], mark
+        self._ways_back(built)
         return built
+
+    def _ways_back(self, hikes: list[dict]) -> None:
+        """How to walk back to the start another way, for trails that end elsewhere. It is about the trail, and no part of it."""
+        near = zip(self.open_ways, self.paths["road"][0].geometries, self.listed_closed, strict=True)
+        ways = [(tags, line) for tags, line, closed in near if not closed]
+        ways += [(t["tags"], line) for t, line in zip(*self.streets, strict=True) if walkable(t["tags"])]
+        public = [to_metres(shapely.from_wkt(p["area"])) for p in self.parks.values() if walkable(p["tags"])]
+        ways_back.add(hikes, ways, [*shapely.make_valid(public)], self.terrain)
 
     def faults(self, hikes: list[dict]) -> list[str]:
         """Results that cannot be right whatever the sources say. One of these must stop a build."""
@@ -1434,6 +1445,7 @@ class Build:
             "published": [],
             "geometry": shapely.set_precision(to_degrees(whole), 0.000001),
             "_g": whole,
+            "_walk": None if h.get("within_region") else form.walk,
             "_shown": shown,
             "_sections": sections,
             "_issues": issues,
