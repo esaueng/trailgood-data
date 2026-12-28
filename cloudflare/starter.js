@@ -2,8 +2,8 @@
 // busy, or not at all.
 //
 // It holds one secret, GITHUB_KEY: a key for this project alone, with the permission "Actions: write". Whoever has it can start
-// and stop the jobs and delete their records, but can't change code or data, or read the key that the app trusts. Nothing here
-// answers requests.
+// the jobs, also with their options, stop them and delete their records, but can't change what the jobs do, write to the
+// repository or its releases, or read the key that the app trusts. Nothing here answers requests.
 
 const TO = "https://api.github.com/repos/esaueng/trailgood-data/actions/workflows";
 
@@ -14,8 +14,9 @@ export const JOBS = {
   // Once an hour. The second one ends after a few seconds, unless the first one failed.
   "7,37 * * * *": "weather.yml",
 };
-// Between one try and the next. GitHub is back after a moment, or it isn't: then the next time is soon enough.
-const PAUSES = [5e3, 30e3];
+// Between one try and the next. The second is longer than the minute that GitHub asks for when it is asked too much. When it is
+// down for longer, the next time is soon enough.
+const PAUSES = [15e3, 120e3];
 
 /** Asks GitHub to run a job on the main branch. Says what went wrong without ever saying the key. */
 export async function start(job, key, pauses = PAUSES) {

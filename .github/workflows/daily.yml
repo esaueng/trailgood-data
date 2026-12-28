@@ -24,6 +24,9 @@ concurrency:
   group: daily-${{ github.event.pull_request.number || 'main' }}
   # A newer push makes the result of the last one worthless. A run that publishes is never cut off.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Runs that publish wait for each other. Else a new one would take the place of one that waits, such as one started by hand
+  # with `publish_anyway`.
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
 env:
   # What changes slowly and is large, kept for a week. The publishing job needs the same list to find it.

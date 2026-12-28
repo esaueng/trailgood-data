@@ -64,6 +64,11 @@ test("it gives up when GitHub stays down, and at once when the key isn't good, w
   }
 });
 
+test("a run that waits, such as one started by hand, is never pushed aside by the one on time", () => {
+  const daily = readFileSync(new URL("../.github/workflows/daily.yml", import.meta.url), "utf8");
+  assert.match(daily, /^concurrency:\n(?: {2}.*\n)* {2}queue: .*'max'/m);
+});
+
 test("a time that nobody planned is an error", async () => {
   await assert.rejects(starter.scheduled({ cron: "* * * * *" }, { GITHUB_KEY: KEY }), /No job/);
   assert.equal(asked.length, 0);

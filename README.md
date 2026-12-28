@@ -173,8 +173,9 @@ GitHub starts scheduled runs when it has room for them: those of this account ca
 in [`cloudflare/starter.js`](cloudflare/starter.js), starts both workflows: the daily check at 9:20 and 17:20 UTC, and the weather at 7 and 37 minutes past every hour. Each workflow
 keeps a schedule of its own for when that doesn't work.
 
-Its secret `GITHUB_KEY` is only at Cloudflare. It is a fine-grained token for this repository alone, with "Actions: read and write" and nothing else. With it one can start and
-stop runs, switch workflows off and delete what they left behind, but not change code or releases, or read secrets. It runs out on December 27, 2027, and GitHub
+Its secret `GITHUB_KEY` is only at Cloudflare. It is a fine-grained token for this repository alone, with "Actions: read and write" and nothing else. With it one can start
+runs, also with `publish_anyway`, stop them, switch workflows off and delete what they left behind, but not change what they do, write to the repository or its
+releases, or read secrets. It runs out on December 27, 2027, and GitHub
 sends a mail before that. Then make a new one with the same permission, and in `cloudflare/`:
 
 ```sh
@@ -282,7 +283,7 @@ a newer text was due. The place is `outline`, or without one the `zones`, whose 
 
 An issue labelled `weather-failing` is opened once when something that phones get is hours out of date, and closed when it is well again.
 
-**How old the files may get.** When all goes well, a new edition comes every 45 to 60 minutes. Its forecast is then 1 to 2 hours old, its rain map up to 3, its radar picture
+**How old the files may get.** When all goes well, a new edition comes about once an hour, give or take 15 minutes. Its forecast is then 1 to 2 hours old, its rain map up to 3, its radar picture
 a few minutes to half an hour, and its alerts a few minutes, and each gets older until the next one is out. The workflow is [started on time](#starting-on-time). When that
 fails, GitHub's own schedule is left, which was hours late in December 2026. There is no upper limit: while nothing runs
 at all, what is out stays out, and only its `made` tells. So an app always shows the age, and warns or leaves a part out when it is too old for its use.
