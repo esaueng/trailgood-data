@@ -418,9 +418,9 @@ Such a line is held to the same checks as any other, and its closures count.
     `kind` is `road`, `main road`, `trail` for a stretch of another hike, or `path` for an open path or drive that leads there, at most
     100 m at each end.
   - It is not in the `digest`, so a review of the trail says nothing about it.
-- `remarks`: what a source says that is left out on purpose, what only OpenStreetMap shows of an agency's trail, and how the
-  separate parts of a trail lie. For a trail that a map tells from others, or where a map settles a disagreement, which map
-  that was, and of when if it is a picture.
+- `remarks`: what a source says that is left out on purpose, what the owner of the land asks of walkers, what only OpenStreetMap
+  shows of an agency's trail, and how the separate parts of a trail lie. For a trail that a map tells from others, or where a map
+  settles a disagreement, which map that was, and of when if it is a picture.
 
 ### Closures in national parks
 
