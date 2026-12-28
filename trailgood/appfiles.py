@@ -187,6 +187,7 @@ def lay_out(to: Path, out: Path, maps: Path, root: Path = ROOT) -> int:
     areas, app = edition.regions(root), out / "app"
     draft = json.loads((app / edition.DRAFT).read_text())
     files = edition.gather(draft, areas, app, maps)
+    draft = edition.without_lost(draft, files)
     seed = throwaway(maps)
     body, public = edition.payload(draft, areas, time.time()), ed25519.public_key(seed)
     last = edition.read((to / edition.INDEX).read_bytes()) if (to / edition.INDEX).exists() else None

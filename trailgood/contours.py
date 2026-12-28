@@ -346,7 +346,12 @@ def _note(maps: Path, region: str) -> Path:
 def _is_from(maps: Path, region: str, wanted: str) -> bool:
     """Whether the lines of a region are there, whole, and drawn from this."""
     target, note = edition.stored(maps, "contours", region), _note(maps, region)
-    return target.exists() and note.exists() and json.loads(note.read_text()) == {"from": wanted, "sha256": edition.digest(target)}
+    if not target.exists() or not note.exists():
+        return False
+    try:
+        return json.loads(note.read_text()) == {"from": wanted, "sha256": edition.digest(target)}
+    except ValueError:  # half a note
+        return False
 
 
 def fitting(maps: Path = CACHE, root: Path = ROOT) -> set[str]:

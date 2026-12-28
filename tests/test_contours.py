@@ -206,8 +206,14 @@ def test_only_whole_lines_of_this_elevation_go_out(root):
     assert fitting() == set()
     draw(root, "middle")
     assert fitting() == {"middle"}
-    contours._note(root / "maps", "middle").unlink()
-    assert fitting() == set()
+    # Half a note takes nothing from the others, and the next run draws the lines again.
+    note = contours._note(root / "maps", "middle")
+    draw(root)
+    note.write_text(note.read_text()[:20])
+    assert fitting() == {"east", "west"}
+    assert "drawn" in draw(root, "middle")[0] and fitting() == {"east", "middle", "west"}
+    note.unlink()
+    assert fitting() == {"east", "west"}
 
 
 def test_a_file_says_what_it_is_and_nothing_about_where_it_was_made(root):

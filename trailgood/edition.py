@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import json
 import re
+from collections.abc import Container
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -73,21 +74,19 @@ def regions(root: Path) -> list[dict]:
 
 
 def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, Path]:
-    """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down. A file of a
-    kind that a region can be without may be missing here, and then it is missing in the answer.
+    """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down. But a file that
+    a region can be without is only left out: `without_lost` then takes it out of the draft too.
 
     Next to `app` are the regions, which must be of the same build: a manifest changes with the data and with the time it was read.
     """
 
-    def one(file: dict, kind: str, ending: str, region: str | None = None) -> tuple[str, Path] | None:
+    def one(file: dict, kind: str, ending: str, region: str | None = None) -> tuple[str, Path]:
         stem = f"{kind}-{region}" if region else kind
         if set(file) != {"name", "bytes", "sha256"} or not HEX.fullmatch(file["sha256"]):
             raise ValueError(f"{stem}: the build describes this file in a way that is not known")
         if file["name"] != f"{stem}-{file['sha256'][:16]}.{ending}":  # so a name can never lead to another folder
             raise ValueError(f"{stem}: the name does not fit the content")
         path = stored(maps, kind, region) if ending == "pmtiles" else app / file["name"]
-        if kind in OPTIONAL and not path.exists():
-            return None
         if about(path, stem, ending) != file:
             raise ValueError(f"{stem}: this is not the file that the build used")
         if tells_place(path):
@@ -103,8 +102,20 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
         if not path.exists() or digest(path) != r["manifest"]:
             raise ValueError(f"{r['id']} is of another build than the files for the app. Make these again.")
     found = [one(draft[kind], kind, ending) for kind, ending in WHOLE.items()]
-    found += [one(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in kinds(r).items()]
-    return dict(file for file in found if file)
+    found += [one(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in REGIONAL.items()]
+    for r in draft["regions"]:
+        for kind in kinds(r).keys() & OPTIONAL.keys():
+            try:
+                found.append(one(r[kind], kind, OPTIONAL[kind], r["id"]))
+            except (OSError, ValueError) as error:
+                print(f"::warning title=A file is left out::{' '.join(str(error).split())}")
+    return dict(found)
+
+
+def without_lost(draft: dict, names: Container[str]) -> dict:
+    """The draft without the files that a region can be without and whose name is not among these."""
+    regions = [{k: v for k, v in r.items() if k not in OPTIONAL or v["name"] in names} for r in draft["regions"]]
+    return draft | {"regions": regions}
 
 
 def payload(draft: dict, areas: list[dict], now: float) -> bytes:

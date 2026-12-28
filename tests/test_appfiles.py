@@ -289,6 +289,12 @@ def test_height_lines_are_in_the_index_but_not_in_the_app(build, root):
     assert (root / "edition" / body["regions"][1]["contours"]["name"]).read_text() == "lines of west"
     appfiles.bundle(root / "bundle", root / "edition", root)
     assert not list((root / "bundle").glob("contours*"))
+    # An index never names a file that is not next to it.
+    build(built=1_800_000_120, lined={"west"})
+    (root / "maps" / "west" / "contours.pmtiles").write_text("other lines")
+    appfiles.lay_out(root / "third", root / "out", root / "maps", root)
+    body = edition.read((root / "third" / edition.INDEX).read_bytes(), root / "third")
+    assert not any("contours" in r for r in body["regions"]) and {f["name"] for f in edition.files(body)} <= {p.name for p in (root / "third").iterdir()}
 
 
 def test_an_edition_goes_out_when_the_lines_cannot_be_drawn(build, root, monkeypatch, capsys):

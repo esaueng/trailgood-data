@@ -171,22 +171,24 @@ def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> lis
     return sorted(n for n in names if (COPY.fullmatch(n) and n not in kept) or (OURS.fullmatch(n) and n not in named))
 
 
-def without_lost(release, draft: dict, files: dict[str, Path]) -> dict:
-    """The draft without the files that a region can do without and that are neither here nor on GitHub already. A cache can lose
-    them between two jobs, and that must not keep the closures from going out."""
+def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
+    """Uploads the files that a region can be without, before all others and apart from them: neither a cache that lost them nor an
+    upload that fails may keep the closures from going out. Gives the names of those that are there now, also from before."""
+    sums = {r[kind]["name"]: (r[kind]["bytes"], r[kind]["sha256"]) for r in draft["regions"] for kind in edition.OPTIONAL if kind in r}
+    if not sums:
+        return set()
+    try:
+        add(release, {name: path for name, path in files.items() if name in sums}, sums)
+    except RuntimeError as error:
+        print(f"::warning title=Not everything was uploaded::{' '.join(str(error).split())}")
     there = release.assets()
-
-    def is_lost(file: dict) -> bool:
-        return file["name"] not in files and not whole(there.get(file["name"]), file["bytes"], file["sha256"])
-
-    lost = {(r["id"], kind) for r in draft["regions"] for kind in edition.OPTIONAL if kind in r and is_lost(r[kind])}
-    if lost:
-        print(f"::warning title=Published without some files::{', '.join(f'{kind} of {region}' for region, kind in sorted(lost))}")
-    return draft | {"regions": [{k: v for k, v in r.items() if (r["id"], k) not in lost} for r in draft["regions"]]}
+    arrived = {name for name in sums if whole(there.get(name), *sums[name])}
+    if lost := sorted(sums.keys() - arrived):
+        print(f"::warning title=Published without some files::{', '.join(lost)}")
+    return arrived
 
 
 def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float) -> None:
-    draft = without_lost(release, draft, files)
     indexes = past(release)
     body = edition.payload(draft, areas, now)
     try:
@@ -199,8 +201,10 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
     if not new:
         print(f"Edition {draft['edition']} is out already.")
         return
+    draft = edition.without_lost(draft, add_optional(release, draft, files))
+    body = edition.payload(draft, areas, now)
     sums = {f["name"]: (f["bytes"], f["sha256"]) for f in edition.files(draft)}
-    add(release, files, sums)
+    add(release, {name: path for name, path in files.items() if name in sums}, sums)
     if key:
         key_id, seed, public = key
         if aside := replace_index(release, edition.index(body, key_id, seed, public)):

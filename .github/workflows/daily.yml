@@ -340,7 +340,7 @@ jobs:
           path: .cache/overview.pmtiles
           key: ${{ needs.app.outputs.overview }}
           fail-on-cache-miss: true
-      # Without fail-on-cache-miss: the step below leaves out what is neither here nor in the release.
+      # Without fail-on-cache-miss: the step below leaves out what is lost or broken.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.LINES }}

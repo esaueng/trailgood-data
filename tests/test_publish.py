@@ -437,29 +437,32 @@ def test_height_lines_come_to_an_index_without_them(made):
     assert complete(github) and lines not in github.files
 
 
-def test_closures_go_out_when_the_height_lines_got_lost(made, tmp_path, capsys):
+@pytest.mark.parametrize("left", [None, "half of"])
+def test_closures_go_out_when_the_height_lines_got_lost(made, tmp_path, capsys, left):
     """Between the job that makes the files and the one that publishes them they are only in a cache."""
     github = GitHub()
     maps = tmp_path / "maps"
 
     def lost(**content):
         draft, _ = made(lines=True, **content)
-        edition.stored(maps, "contours", "east").unlink()
+        path = edition.stored(maps, "contours", "east")
+        path.write_text(left) if left else path.unlink()
         return draft, edition.gather(draft, AREAS, tmp_path / "app", maps)
 
     # Not on GitHub either: the index goes out without them.
     draft, files = lost(closures="a bridge is out")
-    assert draft["regions"][0]["contours"]["name"] not in files
+    name = draft["regions"][0]["contours"]["name"]
+    assert name not in files
     published(github, draft, files, AREAS, KEY, START)
     assert "contours" not in current(github)["regions"][0] and current(github)["closures"] == draft["closures"] and complete(github)
-    assert "Published without some files::contours of east" in capsys.readouterr().out
+    assert f"Published without some files::{name}" in capsys.readouterr().out
     # There from an earlier edition: nothing is missing.
     published(github, *made(lines=True, closures="a bridge is out"), AREAS, KEY, START + 60)
     draft, files = lost(closures="open again")
     published(github, draft, files, AREAS, KEY, START + 120)
     assert current(github)["regions"][0]["contours"] == draft["regions"][0]["contours"] and complete(github)
     # Half an upload on GitHub is not the file.
-    github.files[draft["regions"][0]["contours"]["name"]]["state"] = "starter"
+    github.files[name]["state"] = "starter"
     published(github, *lost(closures="shut"), AREAS, KEY, START + 180)
     assert "contours" not in current(github)["regions"][0]
     # A map that no region can do without still stops everything.
@@ -467,6 +470,26 @@ def test_closures_go_out_when_the_height_lines_got_lost(made, tmp_path, capsys):
     edition.stored(maps, "terrain", "east").unlink()
     with pytest.raises(FileNotFoundError):
         edition.gather(draft, AREAS, tmp_path / "app", maps)
+
+
+def test_closures_go_out_when_the_height_lines_cannot_be_uploaded(made, capsys):
+    github = GitHub()
+    published(github, *made(), AREAS, KEY, START)
+    github.broken = "upload contours"
+    draft, files = made(lines=True, closures="a bridge is out")
+    published(github, draft, files, AREAS, KEY, START + 60)
+    assert current(github)["closures"] == draft["closures"] and "contours" not in current(github)["regions"][0] and complete(github)
+    assert "Published without some files::contours-east" in capsys.readouterr().out
+    # The next run puts them right, also with what the broken upload left.
+    github.broken = None
+    draft, files = made(lines=True, closures="open again")
+    published(github, draft, files, AREAS, KEY, START + 120)
+    assert current(github)["regions"][0]["contours"] == draft["regions"][0]["contours"] and complete(github)
+    # Any other file still stops it, and the last index stays.
+    github.broken = "upload closures"
+    with pytest.raises(RuntimeError):
+        published(github, *made(lines=True, closures="shut"), AREAS, KEY, START + 180)
+    assert current(github)["edition"] == START + 120 and complete(github)
 
 
 def test_a_file_that_tells_where_it_was_made_is_not_published(made, tmp_path):
@@ -484,10 +507,14 @@ def test_a_file_that_tells_where_it_was_made_is_not_published(made, tmp_path):
         regions = [draft["regions"][0] | {kind: edition.about(path, f"{kind}-east", "pmtiles")}]
         return edition.gather(draft | {"regions": regions}, AREAS, app, maps)
 
-    assert gathered("contours", archive({"attribution": '<a href="https://mapterhorn.com/home/attribution">Mapterhorn</a>'}))
+    fine = gathered("contours", archive({"attribution": '<a href="https://mapterhorn.com/home/attribution">Mapterhorn</a>'}))
+    assert any("contours" in name for name in fine)
     for told in ("tippecanoe -o /Users/someone/build/out.pmtiles", "/home/runner/work/x", "C:\\\\Users\\\\someone", "file:///opt/x", "a,/private/tmp/x"):
-        with pytest.raises(ValueError, match="contours-east: the file names a folder"):
-            gathered("contours", archive({"generator_options": told}))
+        with pytest.raises(ValueError, match="terrain-east: the file names a folder"):
+            gathered("terrain", archive({"generator_options": told}))
+        edition.stored(maps, "terrain", "east").write_text("terrain")
+        # What a region can be without is left out.
+        assert not any("contours" in name for name in gathered("contours", archive({"generator_options": told})))
     named = app / "closures"
     named.write_bytes(files_squeezed(b'{"note": "see /Users/someone/notes.txt"}'))
     assert edition.tells_place(named)
