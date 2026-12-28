@@ -34,10 +34,11 @@ def main() -> int:
         else:
             fetch(names)
     if args.step == "propose":
-        land = [CACHE / f"{name}.json" for name in (*sources.LAND, "landmarks")]
+        land = [CACHE / f"{name}.json" for name in (*sources.LAND, "landmarks", "grounds")]
         if not all(p.exists() and time.time() - p.stat().st_mtime < 30 * 86400 for p in land):
             sources.fetch_land(CACHE)
-            land[-1].write_text(json.dumps(osm.landmarks(CACHE / "osm.pbf")))
+            land[-2].write_text(json.dumps(osm.landmarks(CACHE / "osm.pbf")))
+            land[-1].write_text(json.dumps(osm.grounds(CACHE / "osm.pbf")))
         print("\n".join(propose.update_all(ROOT)))
     if args.step in ("claims", "all"):
         found = [c for name in names for c in json.loads((ROOT / "claims" / f"{name}.json").read_text())["claims"]]

@@ -81,6 +81,31 @@ def test_each_region_gets_its_own_trails_from_one_reading(tmp_path):
     assert found == {"west": [1, 2], "east": [2, 3]}  # the one in the middle is within the margin of both
 
 
+def test_grounds(tmp_path):
+    """Land that is not for everyone. A road that comes back to its start is none, and a park for all is not either."""
+    areas = [
+        {"leisure": "golf_course"},
+        {"landuse": "forest", "access": "private"},
+        {"highway": "service", "access": "private"},
+        {"building": "yes", "amenity": "school"},
+        {"leisure": "park"},
+        {"tourism": "camp_site", "name": "Pine Camp"},
+        {"tourism": "camp_site", "access": "private"},
+        {"landuse": "military"},
+    ]
+    nodes = refs = ways = ""
+    for i, tags in enumerate(areas):
+        refs = ""
+        for k, (x, y) in enumerate(((0, 0), (0.01, 0), (0.01, 0.01), (0, 0.01), (0, 0))):
+            refs += f'<nd ref="{10 * i + k % 4 + 1}"/>'
+            nodes += f'<node id="{10 * i + k + 1}" version="1" lon="{-84 + i * 0.1 + x:.3f}" lat="{45 + y}"/>' if k < 4 else ""
+        ways += f'<way id="{i + 1}" version="1">{refs}{"".join(f"""<tag k="{k}" v="{v}"/>""" for k, v in tags.items())}</way>'
+    path = tmp_path / "small.osm"
+    path.write_text(f'<osm version="0.6">{nodes}{ways}</osm>')
+    found = {round((shapely.from_wkt(g["shape"]).bounds[0] + 84) * 10): g["shared"] for g in osm.grounds(path)}
+    assert found == {0: False, 1: False, 5: True, 6: False, 7: True}
+
+
 def test_landmarks(tmp_path):
     corners = [(-84.0, 45.0), (-83.99, 45.0), (-83.99, 45.01), (-84.0, 45.01)]
     places = [{"place": "village", "name": "Dale"}, {"place": "village"}, {"natural": "peak", "name": "Pine"}, {"natural": "tree", "name": "Oak"}]

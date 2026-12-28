@@ -47,6 +47,9 @@ def test_a_changed_route_is_reported():
     assert "trail_miles: `5.0` → `6.0`" in changes.compare(data(hike()), data(hike(miles=6.0)), NONE, NONE)[0]
     assert "drawn differently" in changes.compare(data(hike()), data(hike(digest="b")), NONE, NONE)[0]
     assert "removed" in changes.compare(data(hike()), data(), NONE, NONE)[0]
+    text, _ = changes.compare(data(hike()), data(hike() | {"may_be_private": "Nobody knows"}), NONE, NONE)
+    assert "may_be_private: `null` → `Nobody knows`" in text
+    assert "Routes" not in changes.compare(data(hike()), data(hike() | {"may_be_private": None}), NONE, NONE)[0]
 
 
 @pytest.mark.parametrize(("now", "held"), [(100, False), (50, False), (49, True), (0, True)])

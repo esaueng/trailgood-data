@@ -92,6 +92,7 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=()) -> s
             shown = "" if h["other_source_shows"] is None else f", {h['other_source_shows']:.0%} also in {best}"
             shown += f", in whole or in part also in {' and '.join(more)}" if more else ""
             text.append(f"- **{h['name']}** ({h['place']}): {h['trail_miles']} mi, {h['shape'].replace('_', ' ')}{shown}")
+            text += [f"  - May be private: {why}"] if (why := h["may_be_private"]) else []
             text += [f"  - {i}" for i in [*h["issues"], *h["remarks"], *(h["access"]["notes"] if h not in limited else [])]]
             own = [x["metres"] for x in h["links"] if "own" in x]
             if gaps := [x["metres"] for x in h["links"] if not {"own", "map"} & x.keys()]:

@@ -1413,6 +1413,7 @@ class Build:
             "high_ft": None,
             "surface": self._surface(dnr),
             "access": access,
+            "may_be_private": h.get("may_be_private"),
             "parking": self._parking(whole),
             "dogs": "unknown",
             "about": about,

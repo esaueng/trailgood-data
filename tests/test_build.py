@@ -1579,6 +1579,16 @@ def test_the_paths_without_a_name_in_an_outline(hike):
             hike({"paths": square(x, -200, 1000, 1000)}, osm=osm[:1])
 
 
+def test_a_trail_that_may_be_private_says_so(hike):
+    osm, why = [way(1, (-2000, 0), (400, 0))], "Nobody knows whose land this is"
+    plain, marked = (hike({"paths": square(-2500, -500, 3000, 1000), **more}, osm=osm) for more in ({}, {"may_be_private": why}))
+    assert plain["may_be_private"] is None and marked["may_be_private"] == why
+    # It says nothing about the route, so an approval stays, and it is no fault that somebody could settle.
+    assert plain["digest"] == marked["digest"] and plain["confidence"] == marked["confidence"] and not marked["issues"]
+    said = [report([h], [], {"name": "R"}) for h in (plain, marked)]
+    assert "May be private" not in said[0] and f"  - May be private: {why}\n" in said[1]
+
+
 @pytest.mark.parametrize("access", ["yes", "private"])
 def test_a_crossing_in_a_private_park_does_not_close_a_gap(hike, access):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1042, 0), (2000, 0))]

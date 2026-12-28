@@ -27,7 +27,7 @@ def proposed(tmp_path):
         (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
         (tmp_path / name).write_text(json.dumps(body))
 
-    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1, routes=(), land=(), marks=(), equestrian=()):
+    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1, routes=(), land=(), marks=(), equestrian=(), grounds=()):
         for region, x in (("west", -9000), ("east", 9000)):
             write(f"regions/{region}.json", {"id": region, "name": region.title(), "bbox": [-84, 44, -83, 46]})
             county = {region.title(): square(x, -9000, 18000).wkt}
@@ -46,6 +46,7 @@ def proposed(tmp_path):
         for name, features in zip(LAND, (dnr_land, usgs_land), strict=True):
             write(f".cache/{name}.json", {"features": features})
         write(".cache/landmarks.json", list(marks))
+        write(".cache/grounds.json", [{"shape": g.wkt, "shared": False} if isinstance(g, shapely.Polygon) else g for g in grounds])
         tags = {"LocationTypeTags": "Trail", "Description2": "Nice.", "ActivitiesTags": "Hiking, Equestrian"}
         write(".cache/dnr_places.json", {"features": [{"properties": {"ID": "d", "Title": "Pine - Loop Trail", **tags}}]})
         for _ in range(times):
@@ -246,9 +247,9 @@ def test_a_trail_in_a_private_park_is_not_proposed(proposed):
 # Paths without a name
 
 
-def land(x, y, size, owner=None):
+def land(x, y, size, owner=None, access="OA"):
     """A square of public land, of the state or, with an `owner`, from the USGS."""
-    return {"properties": {"Unit_Nm": owner} if owner else {}, "geometry": shapely.geometry.mapping(square(x, y, size))}
+    return {"properties": {"Unit_Nm": owner, "Pub_Access": access} if owner else {}, "geometry": shapely.geometry.mapping(square(x, y, size))}
 
 
 def mark(name, x, y, kind="hamlet", size=300):
@@ -265,10 +266,14 @@ def names(body):
     return [(h["name"], h["place"]) for h in body["hikes"]]
 
 
+def public(body):
+    return [h for h in body["hikes"] if "may_be_private" not in h]
+
+
 def test_paths_without_a_name_on_public_land(proposed):
     osm = [
         ring(1, 0, 0),
-        ring(2, 3000, 0),  # on private land
+        ring(2, 3000, 0, access="no"),
         ring(3, 6000, 0, size=300),  # short
         ring(4, 0, 3000, name="Deer Drive"),  # a road with a name
         ring(5, 3000, 3000),  # in a route with a name
@@ -294,7 +299,89 @@ def test_paths_without_a_name_on_public_land(proposed):
     assert len(proposed([trail], osm, motor=[motor], routes=routes, land=owned, marks=marks)["west"]["hikes"]) == 3
     # Whoever does not want them says so once.
     found = proposed([trail], osm, motor=[motor], routes=routes, land=owned[:-1], marks=marks, skipped={"Paths near Mud Lake": "No."})
-    assert ids(found["west"]) == ["pine-trail"]
+    assert [h["id"] for h in public(found["west"])] == ["pine-trail"]
+    assert "Paths near Mud Lake" not in {h["name"] for h in found["west"]["hikes"]}
+
+
+def test_trails_on_land_with_no_known_owner_may_be_private(proposed):
+    foot = {"highway": "footway"}
+    osm = [
+        ring(1, 0, 0),
+        ring(2, 3000, 0),
+        ring(3, 6000, 0, **foot),  # a walk around homes
+        ring(4, 0, 3000, surface="asphalt"),
+        ring(5, 3000, 3000, access="private"),
+        ring(6, 6000, 3000),  # on a golf course
+        ring(7, 0, 6000, highway="bridleway"),
+        ring(8, 3000, 6000),  # a trail with walks around it, which are the smaller part
+        way(9, (3600, 6000), (4600, 6000), (4600, 6600), **foot),
+        way(10, (6000, 6000), (6900, 6000)),  # and here the greater part
+        way(11, (6900, 6000), (6900, 8100), **foot),
+        ring(12, 0, -3000),  # in a camp
+        ring(13, 3000, -3000, size=900),  # the camp is in the middle of it
+        ring(14, 6000, -3000),  # on closed land
+        ring(15, 0, -6000, surface="chipseal"),
+        way(16, (3000, -6000), (5400, -6000)),  # a trail that goes on as a walk, with a school where they meet
+        way(17, (5400, -6000), (5400, -8300), **foot),
+    ]
+    around = [land(-200, -200, 1000), land(5800, 2800, 1000, "Heron Golf Course"), land(5800, -3200, 1000, "Mill Range", "XA")]
+    camps = [square(-200, -3200, 1000), square(3200, -2800, 500), square(5200, -6200, 400)]
+    found = proposed(osm=osm, land=around, grounds=camps, times=2)["west"]
+    assert len(public(found)) == 1 and shapely.from_wkt(public(found)[0]["paths"]).covers(shapely.Point(line((0, 0), (1, 1))[0]))
+    marked = [h for h in found["hikes"] if "may_be_private" in h]
+    assert {h["may_be_private"] for h in marked} == {propose.OWNER_UNKNOWN}
+    corners = {n: shapely.Point(line((x, y), (x, y))[0]) for n, (x, y) in {2: (3000, 0), 7: (0, 6000), 8: (3000, 6000), 13: (3000, -3000), 16: (3000, -6000)}.items()}
+    assert len(marked) == 5 and all(any(shapely.from_wkt(h["paths"]).covers(p) for h in marked) for p in corners.values())
+
+
+def reached(body, area, *ways):
+    """How many metres of the hikes, as the build finds them, are in this area."""
+    lines = shapely.STRtree([to_metres(shapely.LineString(w["line"])) for w in ways])
+    return sum(shapely.intersection(p, to_metres(area)).length for h in body["hikes"] for p in network(h["paths"], lines))
+
+
+@pytest.mark.parametrize("owned", [[], [land(-2000, -2000, 9000, "Heron Park")]])
+def test_no_trail_reaches_into_closed_land(proposed, owned):
+    """Also not along its edge, where the outline of open land may be off, and not where another record calls it a park."""
+    camp = square(0, 0, 3000)
+    osm = [
+        way(1, (-1000, -3), (1000, -3), (1200, 10), (2500, 10), (2600, -3), (5000, -3)),
+        way(2, (-1500, 3000), (3500, 3000)),  # right on the edge
+        ring(3, 500, 500),
+    ]
+    for closed in ({"grounds": [camp], "land": owned}, {"land": [*owned, land(0, 0, 3000, "Mill Range", "XA")]}):
+        found = proposed(osm=osm, **closed)["west"]
+        assert reached(found, camp, *osm) < 1
+        assert len(found["hikes"]) == 2  # to the west and to the east of where the first path goes in
+        # Not so far as it runs three metres beside it, but for the last bit before it goes in at a flat angle.
+        into, out = 1000 + 200 * 3 / 13, 2600 - 100 * 3 / 13
+        assert reached(found, square(-1500, -1500, 7000), *osm) == pytest.approx(1000 + into + 5000 - out, abs=50)
+
+
+@pytest.mark.parametrize("wide", [0.5, 5, 12])
+def test_no_trail_leads_across_a_strip_of_closed_land(proposed, wide):
+    strip = shapely.Polygon(line((1000, -500), (1000 + wide, -500), (1000 + wide, 500), (1000, 500)))
+    for owned in ([], [land(-2000, -2000, 9000)]):  # each part is shorter than a mile
+        assert not proposed(osm=[way(1, (0, 0), (2000, 0))], grounds=[strip], land=owned)["west"]["hikes"]
+
+
+def test_the_land_of_the_state_goes_before_what_the_usgs_calls_closed(proposed):
+    osm, owned, base = [ring(1, 0, 0), ring(2, 3000, 0)], land(-500, -500, 2000), square(-2000, -2000, 9000)
+    usgs = land(-2000, -2000, 9000, "Heron Combined Training Center", "XA")
+    for more in ({"land": [owned, usgs]}, {"land": [owned], "grounds": [{"shape": base.wkt, "shared": True}]}):
+        found = proposed(osm=osm, **more)["west"]
+        assert len(found["hikes"]) == 1 and public(found) and reached(found, square(-100, -100, 1000), osm[0]) > 2300
+    # But not before a school, whose ground may reach a bit into what the DNR has.
+    assert not proposed(osm=osm, land=[owned], grounds=[base])["west"]["hikes"]
+
+
+def test_ways_side_by_side_are_not_all_trails(proposed):
+    beside = [way(n, (0, y), (2100, y), surface="asphalt") for n, y in ((2, 0.25), (3, -0.25))]
+    assert not proposed(osm=[way(1, (0, 0), (2100, 0)), *beside])["west"]["hikes"]
+    assert proposed(osm=[way(1, (0, 0), (2100, 0)), beside[0]])["west"]["hikes"]
+    # The first stretch is mapped twice, but a hike has it once.
+    twice = [way(1, (0, 0), (900, 0)), way(2, (0, 0), (900, 0), highway="bridleway"), way(3, (900, 0), (2100, 0), surface="asphalt")]
+    assert not proposed(osm=twice)["west"]["hikes"]
 
 
 def test_what_the_build_finds_in_the_outline_of_unnamed_paths(proposed):
@@ -412,15 +499,15 @@ def test_how_far_apart_places_in_a_network_are(ends, lengths, far):
 def test_most_of_the_unnamed_paths_are_on_the_land(proposed):
     # Public land ends at y = 0. The path begins on it and goes on just outside.
     beside = way(1, (0, 5), (5, -5), (2400, -5))
-    assert not proposed(osm=[beside], land=[land(-1000, 0, 5000)])["west"]["hikes"]
+    assert not public(proposed(osm=[beside], land=[land(-1000, 0, 5000)])["west"])
     along = way(1, (0, 5), (1300, 5), (1310, -5), (2400, -5))
     assert sum(drawn(proposed(osm=[along], land=[land(-1000, 0, 5000)])["west"], [along]).values()) > 1.4
     # One that lies outside comes with a path on the land that it meets.
     pair = [way(1, (0, 1), (1800, 1)), way(2, (0, -5), (1830, -5))]
-    assert not proposed(osm=pair, land=[land(-1000, 0, 5000)])["west"]["hikes"]
+    assert not public(proposed(osm=pair, land=[land(-1000, 0, 5000)])["west"])
     # Here an outline with few corners has nothing in it.
     for y in range(-24, -12):
-        assert not proposed(osm=[way(1, (0, y), (2900, y))], land=[land(-1500, 0, 1500), land(10, 0, 4000)])["west"]["hikes"]
+        assert not public(proposed(osm=[way(1, (0, y), (2900, y))], land=[land(-1500, 0, 1500), land(10, 0, 4000)])["west"])
 
 
 def test_two_unnamed_paths_side_by_side(proposed):
@@ -449,7 +536,7 @@ def test_the_outline_is_checked_as_it_is_written(proposed):
     # What the land leaves of the path is a mile, or a few metres less.
     osm = [way(1, (-3000, 0.3), (3000, 0.7))]
     tree = shapely.STRtree(to_metres(shapely.linestrings([osm[0]["line"]])))
-    found = [proposed(osm=osm, land=[land(x, -800, 1570)])["west"]["hikes"] for x in range(-8, 8)]
+    found = [public(proposed(osm=osm, land=[land(x, -800, 1570)])["west"]) for x in range(-8, 8)]
     assert any(found)
     for (hike,) in filter(None, found):
         assert shapely.from_wkt(hike["paths"]).is_valid
