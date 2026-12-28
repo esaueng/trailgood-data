@@ -1,6 +1,7 @@
 """Check that every quoted claim is still on the page it cites."""
 
 import html
+import io
 import re
 from concurrent.futures import ThreadPoolExecutor
 
@@ -12,6 +13,15 @@ WORDS = ["half", "one", "two", "three", "four", "five", "six", "seven", "eight",
 def plain(page: str) -> str:
     page = re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", page)
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
+
+
+def readable(body: bytes) -> str:
+    """The text of a page, or of a PDF such as the map on a sign."""
+    if not body.startswith(b"%PDF"):
+        return plain(body.decode("utf-8", "replace"))
+    from pypdf import PdfReader  # only claims need it, and not all of them
+
+    return " ".join(" ".join(page.extract_text() for page in PdfReader(io.BytesIO(body)).pages).split())
 
 
 def description(place: dict) -> str:
@@ -47,7 +57,7 @@ def check(claims: list[dict], places: dict[str, dict], maps: dict[str, dict], fe
 
     def load(url: str) -> str | None:
         try:
-            return plain(fetch(url).decode("utf-8", "replace"))
+            return readable(fetch(url))
         except OSError:
             return None
 
