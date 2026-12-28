@@ -90,6 +90,30 @@ def test_a_changed_fact_changes_the_trails_of_its_region_only(build):
     assert first["closures"] == second["closures"] and first["catalog"] != second["catalog"]
 
 
+def test_heights_are_next_to_the_hikes_and_change_nothing_else(build, monkeypatch):
+    first, app = build()  # the terrain here is not one, so there are none
+    before = [opened(app, r["trails"]) for r in first["regions"]]
+    assert all("heights" not in trails for trails in before)
+    monkeypatch.setattr(appfiles.heights, "of_region", lambda region, *_: ({"pine": "_{B @"}, {}) if region == "east" else None)
+    second, app = build()
+    east, west = (opened(app, r["trails"]) for r in second["regions"])
+    assert east.pop("heights") == {"pine": "_{B @"} and [east, west] == before
+    assert first["catalog"] == second["catalog"] and first["closures"] == second["closures"]
+
+
+def test_the_app_gets_the_climb_over_bridges(build, monkeypatch):
+    walks = [hike(name) | {"walk_miles": 3.0, "climb_ft": 400.0, "low_ft": 600, "high_ft": 700} for name in ("pine", "elm")]
+    first, app = build(east=walks)
+    regional = {p: p.read_bytes() for p in (app.parent / "east").iterdir()}
+    monkeypatch.setattr(appfiles.heights, "of_region", lambda region, *_: ({}, {"pine": {"climb_ft": 250.0, "climb_back_ft": 90.0}}) if region == "east" else None)
+    second, app = build(east=walks)
+    trails, catalog = opened(app, second["regions"][0]["trails"])["features"], opened(app, second["catalog"])["hikes"]
+    assert [f["properties"]["climb_ft"] for f in trails] == [250, 400] and [h["climb_ft"] for h in catalog] == [250, 400, None]
+    assert [f["properties"]["climb_back_ft"] for f in trails] == [90, None] == [h["climb_back_ft"] for h in catalog[:2]]
+    # What each region publishes stays as it is.
+    assert regional == {p: p.read_bytes() for p in (app.parent / "east").iterdir()} and first["regions"][1] == second["regions"][1]
+
+
 def test_every_hike_says_what_is_known_about_closures(build):
     draft, app = build(east=[hike("pine", "partly_closed", [SHUT]), hike("elm")])
     found = opened(app, draft["closures"])

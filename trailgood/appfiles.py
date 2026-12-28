@@ -25,12 +25,12 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from . import ed25519, edition, pack, sources
+from . import ed25519, edition, heights, pack, sources
 from .output import CREDIT
 from .steps import CACHE, OUT, ROOT
 
 FACTS = (
-    "name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "ends_apart_m", "climb_ft", "surface", "confidence",
+    "name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "ends_apart_m", "climb_ft", "climb_back_ft", "surface", "confidence",
 )  # fmt: skip
 # What changes without a change of the trail. The digest is also about closures.
 VARIES = ("access", "digest")
@@ -49,18 +49,12 @@ def squeezed(data: bytes) -> bytes:
 
 def encoded(points) -> str:
     """Points as (lon, lat) in the Encoded Polyline Algorithm Format with 5 decimals, which puts the latitude first."""
-    text, before = [], (0, 0)
+    text, before = "", (0, 0)
     for lon, lat in points:
         here = round(lat * 1e5), round(lon * 1e5)
-        for now, last in zip(here, before, strict=True):
-            step = now - last
-            step = ~(step << 1) if step < 0 else step << 1
-            while step >= 0x20:
-                text.append(chr((0x20 | step & 0x1F) + 63))
-                step >>= 5
-            text.append(chr(step + 63))
+        text += heights.number(here[0] - before[0]) + heights.number(here[1] - before[1])
         before = here
-    return "".join(text)
+    return text
 
 
 def outline(route) -> list[str]:
@@ -158,7 +152,6 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
         # Each region says itself when its sources were read, so this is no fault of its data. The app has one date for all.
         if not trails["retrieved"] == sections["retrieved"] == read:
             raise RuntimeError(f"{region} was built from other downloads than the regions before it. Build all of them at once.")
-        catalog += [in_catalog(region, f) for f in trails["features"]]
         closures |= {f["id"]: {"access": f["properties"]["access"], "sections": []} for f in trails["features"]}
         for s in sections["features"]:
             p = s["properties"]
@@ -166,7 +159,11 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
             closures[p["hike"]]["sections"].append(about)
         lasting = [f | {"properties": {k: v for k, v in f["properties"].items() if k not in VARIES}} for f in trails["features"]]
         head = {"type": "FeatureCollection", "region": region, "license": trails["license"], "attribution": CREDIT}
-        files = {"trails": save(f"trails-{region}", head | {"features": lasting})}
+        known, climbs = heights.of_region(region, lasting, maps, [other["id"] for other in areas]) or ({}, {})
+        for f in lasting:
+            f["properties"] |= {"climb_back_ft": None} | climbs.get(f["id"], {})
+        catalog += [in_catalog(region, f) for f in lasting]
+        files = {"trails": save(f"trails-{region}", head | {"features": lasting} | ({"heights": known} if known else {}))}
         files |= {kind: map_file(kind, region) for kind in ("basemap", "terrain")}
         if any(files[Path(name).stem]["sha256"] != manifest["files"][name]["sha256"] for name in pack.MAPS):
             raise RuntimeError(f"{region}: these are not the maps that the build used")
