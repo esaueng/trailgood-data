@@ -574,6 +574,8 @@ class Build:
         # Pictures of maps. They tell which paths a trail takes, but are too coarse to confirm a route. What a hike says to
         # `fill` from one needs a person's review.
         self.pictures = {p.stem: (json.loads(p.read_text()), _load(p)) for p in sorted((root / "pictures").glob("*.geojson"))}
+        # Lines of paths that no open map has, but that a survey of the ground shows. They need a person's review as well.
+        self.surveys = {p.stem: (json.loads(p.read_text()), _load(p)) for p in sorted((root / "surveys").glob("*.geojson"))}
         claims = read("claims")
         self.claims = [self._cited(c) for c in claims["claims"]]
         self.told = [x for x in claims.get("left_out", []) if "remark" in x]
@@ -621,6 +623,7 @@ class Build:
         }
         streets = [road(t["tags"]) or t["tags"].get("footway") == "sidewalk" for t, _, _ in every]
         self.open_ways, self.streets = [t["tags"] for t, _, _ in every], mapped_paths(osm["streets"], osm["parks"])
+        self.asked = {t["id"]: (t["tags"], g) for t, g in zip(*mapped_paths(osm.get("asked", []), osm["parks"]), strict=True)}
         self.known_as = ["roads" if s else t["tags"].get("name", "paths without a name") for s, (t, _, _) in zip(streets, every, strict=True)]
         self.roads = shapely.STRtree([g for t, g, _ in every if road(t["tags"])])
         shut = zip([*self.osm, *beside], [*self.osm_lines, *beside_lines], strict=True)
@@ -1323,7 +1326,7 @@ class Build:
                 printed = printed.geometries[printed.query(middle, predicate="dwithin", distance=km * 1000)]
                 named = self._printed(shapely.STRtree(printed), middle, km * 1000)
         named += self._shared(named, called)
-        own_name = named
+        own_name, not_open, surveyed = named, 0.0, []
         drawn_by_osm = not official or h.get("draw") == "OpenStreetMap"
         if not drawn_by_osm:
             lines = [f["g"] for f in official]
@@ -1333,7 +1336,7 @@ class Build:
         elif "paths" in h:
             lines, roads = network(h["paths"], self.nameless), []
         elif "through" in h:
-            lines, roads = self._through(h)
+            lines, roads, not_open, surveyed = self._through(h)
         else:
             # Private stretches and routes for motor vehicles are left out, even when they carry the name.
             named = [i for i in named if on_foot(self.osm[i]["tags"])]
@@ -1376,7 +1379,7 @@ class Build:
             whole, new, ways, extra = self._completed(whole, own, area)
             links, added = links + new, added + ways
         whole, new, ways, sketched = self._filled(whole, _continued(to_fill, whole), area)
-        links, added, by_map = links + new, [*added, *(way for way, _ in ways)], [*ways, *sketched]
+        links, added, by_map = links + new, [*added, *(way for way, _ in ways)], [*ways, *sketched, *surveyed]
         inside = self._inside(h, whole)
         filled = [way for way, about in zip(added, links, strict=True) if "own" in about]  # holes in the agency's line
         theirs_alone = [*extra, *filled] if extra else []  # no difference, but the parts that `both` is for
@@ -1397,6 +1400,8 @@ class Build:
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
 
+        if not_open:
+            issues.append(f"OpenStreetMap says that {max(not_open, 0.1):.1f} mi of this trail is not open to everyone")
         if "through" in h and abs(total - h["miles"]) > max(0.1, h["miles"] * OFFICIAL_SLACK):
             issues.append(f"The way through the chosen points measures {total:.2f} mi, and was {h['miles']:.2f} mi when they were chosen")
 
@@ -1419,8 +1424,13 @@ class Build:
             if led := sum(miles(way) for way, about in zip(added, links, strict=True) if "map" in about):
                 issues.append(f"This trail has a hole of {led:.1f} mi. It follows another mapped path there, as {their_map} shows")
 
+        if surveyed:
+            printed_on, sketched = self.surveys[h["drawn"]][0], surveyed
+            shown_by = f"the {printed_on['owner']}'s {printed_on['title']} of {printed_on['dated']}, to within {printed_on['accuracy']} m"
+            issues.append(f"OpenStreetMap does not show {sum(miles(g) for g, _ in surveyed):.1f} mi of this trail as a path. It is drawn from {shown_by}")
+
         agencies = ["Michigan DNR"] * bool(dnr) + ["USDA Forest Service"] * bool(usfs)
-        shown, conflict = None, False
+        shown, conflict = None, bool(not_open)
         if drawn_by_osm:
             shares = dict.fromkeys(agencies, covered(mapped, [f["g"] for f in official], NEAR)) if official else {}
             around = mapped.buffer(NEAR)
@@ -1429,7 +1439,8 @@ class Build:
                 if name not in shares and (share := covered(mapped, lines, NEAR)) > 0.1:
                     shares[name] = share
             # One source must show the trail by itself. Several that each show a part of it do not confirm it.
-            sources = ["OpenStreetMap", *sorted(shares, key=shares.get, reverse=True)]
+            only = surveyed and sum(miles(g) for g, _ in surveyed) > 0.99 * total
+            sources = [printed_on["owner"] if only else "OpenStreetMap", *sorted(shares, key=shares.get, reverse=True)]
             shown = max(shares.values(), default=None)
             for owner, tree, millimetre in self.sheets.values():
                 # Too coarse to confirm the route, but it does say that a trail goes there.
@@ -1683,8 +1694,13 @@ class Build:
         # The pieces have their small gaps closed. Only what is mapped is drawn.
         return [p for p in shapely.get_parts(whole) if kept.query(p, predicate="dwithin", distance=TOUCH).size]
 
-    def _through(self, h: dict) -> tuple[list, list]:
-        """The paths of a hike that goes through given points, and which of them are roads. It keeps off roads unless it says otherwise."""
+    def _through(self, h: dict) -> tuple[list, list, float, list]:
+        """The paths of a hike that goes through given points, and which of them are roads, how many miles are not open to everyone, and
+        what only a survey shows, with how good that is.
+
+        It keeps off roads unless it says otherwise. What is in `also_on` it may take whatever it is: a park's drive without
+        a name, or a path that OpenStreetMap calls private and the agency does not.
+        """
         ways = [(t["tags"], g) for t, g in zip(self.osm, self.osm_lines, strict=True) if on_foot(t["tags"]) and not road(t["tags"])]
         if h.get("on_roads"):
             every = [*zip(self.open_ways, self.paths["road"][0].geometries, strict=True)]
@@ -1692,11 +1708,19 @@ class Build:
             ways += [(tags, g) for tags, g in every if street(tags)]
         points = to_metres(shapely.points(h["through"]))
         try:
+            if gone := [i for i in h.get("also_on", []) if i not in self.asked]:
+                raise through.Lost(f"OpenStreetMap has no way {gone[0]}, or `fetch` has not run since it was added")
+            ways += [self.asked[i] for i in h.get("also_on", [])]
+            mapped = len(ways)
+            ways += [({"highway": "path"}, f["g"]) for f in self.surveys[h["drawn"]][1]] if "drawn" in h else []
             found = through.through(shapely.get_coordinates(points), [g for _, g in ways], [bridge(tags) for tags, _ in ways])
         except through.Lost as e:
             print(f"{h['id']}: {e}")
             raise Gone(h["id"]) from e
-        return [g for _, g in found], [g for i, g in found if road(ways[i][0])]
+        roads = [g for i, g in found if road(ways[i][0])]
+        surveyed = shapely.get_parts(shapely.line_merge(shapely.MultiLineString([g for i, g in found if i >= mapped])))
+        drawn = [(g, self.surveys[h["drawn"]][0]["accuracy"]) for g in surveyed]
+        return [g for _, g in found], roads, sum(miles(g) for i, g in found if not walkable(ways[i][0])), drawn
 
     def _about(self, record: str | None) -> dict | None:
         """The DNR's own description of a trail."""

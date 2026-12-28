@@ -28,7 +28,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), streets=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking", alerts=None, read="2025-12-30"):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), streets=(), asked=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking", alerts=None, read="2025-12-30"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -58,7 +58,7 @@ def hike(tmp_path, monkeypatch):
         write("pictures/p.geojson", about | {"features": drawn})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
-        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "streets": list(streets), "routes": [], "parking": parking}
+        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "streets": list(streets), "asked": list(asked), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
         places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text, "ActivitiesTags": tags}}]
         write(".cache/dnr_places.json", {"retrieved": "2025-12-31", "features": places})
@@ -1616,6 +1616,42 @@ def test_a_hike_through_given_points_takes_a_road_only_when_it_says_so(hike):
     private = {**street, "tags": {**street["tags"], "access": "private"}}
     with pytest.raises(IndexError):
         hike({**definition, "on_roads": True}, osm=osm, beside=[private])
+
+
+def test_a_hike_through_given_points_takes_the_ways_it_names(hike):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
+    definition = {"through": line((0, 0), (2400, 0)), "miles": 1.49, "also_on": [3]}
+    drive = way(3, (1000, 0), (1400, 0), highway="service", service="driveway")
+    found = hike(definition, osm=osm, asked=[drive])
+    assert found["road_miles"] == pytest.approx(400 / 1609.344, abs=0.01) and found["confidence"] == "unverified"
+    # A path that OpenStreetMap does not call open needs a person who knows better.
+    private = way(3, (1000, 0), (1400, 0), access="private")
+    found = hike(definition, osm=[*osm, private], asked=[private])
+    assert found["issues"] == ["OpenStreetMap says that 0.2 mi of this trail is not open to everyone"]
+    assert found["confidence"] == "needs_review" and found["access"]["barred"] and not found["road_miles"]
+    with pytest.raises(IndexError):  # the way is gone
+        hike(definition, osm=osm)
+
+
+def test_a_stretch_that_only_a_survey_shows_needs_review(hike, tmp_path):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
+    drawn = {"type": "Feature", "properties": {"name": "west"}, "geometry": {"type": "LineString", "coordinates": line((1004, 0), (1200, 50), (1395, 0))}}
+    about = {"owner": "Survey", "title": "laser scan", "dated": "May 2018", "accuracy": 5, "source": "https://example.org/scan"}
+    (tmp_path / "surveys").mkdir()
+    (tmp_path / "surveys/s.geojson").write_text(json.dumps({**about, "features": [drawn]}))
+    definition = {"through": line((0, 0), (2400, 0)), "miles": 1.49}
+    with pytest.raises(IndexError):  # only a hike that asks for it goes there
+        hike(definition, osm=osm)
+    found = hike({**definition, "drawn": "s"}, osm=osm)
+    drawn_from = "It is drawn from the Survey's laser scan of May 2018, to within 5 m"
+    assert found["issues"] == [f"OpenStreetMap does not show 0.3 mi of this trail as a path. {drawn_from}"]
+    assert found["confidence"] == "needs_review" and found["shape"] == "one_way" and found["road_miles"] == 0
+    (stretch,) = found["from_map"]
+    assert (stretch["map"], stretch["url"], stretch["accuracy_m"]) == ("Survey, laser scan, May 2018", "https://example.org/scan", 5)
+    assert stretch["miles"] == 0.25 and len(stretch["line"]) == 3 and found["sources"] == ["OpenStreetMap"]
+    # The points along it do not cut it, and a trail that is all from the survey does not name OpenStreetMap as its source.
+    found = hike({"through": line((1004, 0), (1200, 50), (1395, 0)), "miles": 0.25, "drawn": "s"}, osm=osm)
+    assert found["sources"] == ["Survey"] and [m["miles"] for m in found["from_map"]] == [0.25]
 
 
 def test_an_agency_can_confirm_a_hike_through_given_points(hike):

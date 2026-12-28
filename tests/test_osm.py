@@ -53,6 +53,10 @@ def test_which_roads_and_sidewalks_are_kept(tmp_path):
     found = json.loads((tmp_path / "osm.json").read_text())
     assert [[w["id"] for w in found[k]] for k in ("trails", "crossings", "beside")] == [[1, 4, 9], [2], [3, 5, 11, 12]]
     assert [w["id"] for w in found["streets"]] == [8, 10, 13, 15]  # the other public roads, for ways back
+    # A hike can ask for ways that are none of these.
+    osm.extract(path, {tmp_path / "osm.json": {"bbox": [-84, 44.9, -83.8, 45.1], "counties": []}}, asked={1, 6, 14, 16, 99})
+    assert found == {**json.loads((tmp_path / "osm.json").read_text()), "asked": []} and not found["asked"]
+    assert [w["id"] for w in json.loads((tmp_path / "osm.json").read_text())["asked"]] == [1, 6, 14, 16]
 
 
 def test_roads_beside_the_trail_of_an_agency_are_kept(tmp_path):
