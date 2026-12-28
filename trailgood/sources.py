@@ -60,6 +60,8 @@ LAND = {
     ),
 }
 
+NPS = "https://www.nps.gov/{0}/park-alerts-{0}.json"  # what a park says on its own pages
+
 BUSY = 61  # seconds to wait when a server has had enough requests for this minute
 MOTOR = {"orv_routes": 11, "orv_trails": 12, "motorcycle": 13, "cycle_trail": 14, "snowmobile": 15}
 
@@ -158,6 +160,37 @@ def fetch_land(cache: Path) -> None:
         save(cache / f"{name}.json", url, arcgis_features(url, {"where": where, "outFields": fields}, fields.split(",")[0], page))
 
 
+def fetch_alerts(cache: Path) -> None:
+    """What each national park says about closures, with its own date, as one can fail while the others answer.
+
+    Then its last copy is kept, or it is left out when there is none. The DNR's closures never wait for this.
+    """
+    from .parks import PARKS, check  # which needs this module
+
+    path = cache / "nps_alerts.json"
+    try:
+        before = json.loads(path.read_text())["parks"]
+    except (OSError, ValueError, KeyError):
+        before = {}
+
+    def one(code: str) -> dict | None:
+        url = NPS.format(code)
+        try:
+            alerts = json.loads(get(url, timeout=20, tries=2))
+            check(code, alerts)
+        except Exception as error:  # whatever is wrong with that page
+            kept = before.get(code)
+            print(f"Keeping the alerts of {code} of {kept['retrieved']}: {error!r}" if kept else f"Going on without the alerts of {code}: {error!r}")
+            return kept
+        return {"source": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), "alerts": alerts}
+
+    with ThreadPoolExecutor(len(PARKS)) as pool:
+        found = dict(zip(PARKS, pool.map(one, PARKS), strict=True))
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps({"parks": {code: said for code, said in found.items() if said}}))
+    part.replace(path)
+
+
 def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from.
 
@@ -213,5 +246,5 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
             download(MICHIGAN_OSM, target)
 
     with ThreadPoolExecutor(5) as pool:
-        for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs)]:
+        for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs), pool.submit(fetch_alerts, cache)]:
             done.result()

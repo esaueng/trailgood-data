@@ -1,0 +1,211 @@
+"""What the National Park Service says on the pages of its parks: which alerts are in force, and what each of them closes.
+
+Every rule here is strict about a closure of a whole park or trail. What it does not understand becomes a note, never a fact.
+"""
+
+import re
+from calendar import month_abbr, month_name
+from datetime import datetime
+from typing import NamedTuple
+from zoneinfo import ZoneInfo
+
+from .claims import plain
+
+# Each park with the name of its outline in OpenStreetMap, and the one region with its trails. Isle Royale's outline has an office
+# in Houghton in it too, which is not on the island.
+PARKS = {
+    "isro": ("Isle Royale National Park", "isle-royale"),
+    "kewe": ("Keweenaw National Historical Park", "western-upper-peninsula"),
+    "piro": ("Pictured Rocks National Lakeshore (Federal Unit)", "central-upper-peninsula"),
+    "rira": ("River Raisin National Battlefield Park", "southeast-michigan"),
+    "slbe": ("Sleeping Bear Dunes National Lakeshore", "grand-traverse"),
+}
+ISLANDS = {"isro"}  # where all islands are the whole park
+MICHIGAN = ZoneInfo("America/Detroit")  # where all five are
+LONGEST = 10_000  # characters of an alert. The longest so far has about 600
+TEXTS = ("title", "description", "category", "start_date", "end_date", "road_closure_event_type", "road_closure_road_names")
+
+# In a sentence, one character stands for each name that we know: the first for the park, the others for trails and roads.
+PARK, FIRST, LAST = "\ue000", 0xE001, 0xF8FF
+NAME = f"[{chr(FIRST)}-{chr(LAST)}]"
+NAMES = rf"{NAME}(?:(?:,? and|,? or|,| &)(?: the)? {NAME})*"
+
+MONTH = rf"({'|'.join([*month_name[1:], *month_abbr[1:], 'Sept'])})\.?"
+YEAR = r"(?:st|nd|rd|th)?\b(?:,? (\d{4}))?"
+DAY = rf"\b{MONTH} (\d{{1,2}}){YEAR}"
+SPAN = re.compile(rf"(\bbetween )?(?:\bfrom )?{DAY}(?(1) and |(?: ?[-\u2013\u2014] ?| (?:to|through|thru|until) ))(?:{MONTH} )?(\d{{1,2}}){YEAR}", re.IGNORECASE)
+
+CLOSING = r"\bclos(?:e|es|ed|ing|ure|ures)\b"
+PEOPLE = r"(?:(?:all|the|any|general|park) )*(?:hik|walk|foot|pedestrian|visit|public|everyone|access|entry|use\b)(?!\w* (?:vehic|motor|car))"
+IS = r"(?: (?:is|are|remains?|has been|have been|will remain)\b)?(?: (?:now|currently|temporarily|fully|completely|also|still|again|officially)\b)*"
+PLACE = rf"(?:{PARK}|\b(?:national )?(?:park|lakeshore|battlefield)\b)"
+WHOLE = (
+    rf"(?:^|.*(?:,|\bthat|:| [-\u2013\u2014]) )(?:(?:the|all|of|entire|whole) )*"
+    rf"(?:{PLACE}(?:(?:'s)? grounds)?(?:,? and [^.;:]+?(?= (?:are|remain|have been)\b))?%s){IS} closed\b"
+)
+# What may follow, for the closure to be one for everyone at all hours.
+FOR_ALL = rf"(?:$| ?[.!,]| to {PEOPLE}| (?:until|through|since|due|because|annually|indefinitely)\b| for the (?:season|winter|year)\b)"
+OPEN = (
+    rf"(?:{PLACE}|{NAME}|\b(?:grounds|trails?|islands?|areas?|backcountry|wilderness|beach(?:es)?|rest)\b).*"
+    rf"\b(?:is|are|remains?|stays?|will (?:be|remain|stay))(?: \w+)? (?:open|accessible)\b(?! again\b)|\bopen (?:to|for) {PEOPLE}"
+)
+DOUBT = r"\b(?:open|except\w*|unless|only|if|when|whenever|once)\b"
+HOURS = (
+    r"\b(?:(?:over)?night(?:ly)?|daily|hours?|noon|midnight|sunset|sunrise|dusk|dawn|weekends?|weekdays?|holidays?|to(?:day|night|morrow)|times"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|\d+ ?[ap]\.?m)\b"
+)
+PART = (
+    r"\b(?:sections?|segments?|portions?|parts?|partial(?:ly)?|stretch(?:es)?|half|ends?|bridges?|boardwalks?|stair\w*|steps|platforms?|between|from|beyond"
+    r"|near|past|on|along|at(?! this time)|(?:north|south|east|west)\w*|miles?|feet|yards)\b"
+)
+FACILITY = (
+    r"\b(?:centers?|centres?|offices?|headquarters|museums?|stores?|buildings?|campgrounds?|campsites?|shelters?|parking|lots?|trailheads?|restrooms?|toilets?"
+    r"|docks?|ramps?|launch(?:es)?|overlooks?|access|roads?|drives?|highways?|streets?)\b"
+)
+# What a closure is about that is no trail of ours, nor the park. A single trail has a name, and none that we know.
+ELSEWHERE = rf"(?i:{FACILITY}|\b(?:trail|loop|path|bridge)\b)|\b(?:[HM]|US)-\d+"
+ROAD = r"\b(?:Road|Rd|Drive|Street|Avenue|Highway|Lane|Boulevard)$"
+# What makes another name of a name, before or after it.
+LONGER = r" (?:Trail|Loop|Path|Extension|Connector|Spur|Road|Rd|Drive|Street|Campground|Trailhead|Parking|Access|Overlook|Beach|Lake|Visitor)\b| \((?-i:[A-Z0-9])|[\w/-]"
+LINKING = {"the", "a", "an", "all", "both", "of", "on", "at", "to", "and", "or", "for", "in", "along", "near", "closed", "closure", "temporary"}
+
+
+class Alert(NamedTuple):
+    """An alert in force. Names are as `key` has them."""
+
+    note: str
+    status: str
+    whole: bool  # the park is closed to everyone
+    trails: dict[str, bool]  # those that it closes, and whether that may be only a part of one
+    about: frozenset[str]  # other trails and roads that a closure is about
+    everyone: bool  # nobody can tell which trails a closure is about
+
+
+def moment(text: str | None) -> datetime | None:
+    """A date like "November, 01 2026 00:00:00", in Michigan. An empty one is open."""
+    return datetime.strptime(text, "%B, %d %Y %H:%M:%S").replace(tzinfo=MICHIGAN) if text else None
+
+
+def check(code: str, alerts) -> None:
+    """Raises unless this is the list of alerts of that park."""
+    if not isinstance(alerts, list):
+        raise ValueError(f"{code}: no list of alerts")
+    for a in alerts:
+        if a["site_code"] != code or not all(isinstance(a[k], str | None) for k in TEXTS) or a["is_active"] not in (0, 1):
+            raise ValueError(f"{code}: an alert is not as expected")
+        if sum(len(a[k] or "") for k in TEXTS) > LONGEST:
+            raise ValueError(f"{code}: an alert is far longer than any before")
+        moment(a["start_date"]), moment(a["end_date"])
+
+
+def in_force(alert: dict, now: datetime) -> bool:
+    start, end = moment(alert["start_date"]), moment(alert["end_date"])
+    return bool(alert["is_active"]) and (start is None or start <= now) and (end is None or now <= end)
+
+
+def key(name: str) -> str:
+    """A name without what is only another way to write it."""
+    return " ".join(name.replace("\u2019", "'").split()).casefold()
+
+
+def is_road(name: str) -> bool:
+    return bool(re.search(ROAD, name, re.IGNORECASE))
+
+
+def words(text: str | None) -> str:
+    """The plain text, on one line."""
+    return " ".join(re.sub(r"[\ue000-\uf8ff]", "", plain(text or "").replace("\u2019", "'")).split())
+
+
+def note_of(alert: dict) -> str:
+    title, text = (" ".join(plain(alert[k] or "").split()) for k in ("title", "description"))
+    return "National Park Service: " + " ".join(x for x in (title if re.search(r"[.!?:]$", title) or not text else f"{title}.", text) if x)
+
+
+def in_span(sentence: str, now: datetime) -> bool:
+    """Whether today is one of the days that a sentence gives, such as "From November 1 - April 15 annually", if it gives any."""
+
+    def day(month: str, number: str) -> tuple[int, int]:
+        return [m.casefold() for m in month_abbr].index(month[:3].casefold()), int(number)
+
+    today, spans = (now.year, now.month, now.day), []
+    for _, month, first, year, month_too, last, year_too in SPAN.findall(sentence):
+        start, end = day(month, first), day(month_too or month, last)
+        turn = int(end < start)  # 1 when it goes over New Year
+        if year or year_too:
+            begun = int(year) if year else int(year_too) - turn
+        else:  # every year, so the one that began last
+            begun = now.year - int(today[1:] < start)
+        spans.append((begun, *start) <= today <= (int(year_too) if year_too else begun + turn, *end))
+    return any(spans) or not spans
+
+
+def marked(text: str, park: str, names: list[str]) -> str:
+    """The text with a character for each name, the longest first, so that no name is found in a longer one."""
+    park = key(park)
+    short = re.sub(r" national .*", "", park)
+    for name in sorted({*names, park, short}, key=len, reverse=True):
+        mark = PARK if name in (park, short) and name not in names else chr(FIRST + names.index(name))
+
+        def put(m, mark=mark) -> str:
+            before = re.search(r"([\w'-]+) $", m.string[: m.start()])
+            longer = mark != PARK and before and before[1][0].isupper() and before[1].casefold() not in LINKING
+            return m[0] if longer or m[0][0].islower() else mark
+
+        text = re.sub(rf"(?<![\w-]){re.escape(name)}(?!{LONGER if mark != PARK else '[\\w-]'})", put, text, flags=re.IGNORECASE)
+    return text
+
+
+def closed_in(clause: str) -> str:
+    """The marks of the trails that a part of a sentence says are closed."""
+    direct = re.search(rf"^(.*?)({NAMES})(?:, [^,;:]+,)?((?:(?!{NAME}|[,;:]).)*?)(?: will be)?{IS} closed\b(?! to (?!{PEOPLE}))", clause, re.IGNORECASE)
+    if direct:
+        before, names, between = direct.groups()
+        near = re.split(r", |\band |\bthat ", before)[-1]
+        no = re.search(rf"{FACILITY}|\b(?:not|never|longer|open|reopen\w*|may|might|could|was|were)\b", f"{near} {between}", re.IGNORECASE)
+        return "" if no else names
+    turned = re.search(rf"^(.*?)\b(?:clos(?:ure|ures|ing)(?: of| on| along|:)|closed(?: on| along|:))(?: the)? ({NAMES})|^(.*?)({NAMES}) closures?\b", clause, re.IGNORECASE)
+    if turned and not re.search(FACILITY, turned[1] or turned[3] or "", re.IGNORECASE):
+        return turned[2] or turned[4]
+    return ""
+
+
+def read(alert: dict, code: str, trails: set[str], roads: set[str], now: datetime) -> Alert | None:
+    """What an alert closes now, or None when it is about no closure. `trails` and `roads` are those of the park, as `key` has them."""
+    park = re.sub(r" \(.*", "", PARKS[code][0])
+    texts = [words(t) for x in (alert["title"], alert["description"]) for t in re.split(r"\n\s*\n", x or "")]
+    known = [n for n in sorted(trails | roads) if " " in n and n in key(" ".join(texts))]
+    sentences = [s for t in texts for s in re.split(r"(?<=[.!?])\s+", marked(t, park, known))]
+    closing = [s for s in sentences if re.search(CLOSING, s, re.IGNORECASE)]
+    is_open = any(re.search(OPEN, s, re.IGNORECASE) for s in sentences)
+    whole, doubt, partly, found, about = False, False, is_open, "", set()
+    islands = r"|all (?:of )?(?:the )?(?:park )?islands" if code in ISLANDS else ""
+    for s in closing:
+        rest, today = " ".join(SPAN.sub(" ", s).split()), in_span(s, now)
+        dated = re.search(DAY, re.sub(rf"\b(?:until|through|since) {DAY}", "", rest, flags=re.IGNORECASE), re.IGNORECASE)
+        later = re.search(r"\bwill be closed\b", rest, re.IGNORECASE) and rest == s
+        unsure = bool(dated or later or re.search(HOURS, rest, re.IGNORECASE))
+        rest = re.sub(r"\bwill be closed\b", "is closed", rest, flags=re.IGNORECASE) if not later else rest
+        if re.search(WHOLE % islands, rest, re.IGNORECASE):
+            if today and not unsure and not is_open and not re.search(DOUBT, rest, re.IGNORECASE) and re.search((WHOLE % islands) + FOR_ALL, rest, re.IGNORECASE):
+                whole = True
+            else:
+                doubt = True
+        for clause in re.split(r"; | but | while | however | although ", rest) if today else []:
+            found += closed_in(clause)
+        partly |= unsure or bool(re.search(PART, rest, re.IGNORECASE))
+        about |= {known[ord(c) - FIRST] for c in re.findall(NAME, s)}
+    shut = {n for c in re.findall(NAME, found) if (n := known[ord(c) - FIRST]) in trails}
+    on_road = (alert["road_closure_event_type"] or "no") != "no" or bool(alert["road_closure_road_names"])
+    if not (whole or shut or on_road or "closure" in (alert["category"] or "").casefold()):
+        return None
+    given = {key(n) for n in re.split(r"[,;]", words(alert["road_closure_road_names"])) if n.strip()}
+    elsewhere = bool(given) or bool(closing) and all(re.search(ELSEWHERE, s) and not re.search(r"\b[Tt]rails\b", s) for s in closing)
+    return Alert(
+        note=note_of(alert),
+        status="Park Closure" if alert["category"] == "Park Closure" else "Closed",
+        whole=whole,
+        trails={} if whole else dict.fromkeys(sorted(shut), partly),
+        about=frozenset((about | given) - shut),
+        everyone=not whole and (doubt or not (about or elsewhere)),
+    )

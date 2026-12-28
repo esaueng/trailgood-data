@@ -132,3 +132,15 @@ def test_a_copy_that_gets_too_old_is_reported_until_that_is_published(tmp_path, 
     assert said(16, 17) == ""
     # Nothing is published during a hold. Each of its issues says it, as a person can publish any of them by hand.
     assert all("Old copies" in said(15, day, listed=10) for day in (16, 17))
+
+
+def test_closures_that_are_missing_with_their_source_are_not_called_open(tmp_path, capsys):
+    old, new, report = tmp_path / "old", tmp_path / "new", tmp_path / "changes.md"
+    read = {"dnr_closures": "2026-12-28T09:30:00+00:00", "nps_isro": "2026-12-28T09:30:00+00:00"}
+    for folder, dates, status in ((old, read, "closed"), (new, {"dnr_closures": read["dnr_closures"]}, "unknown")):
+        (folder / "r").mkdir(parents=True)
+        (folder / "r" / "hikes.json").write_text(json.dumps(data(hike(status)) | {"retrieved": dates}))
+        (folder / "r" / "closures.geojson").write_text(json.dumps(NONE))
+    changes.main(old, new, report)
+    assert "`closed` → `unknown`" in report.read_text()
+    assert "- `nps_isro` could not be read, and there is no copy of it. Its closures are missing\n" in report.read_text()
