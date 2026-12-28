@@ -1,6 +1,7 @@
 """Publishing the files for the app, with a made-up GitHub."""
 
 import base64
+import gzip
 import hashlib
 import json
 import subprocess
@@ -10,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from trailgood import ed25519, edition, publish
+from trailgood.files import squeezed as files_squeezed
 
 SEED = bytes(range(32))
 PUBLIC = ed25519.public_key(SEED)
@@ -71,7 +73,7 @@ def made(tmp_path):
     (maps / "east").mkdir(parents=True)
     app.mkdir()
 
-    def make(**content):
+    def make(lines=False, **content):
         def one(kind, ending, region=None):
             data = content.get(kind, kind).encode()
             stem = f"{kind}-{region}" if region else kind
@@ -86,7 +88,8 @@ def made(tmp_path):
         manifest = tmp_path / "east" / "manifest.json"
         manifest.parent.mkdir(exist_ok=True)
         manifest.write_text("{}")
-        draft["regions"] = [{"id": "east", "hikes": 1, "manifest": edition.digest(manifest)} | {k: one(k, e, "east") for k, e in edition.REGIONAL.items()}]
+        kinds = edition.REGIONAL | (edition.OPTIONAL if lines else {})
+        draft["regions"] = [{"id": "east", "hikes": 1, "manifest": edition.digest(manifest)} | {k: one(k, e, "east") for k, e in kinds.items()}]
         return draft, edition.gather(draft, AREAS, app, maps)
 
     return make
@@ -408,6 +411,56 @@ def test_files_of_others_are_left_alone(made):
     github.files["index-2.json"] = {"id": 98, "name": "index-2.json", "size": 1, "state": "uploaded", "data": b"x"}
     published(github, *made(), AREAS, KEY, START)
     assert {"notes.txt", "index-2.json"} <= set(github.files)
+
+
+def test_height_lines_come_to_an_index_without_them(made):
+    github = GitHub()
+    published(github, *made(), AREAS, KEY, START)
+    before = current(github)
+    assert "contours" not in before["regions"][0]
+    github.done.clear()
+    draft, files = made(lines=True)
+    published(github, draft, files, AREAS, KEY, START + 60)
+    # Only the new file goes up, before the index, and what was there is as it was: an app that does not know it misses nothing.
+    lines = draft["regions"][0]["contours"]["name"]
+    assert lines.startswith("contours-east-") and publish.OURS.fullmatch(lines)
+    assert [name for step, name in github.done if step == "upload"] == [lines, publish.NEXT] and complete(github)
+    after = current(github)
+    assert [list(r) for r in after["regions"]] == [[*before["regions"][0], "contours"]]
+    assert [{k: v for k, v in r.items() if k != "contours"} for r in after["regions"]] == before["regions"]
+    assert {k: after[k] for k in edition.WHOLE} == {k: before[k] for k in edition.WHOLE} and after["format"] == before["format"]
+    # The next edition without them, as something went wrong there: phones may still go by the last one.
+    published(github, *made(closures="a bridge is out"), AREAS, KEY, START + 120)
+    assert complete(github) and lines in github.files
+    published(github, *made(closures="and another"), AREAS, KEY, START + 21 * DAY)
+    published(github, *made(closures="open again"), AREAS, KEY, START + 42 * DAY)
+    assert complete(github) and lines not in github.files
+
+
+def test_a_file_that_tells_where_it_was_made_is_not_published(made, tmp_path):
+    draft, _ = made()
+    app, maps = tmp_path / "app", tmp_path / "maps"
+
+    def archive(about):
+        text = gzip.compress(json.dumps(about).encode(), mtime=0)
+        head = b"PMTiles\x03" + (127).to_bytes(8, "little") + bytes(8) + (127).to_bytes(8, "little") + len(text).to_bytes(8, "little")
+        return head.ljust(127, b"\0") + text
+
+    def gathered(kind, data):
+        path = edition.stored(maps, kind, "east")
+        path.write_bytes(data)
+        regions = [draft["regions"][0] | {kind: edition.about(path, f"{kind}-east", "pmtiles")}]
+        return edition.gather(draft | {"regions": regions}, AREAS, app, maps)
+
+    assert gathered("contours", archive({"attribution": '<a href="https://mapterhorn.com/home/attribution">Mapterhorn</a>'}))
+    for told in ("tippecanoe -o /Users/someone/build/out.pmtiles", "/home/runner/work/x", "C:\\\\Users\\\\someone", "file:///opt/x", "a,/private/tmp/x"):
+        with pytest.raises(ValueError, match="contours-east: the file names a folder"):
+            gathered("contours", archive({"generator_options": told}))
+    named = app / "closures"
+    named.write_bytes(files_squeezed(b'{"note": "see /Users/someone/notes.txt"}'))
+    assert edition.tells_place(named)
+    named.write_bytes(files_squeezed(b'{"note": "https://example.org/Users/12 and https://x.gov/home/ or km/home/ and and/or"}'))
+    assert not edition.tells_place(named)
 
 
 def test_only_what_the_build_wrote_down_is_published(made, tmp_path):

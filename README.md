@@ -78,13 +78,15 @@ that name never changes. `.gz` files are gzip.
 | `closures-*.json.gz` | What is known about closures, for the whole state | twice a day |
 | `trails-<region>-*.json.gz` | `hikes.geojson` of the region without `access`, `digest` and dates, and [heights](#heights-along-the-trails) along its trails | with a hike of that region, or the height model |
 | `basemap-<region>-*.pmtiles`, `terrain-<region>-*.pmtiles` | The maps of the pack | once a week |
+| `contours-<region>-*.pmtiles` | [Height lines](#height-lines) of the region, for a mountain map | seldom, with the elevation |
 | `overview-*.pmtiles` | One base map of all Michigan, zoom 0 to 9 | once a week |
 | `attribution-*.txt` | Who to credit. An app has to show it | seldom |
 
 **The payload** has `format` (1), `edition` (when the data was built, as Unix seconds: never
 go back to a lower one), `published` (when it went out, which can be later), the files
 `catalog`, `closures`, `attribution` and `overview`, and `regions`, each with `id`, `name`, `counties`, `bbox`, the number of
-`hikes` and the files `trails`, `basemap` and `terrain`. A file is `{"name", "bytes", "sha256"}`, of the file as downloaded.
+`hikes` and the files `trails`, `basemap` and `terrain`, and `contours` where there are any. More kinds of files can come: pass
+over the ones you don't know. A file is `{"name", "bytes", "sha256"}`, of the file as downloaded.
 Check the signature before reading the payload, and the size and SHA-256 of every file before using it. The signature is
 Ed25519, with a key whose public half is in `keys/<key>.pub`: 32 bytes as base64. Ignore signatures with a key you don't know.
 
@@ -124,6 +126,25 @@ lists of `[lon, lat]`, like [`closures.geojson`](#closed-and-rerouted-sections).
 
 **A region's trails** change only with a route, a fact or a height. One label can still change with a closure: `checked` ends, as the review was
 also about closures.
+
+### Height lines
+
+`python -m trailgood.contours` draws them from the elevation of the regions, and `build` does it too. They are only as good as that
+elevation, which is a model with a height about every 14 m: say "about" with every height, and never lead anyone by them.
+
+- One file per region, 2 to 22 MB, together 128 MB for the state. It covers the same tiles as the region's elevation.
+- The layer `ft` has a line every 20 ft, the layer `m` one every 10 m. `e` is the height in that unit. Every fifth line is a strong one:
+  `e` divides by 100 in `ft`, by 50 in `m`.
+- Zooms 11 and 12 have only the strong lines, zoom 13 has all of them.
+- `also` is there when other regions have the same line. It holds the ids of those that are to draw it instead, like `|au-sable|straits|`.
+  Whoever has the lines of several regions leaves out a line when `also` names one of them, bars included, and so draws every line once.
+- There are none over the Great Lakes. `lakes/great-lakes.geojson` says where these are, up to 30 m from the shore. It was made with
+  `python -m trailgood.contours lakes` and is kept here, so that a new base map does not change every line. Other lakes can have
+  lines where the model is rough: draw water over them.
+
+Lines are drawn again only when the elevation around them, the lakes or `VERSION` in `trailgood/contours.py` changed. The daily check finds
+that out in a second, and gets the lines from its cache otherwise. All of them take about 3 minutes there, at most 8. When that fails, the
+index goes out with the lines from before, or without `contours` for a region that has none.
 
 ### Heights along the trails
 
@@ -391,6 +412,7 @@ Such a line is held to the same checks as any other, and its closures count.
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
 | `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. Where a map prints a length at each stretch of a trail, the quote has all of them and `miles` is their `sum`. `left_out` says which were not used, and why, and may have a `remark` for the hike |
+| `lakes/` | Where the [height lines](#height-lines) stop at the Great Lakes |
 | `keys/` | The public keys that the indexes for the app can be signed with |
 | `cloudflare/` | The job that copies every edition to [the app's own server](#the-apps-own-server) |
 | `weather/` | The outlines of the zones and counties that weather alerts name, made by `python -m trailgood.areas` |
@@ -447,11 +469,11 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |
 | [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
 | [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines | ODbL |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines, the shores of the Great Lakes | ODbL |
 | [Michigan DNR land parcels](https://www.arcgis.com/home/item.html?id=01fdcbcb99d74265aa6a9147a5fdc7f9) | Telling which paths without a name are on state land | Public record, no restriction on use or redistribution |
 | [USGS Protected Areas Database, PAD-US 4.1](https://www.arcgis.com/home/item.html?id=a516f406610b42d8a755c25665324201) | The same for federal land and for the parks and forests of towns and counties | Public domain |
 | [Protomaps](https://protomaps.com/) | Offline base map | ODbL |
-| [Mapterhorn](https://mapterhorn.com/attribution) | Elevation: `climb_ft`, `low_ft`, `high_ft` and the heights for an app. In the United States it is made from the elevation models of the USGS | See its attribution page |
+| [Mapterhorn](https://mapterhorn.com/attribution) | Elevation: `climb_ft`, `low_ft`, `high_ft`, and the heights and height lines for an app. In the United States it is made from the elevation models of the USGS | See its attribution page |
 | [National Weather Service](https://www.weather.gov/disclaimer), a part of NOAA | [Weather](#weather-for-an-app): forecast, rain map, alerts | Public domain. What was changed must not be called official |
 
 [SOURCES.md](SOURCES.md) lists every other source looked at, with its terms.

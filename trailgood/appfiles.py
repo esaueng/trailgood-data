@@ -3,7 +3,7 @@
 `python -m trailgood build` makes the files in out/app. With them:
 
 python -m trailgood.appfiles overview                  downloads the map of all Michigan, which is only for the app
-python -m trailgood.appfiles make                      once more what the last build made for the app
+python -m trailgood.appfiles make                      once more what the last build made for the app, with the height lines there are
 python -m trailgood.appfiles lay-out OUT               a complete edition of the last build, signed with a throwaway key
 python -m trailgood.appfiles bundle OUT                what goes into the app, from the published edition
 python -m trailgood.appfiles bundle OUT --from FOLDER  the same, from an edition that was laid out
@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from . import ed25519, edition, heights, pack, sources
+from . import contours, ed25519, edition, heights, pack, sources
 from .files import CACHE, OUT, ROOT, TEST_KEY, encoded, place, squeezed, throwaway
 from .output import CREDIT
 
@@ -86,10 +86,16 @@ def overview(cache: Path = CACHE) -> None:
     new.replace(cache / "overview.pmtiles")
 
 
-def after_build() -> str:
-    """Only after a build of every region, as the app gets all of them in one edition."""
+def after_build(draw: bool = True) -> str:
+    """Only after a build of every region, as the app gets all of them in one edition. With `draw` also the height lines that are
+    missing or old."""
     if not (OUT / edition.BUILT).exists():
         raise RuntimeError("Run `python -m trailgood build` for all regions first.")
+    if draw:
+        try:
+            print("\n".join(contours.make()))
+        except Exception as error:  # whatever is wrong with them: those from before go on, or none
+            print(f"Going on without new height lines: {error!r}")
     draft = make(edition.regions(ROOT), OUT, CACHE)
     small = sum(f["bytes"] for f in edition.files(draft, maps=False))
     return f"app: {sum(r['hikes'] for r in draft['regions'])} hikes, {small / 1e6:.1f} MB without the maps of the regions"
@@ -146,6 +152,8 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
         files |= {kind: map_file(kind, region) for kind in ("basemap", "terrain")}
         if any(files[Path(name).stem]["sha256"] != manifest["files"][name]["sha256"] for name in pack.MAPS):
             raise RuntimeError(f"{region}: these are not the maps that the build used")
+        # Not a map of the pack, and no reason to keep the closures back.
+        files |= {kind: map_file(kind, region) for kind in edition.OPTIONAL if edition.stored(maps, kind, region).exists()}
         built.append({"id": region, "hikes": len(lasting), "manifest": edition.digest(out / region / "manifest.json")} | files)
     if len(closures) != len(catalog):  # `build` looks for this first
         raise RuntimeError("More than one hike has the same id")
@@ -158,6 +166,7 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
         "overview": map_file("overview"),
         "regions": built,
     }
+    edition.gather(draft, areas, app, maps)  # what would stop the job that publishes stops this one
     (app / edition.DRAFT).write_text(json.dumps(draft, indent=1))
     return draft
 
@@ -223,7 +232,7 @@ def main() -> None:
     if args.step == "overview":
         overview()
     elif args.step == "make":
-        print(after_build())
+        print(after_build(draw=False))
     elif args.step == "lay-out":
         number = lay_out(args.out, OUT, CACHE)
         print(f"Edition {number} is in {args.out}, signed with a throwaway key. Never put {TEST_KEY}.pub into an app that others get.")

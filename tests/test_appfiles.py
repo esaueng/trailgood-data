@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import shapely
 
-from trailgood import appfiles, edition, output, pack
+from trailgood import appfiles, contours, edition, output, pack
 
 AREAS = [{"id": i, "name": i.upper(), "counties": ["C"], "bbox": [-84, 44, -83, 46]} for i in ("east", "west")]
 READ = {"dnr_closures": "2026-12-27T09:00:00+00:00", "also_ottawa": "2026-12-20T09:00:00+00:00"}
@@ -273,6 +273,33 @@ def test_an_edition_can_be_laid_out_and_bundled(build, root):
     (folder / draft["catalog"]["name"]).write_text("damaged")
     with pytest.raises(ValueError, match="damaged"):
         appfiles.bundle(root / "other", folder, root)
+
+
+def test_height_lines_are_in_the_index_but_not_in_the_app(build, root):
+    without, _ = build()
+    (root / "maps" / "west" / "contours.pmtiles").write_text("lines of west")
+    draft, _ = build(built=1_800_000_060)
+    east, west = draft["regions"]
+    assert "contours" not in east and west.pop("contours")["name"].startswith("contours-west-")
+    assert draft["regions"] == without["regions"]  # everything else is as it was, the pack of the region too
+    appfiles.lay_out(root / "edition", root / "out", root / "maps", root)
+    body = edition.read((root / "edition" / edition.INDEX).read_bytes(), root / "edition")
+    assert [list(r)[5:] for r in body["regions"]] == [["trails", "basemap", "terrain"], ["trails", "basemap", "terrain", "contours"]]
+    assert (root / "edition" / body["regions"][1]["contours"]["name"]).read_text() == "lines of west"
+    appfiles.bundle(root / "bundle", root / "edition", root)
+    assert not list((root / "bundle").glob("contours*"))
+
+
+def test_an_edition_goes_out_when_the_lines_cannot_be_drawn(build, root, monkeypatch, capsys):
+    build()  # the terrain here is not one
+    for name, value in (("OUT", root / "out"), ("CACHE", root / "maps"), ("ROOT", root)):
+        monkeypatch.setattr(appfiles, name, value)
+    monkeypatch.setattr(appfiles.contours, "make", lambda: contours_of(root))
+    assert "2 hikes" in appfiles.after_build() and "Going on without new height lines" in capsys.readouterr().out
+
+
+def contours_of(root):
+    return contours.make(root / "maps", root)
 
 
 def test_an_index_that_no_known_key_signed_is_refused(build, root):

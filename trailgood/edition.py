@@ -4,6 +4,7 @@ Only the standard library, as the job that publishes installs nothing.
 """
 
 import base64
+import gzip
 import hashlib
 import json
 import re
@@ -18,7 +19,12 @@ DRAFT = "files.json"  # what a build made, before anyone signs it
 BUILT = "built.json"  # when all regions were built, as Unix seconds. Written by that build, and by nothing after it
 WHOLE = {"catalog": "json.gz", "closures": "json.gz", "attribution": "txt", "overview": "pmtiles"}
 REGIONAL = {"trails": "json.gz", "basemap": "pmtiles", "terrain": "pmtiles"}
+# A region can be without these: no index had them at first, and nothing wrong with them may keep closures from going out. An app
+# that does not know them reads the index all the same.
+OPTIONAL = {"contours": "pmtiles"}
 HEX = re.compile(r"[0-9a-f]{64}")
+# A place on the computer that a file was made on, which is nobody's business. In an address a name stands before the first slash.
+PLACE = re.compile(rb"(?<![\w.~%:/-])/(Users|home|private|root|tmp|var/folders|Volumes|mnt)/|file:/|[A-Z]:\\+Users\\", re.IGNORECASE)
 KEY_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
@@ -31,6 +37,25 @@ def about(path: Path, stem: str, ending: str) -> dict:
     """What the index says about a file. Its name comes from its content, so what has a name never changes."""
     found = digest(path)
     return {"name": f"{stem}-{found[:16]}.{ending}", "bytes": path.stat().st_size, "sha256": found}
+
+
+def tells_place(path: Path) -> bool:
+    """Whether a file says where it was made: a text anywhere, and a map in what it says about itself."""
+    if path.suffix == ".pmtiles":
+        with path.open("rb") as f:
+            head = f.read(127)
+            if head[:7] != b"PMTiles":  # not one, which is for others to find out
+                return False
+            f.seek(int.from_bytes(head[24:32], "little"))
+            text = f.read(int.from_bytes(head[32:40], "little"))
+    else:
+        text = path.read_bytes()
+    return PLACE.search(gzip.decompress(text) if text[:2] == b"\x1f\x8b" else text) is not None
+
+
+def kinds(region: dict) -> dict[str, str]:
+    """The kinds of files that a region has, in a draft or in an index."""
+    return REGIONAL | {kind: ending for kind, ending in OPTIONAL.items() if kind in region}
 
 
 def manifest(out: Path, region: str) -> dict:
@@ -62,6 +87,8 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
         path = stored(maps, kind, region) if ending == "pmtiles" else app / file["name"]
         if about(path, stem, ending) != file:
             raise ValueError(f"{stem}: this is not the file that the build used")
+        if tells_place(path):
+            raise ValueError(f"{stem}: the file names a folder of the computer that it was made on")
         return file["name"], path
 
     if type(draft["edition"]) is not int:
@@ -73,7 +100,7 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
         if not path.exists() or digest(path) != r["manifest"]:
             raise ValueError(f"{r['id']} is of another build than the files for the app. Make these again.")
     found = [one(draft[kind], kind, ending) for kind, ending in WHOLE.items()]
-    found += [one(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in REGIONAL.items()]
+    found += [one(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in kinds(r).items()]
     return dict(found)
 
 
@@ -82,7 +109,7 @@ def payload(draft: dict, areas: list[dict], now: float) -> bytes:
     body = {"format": FORMAT, "edition": draft["edition"], "published": datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
     body |= {kind: draft[kind] for kind in WHOLE}
     body["regions"] = [
-        {k: area[k] for k in ("id", "name", "counties", "bbox")} | {k: built[k] for k in ("hikes", *REGIONAL)}
+        {k: area[k] for k in ("id", "name", "counties", "bbox")} | {k: built[k] for k in ("hikes", *kinds(built))}
         for area, built in zip(areas, draft["regions"], strict=True)
     ]
     return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
@@ -134,8 +161,8 @@ def public_key(keys: Path, key_id: str) -> bytes:
 
 def files(body: dict, maps: bool = True) -> list[dict]:
     """The files an index names, or only those that are no map of a region."""
-    kinds = [k for k in REGIONAL if maps or REGIONAL[k] != "pmtiles"]
-    return [body[kind] for kind in WHOLE] + [r[kind] for r in body["regions"] for kind in kinds]
+    regional = [r[kind] for r in body["regions"] for kind, ending in kinds(r).items() if maps or ending != "pmtiles"]
+    return [body[kind] for kind in WHOLE] + regional
 
 
 def _text(data: bytes) -> str:
