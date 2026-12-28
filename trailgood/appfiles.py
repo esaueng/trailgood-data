@@ -30,7 +30,7 @@ from .output import CREDIT
 from .steps import CACHE, OUT, ROOT
 
 FACTS = (
-    "name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "ends_apart_m", "climb_ft", "surface", "confidence",
+    "name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "ends_apart_m", "climb_ft", "climb_back_ft", "surface", "confidence",
 )  # fmt: skip
 # What changes without a change of the trail. The digest is also about closures.
 VARIES = ("access", "digest")
@@ -161,7 +161,7 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
         head = {"type": "FeatureCollection", "region": region, "license": trails["license"], "attribution": CREDIT}
         known, climbs = heights.of_region(region, lasting, maps, [other["id"] for other in areas]) or ({}, {})
         for f in lasting:
-            f["properties"]["climb_ft"] = climbs.get(f["id"], f["properties"]["climb_ft"])
+            f["properties"] |= {"climb_back_ft": None} | climbs.get(f["id"], {})
         catalog += [in_catalog(region, f) for f in lasting]
         files = {"trails": save(f"trails-{region}", head | {"features": lasting} | ({"heights": known} if known else {}))}
         files |= {kind: map_file(kind, region) for kind in ("basemap", "terrain")}

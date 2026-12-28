@@ -91,6 +91,8 @@ newer one: publishing refuses anything built before what is out.
 
 **The catalog** is `{"hikes": [...]}`. Its fields mean the same as [below](#fields-worth-knowing). In addition:
 
+- `climb_back_ft`: for `one_way`, the climb of the same way back, estimated like `climb_ft`. There and back climbs the sum of both. `null` when it is
+  not known, and for every other shape. The trails of a region have it too.
 - `point`: `[lon, lat]` of a point of the trail itself: the one nearest to the nearest mapped parking, or without parking within
   200 m, nearest to the middle of the trail's `bbox`. It can lie between two corners of the line. It is not a trailhead, and nobody says that one may enter there.
 - `bbox`: `[west, south, east, north]` of the full route.

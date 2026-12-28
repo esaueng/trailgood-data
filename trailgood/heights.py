@@ -189,10 +189,11 @@ def of_hikes(features: list[dict], ways: list[dict], ground: Ground, called: dic
     return {owner: " ".join(found) for owner, found in texts.items() if any(found)}
 
 
-def climbs_of(features: list[dict], ways: list[dict], ground: Ground, called: dict[str, set]) -> dict[str, float]:
-    """`climb_ft` of the walks where a bridge or tunnel changes it, by their id. The build counts the ground under a bridge.
+def climbs_of(features: list[dict], ways: list[dict], ground: Ground, called: dict[str, set]) -> dict[str, dict]:
+    """What to change in the properties of hikes, by their id: `climb_ft` of the walks where a bridge or tunnel changes it, as the
+    build counts the ground under a bridge, and `climb_back_ft` of those that are walked back the same way.
 
-    For the rest it is the same as `climb` in the build: the same places along the same walk.
+    For the rest `climb_ft` is the same as `climb` in the build: the same places along the same walk.
     """
     walks, owners = [], []
     for f in features:
@@ -210,12 +211,15 @@ def climbs_of(features: list[dict], ways: list[dict], ground: Ground, called: di
     plain = ground(points)
     fixed = Decks(ways, lines, ground, [called.get(f["id"], set()) for f in owners]).applied(plain, points, which, at)
     found = {}
-    for i in np.unique(which[fixed != plain]):  # NaN is never equal, and is left out below
-        if not np.isnan(fixed[which == i]).any():
-            before, after = (round(climb(heights[which == i].tolist()) * FEET, -1) for heights in (plain, fixed))
-            if before != after:  # or else the rounding of its line would change some
-                found[owners[i]["id"]] = after
-    return found
+    for f, ground_only, heights in zip(owners, *(np.split(h, np.flatnonzero(np.diff(which)) + 1) for h in (plain, fixed)), strict=True):
+        if np.isnan(heights).any():
+            continue
+        before, there, back = (round(climb(h.tolist()) * FEET, -1) for h in (ground_only, heights, heights[::-1]))
+        # Only for a bridge, or else the rounding of its line would change some.
+        found[f["id"]] = {"climb_ft": there} if before != there else {}
+        if f["properties"]["shape"] == "one_way":
+            found[f["id"]]["climb_back_ft"] = back
+    return {name: change for name, change in found.items() if change}
 
 
 def ways_of(mapped: dict) -> list[dict]:

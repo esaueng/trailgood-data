@@ -57,8 +57,8 @@ def decoded(text):
     return [v / 2 for v in found]
 
 
-def feature(name, *lines, climb_ft=None):
-    return {"id": name, "properties": {"climb_ft": climb_ft}, "geometry": {"type": "MultiLineString", "coordinates": [line(*points) for points in lines]}}
+def feature(name, *lines, climb_ft=None, shape="loop"):
+    return {"id": name, "properties": {"climb_ft": climb_ft, "shape": shape}, "geometry": {"type": "MultiLineString", "coordinates": [line(*points) for points in lines]}}
 
 
 def on(ground, *lines, ways=(), called=()):
@@ -172,8 +172,18 @@ def test_the_climb_of_a_walk_goes_over_its_bridge():
 
     over, beside = [(-300, 0), (300, 0)], [(-300, 30), (300, 30)]
     hikes = [feature("over", over, climb_ft=70), feature("beside", beside, climb_ft=70), feature("unknown", over)]
-    assert heights.climbs_of(hikes, [way(1, (-50, 0), (50, 0), bridge="yes")], valley, {}) == {"over": 40}  # 12 m, less at the ends
+    assert heights.climbs_of(hikes, [way(1, (-50, 0), (50, 0), bridge="yes")], valley, {}) == {"over": {"climb_ft": 40}}  # 12 m, less at the ends
     assert heights.climbs_of(hikes, [], valley, {}) == {}
+
+
+def test_the_way_back_climbs_what_the_way_there_goes_down():
+    def ridge(points):  # 50 m up, then 20 m down
+        x = shapely.get_coordinates(points)[:, 0] - ORIGIN.x
+        return 200 + np.minimum((x + 1000) / 20, 50 - x / 50)
+
+    hikes = [feature(shape, [(-1000, 0), (1000, 0)], climb_ft=160, shape=shape) for shape in ("one_way", "near_loop")]
+    ((name, change),) = heights.climbs_of(hikes, [], ridge, {}).items()
+    assert name == "one_way" and set(change) == {"climb_back_ft"} and change["climb_back_ft"] == 60
 
 
 def test_unknown_is_not_zero():
