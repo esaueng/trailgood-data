@@ -34,7 +34,7 @@ MONTH = rf"({'|'.join([*month_name[1:], *month_abbr[1:], 'Sept'])})\.?"
 YEAR = r"(?:st|nd|rd|th)?\b(?:,? (\d{4}))?"
 DAY = rf"\b{MONTH} (\d{{1,2}}){YEAR}"
 SPAN = re.compile(rf"(\bbetween )?(?:\bfrom )?{DAY}(?(1) and |(?: ?[-\u2013\u2014] ?| (?:to|through|thru|until) ))(?:{MONTH} )?(\d{{1,2}}){YEAR}", re.IGNORECASE)
-START = re.compile(rf"\b(?:beginning|starting|effective|commencing|as of)(?: on)? {DAY}", re.IGNORECASE)
+START = re.compile(rf"\b(?:begin\w*|start\w*|effective|commenc\w*|as of)(?: \w+){{0,3}}? {DAY}", re.IGNORECASE)
 
 CLOSING = r"\bclos(?:e|es|ed|ing|ure|ures)\b"
 # The same word can be about what is near, as in "stay close" and "do not get close to bears".
@@ -61,7 +61,12 @@ OVER = (
 NOT_YET = r"\b(?:until|unless|if|when|whenever|will|to be|not|once(?! again))\b"
 OTHER_NAME = r"\b[A-Z][\w'-]+ (?:Trail|Loop|Path|Bridge|Beach|Island)\b"
 CLAUSES = r"; | but | while | however | although "
-DOUBT = r"\b(?:open|except\w*|unless|only|if|when|whenever|once)\b"
+MAYBE = (
+    r"\b(?:if|unless|when|whenever|only|except\w*|may(?! \d)|might|could|possibl[ey]|depend\w*|as needed|at times|sometimes|during|subject to"
+    r"|intermittent\w*|occasional\w*|periodic\w*|rolling)\b"
+)
+DOUBT = rf"\bopen\b|\bonce\b|{MAYBE}"
+WORK = r"\b(?:work|repairs?|construction|project|maintenance|crews?|burns?|closures?)\b"  # what a closure waits for
 HOURS = (
     r"\b(?:(?:over)?night(?:ly)?|daily|hours?|noon|midnight|sunset|sunrise|dusk|dawn|weekends?|weekdays?|holidays?|to(?:day|night|morrow)|times"
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|\d+ ?[ap]\.?m)\b"
@@ -87,6 +92,15 @@ SOME = (  # wherever an alert says it: then a trail is not closed from end to en
 MANY = r"\b(?:all|other|most|many|several|some)\b[^:;]*\btrails\b"
 WIDE = r"\b(?:trails|backcountry|wilderness|islands?|areas?|beach(?:es)?|shore(?:line)?|coast|dunes)\b"
 ROAD = r"\b(?:Road|Rd|Drive|Street|Avenue|Highway|Lane|Boulevard)$"
+# All that a sentence may say, without its dates, for a trail to be closed from end to end. It is one of these, or some of it stays open.
+WHY = r"(?:,? (?:due to|because|for|following|after|since|as|until|while|and)\b.*)?"
+SURE = (
+    rf"^(?:please note that |(?:due to|because of|for|following|after) [^,;:]+, )?(?:the |both )?{NAMES},?(?: (?:in|within|at) (?:the )?{PARK},?)?{IS}(?: be)?"
+    rf" closed(?: to {PEOPLE}\w*)?{WHY} ?[.!:]?$"
+    rf"|^(?:the )?(?:temporary |full )?(?:closure of|closed:)(?: the)? {NAMES}(?: (?:is|has been|remains) (?:extended|in (?:effect|place|force))\b.*)?{WHY} ?[.!]?$"
+    rf"|^(?:the )?{NAMES} (?:(?:temporary|full) )?closures?(?: extended)?(?: (?:is|has been|remains) (?:extended|in (?:effect|place|force))\b.*)?{WHY} ?[.!]?$"
+    rf"|^(?:the )?(?:following )?trails (?:are|have been) (?:temporarily )?closed(?: to {PEOPLE}\w*)?{WHY}: {NAMES} ?[.!]?$"
+)
 # What makes another name of a name, before or after it.
 LONGER = r" (?:Trail|Loop|Path|Extension|Connector|Spur|Road|Rd|Drive|Street|Campground|Trailhead|Parking|Access|Overlook|Beach|Lake|Visitor)\b| \((?-i:[A-Z0-9])|[\w/-]"
 LINKING = {"the", "a", "an", "all", "both", "of", "on", "at", "to", "and", "or", "for", "in", "along", "near", "closed", "closure", "temporary"}
@@ -144,8 +158,8 @@ def note_of(alert: dict) -> str:
     return "National Park Service: " + " ".join(x for x in (title if re.search(r"[.!?:]$", title) or not text else f"{title}.", text) if x)
 
 
-def in_span(sentence: str, now: datetime) -> bool:
-    """Whether today is one of the days that a sentence gives, such as "From November 1 - April 15 annually", if it gives any.
+def days(text: str, now: datetime) -> list[tuple[bool, bool]]:
+    """Whether today is one of the days of each time that a text gives, such as "From November 1 - April 15 annually", and whether that is yet to come.
 
     Of "starting January 4" without a year, it is the one that is nearest to today.
     """
@@ -153,20 +167,21 @@ def in_span(sentence: str, now: datetime) -> bool:
     def day(month: str, number: str) -> tuple[int, int]:
         return [m.casefold() for m in month_abbr].index(month[:3].casefold()), int(number)
 
-    today, spans = (now.year, now.month, now.day), []
-    for _, month, first, year, month_too, last, year_too in SPAN.findall(sentence):
+    today, found = (now.year, now.month, now.day), []
+    for _, month, first, year, month_too, last, year_too in SPAN.findall(text):
         start, end = day(month, first), day(month_too or month, last)
         turn = int(end < start)  # 1 when it goes over New Year
         if year or year_too:
             begun = int(year) if year else int(year_too) - turn
         else:  # every year, so the one that began last
             begun = now.year - int(today[1:] < start)
-        spans.append((begun, *start) <= today <= (int(year_too) if year_too else begun + turn, *end))
-    if not spans:
-        for month, first, year in START.findall(sentence):
-            years = [int(year)] if year else sorted((now.year + k for k in (-1, 0, 1)), key=lambda y: abs(y * 12 + day(month, first)[0] - now.year * 12 - now.month))
-            spans.append((years[0], *day(month, first)) <= today)
-    return any(spans) or not spans
+        inside = (begun, *start) <= today <= (int(year_too) if year_too else begun + turn, *end)
+        found.append((inside, (begun, *start) > today or not (year or year_too or inside)))  # a yearly one comes again
+    for month, first, year in START.findall(SPAN.sub(" ", text)):
+        start = day(month, first)
+        years = [int(year)] if year else sorted((now.year + k for k in (-1, 0, 1)), key=lambda y: abs(y * 12 + start[0] - now.year * 12 - now.month))
+        found.append(((years[0], *start) <= today, (years[0], *start) > today))
+    return found
 
 
 def marked(text: str, park: str, names: list[str]) -> str:
@@ -199,19 +214,28 @@ def closed_in(clause: str) -> str:
     return ""
 
 
-def over_in(sentences: list[str]) -> tuple[set[str], tuple[int, int], bool]:
-    """What these sentences say is no longer closed: the marks of names, where the last one without a name is, and whether it is the park."""
+def not_now(sentences: list[str], now: datetime) -> tuple[set[str], tuple[int, int], bool]:
+    """What these sentences say is no longer closed, or not yet: the marks of names, where the last one without a name is, and whether it is the park."""
     marks, last, park = set(), (-1, 0), False
-    for at, clause in (((i, k), c) for i, s in enumerate(sentences) for k, c in enumerate(re.split(CLAUSES, s))):
-        said = re.search(OVER, clause, re.IGNORECASE)
-        if not said or re.search(NOT_YET, clause[: said.start()], re.IGNORECASE):
-            continue
-        if names := re.findall(NAME, clause):
-            marks |= {*names}
-        elif re.search(PLACE, clause, re.IGNORECASE):
-            park = True
-        elif not re.search(rf"(?i:{FACILITY})|{OTHER_NAME}", clause):
-            last = at
+    for i, s in enumerate(sentences):
+        every = [today for today, _ in days(s, now)]
+        for k, clause in enumerate(re.split(CLAUSES, s)):
+            said, names, closing = re.search(OVER, clause, re.IGNORECASE), re.findall(NAME, clause), re.search(CLOSING, clause, re.IGNORECASE)
+            over, when = said and not re.search(NOT_YET, clause[: said.start()], re.IGNORECASE), days(clause, now)
+            if closing:
+                # A day in one part of a sentence is for the other parts too, when they have none. With two names, nobody knows whose it is.
+                in_time = (all if len({*names}) > 1 else any)(today for today, _ in when) if when else all(every)
+                over = over or not in_time or re.search(PLANNED, clause, re.IGNORECASE)
+            elif when and all(later for _, later in when):
+                over = over or re.search(WORK, clause, re.IGNORECASE)
+            if not over:
+                continue
+            if names:
+                marks |= {*names}
+            elif re.search(PLACE, clause, re.IGNORECASE):
+                park = True
+            elif not re.search(rf"(?i:{FACILITY})|{OTHER_NAME}", clause):
+                last = i, k
     return marks, last, park
 
 
@@ -225,23 +249,26 @@ def read(alert: dict, code: str, trails: set[str], roads: set[str], now: datetim
     is_open = any(re.search(OPEN, s, re.IGNORECASE) for s in sentences)
     whole, doubt, shut = False, False, set()
     partly = is_open or any(re.search(SOME, s, re.IGNORECASE) for s in sentences)
-    over, last, reopened = over_in(sentences)
+    over, last, free = not_now(sentences, now)
     islands = r"|all (?:of )?(?:the )?(?:park )?islands" if code in ISLANDS else ""
     for i, s in closing:
-        rest, today = " ".join(START.sub(" ", SPAN.sub(" ", s)).split()), in_span(s, now) and not re.search(PLANNED, s, re.IGNORECASE)
+        rest = " ".join(START.sub(" ", SPAN.sub(" ", s)).split()).removeprefix(", ")
         dated = re.search(DAY, re.sub(rf"\b(?:until|through|since) {DAY}", "", rest, flags=re.IGNORECASE), re.IGNORECASE)
-        later = re.search(r"\bwill be closed\b", rest, re.IGNORECASE) and rest == s
-        unsure = bool(dated or later or re.search(HOURS, rest, re.IGNORECASE))
+        later = re.search(r"\bwill be closed\b", rest, re.IGNORECASE) and not days(s, now)
+        unsure = bool(dated or later or re.search(rf"{HOURS}|{MAYBE}|{PART}", rest, re.IGNORECASE))
         rest = re.sub(r"\bwill be closed\b", "is closed", rest, flags=re.IGNORECASE) if not later else rest
         if re.search(WHOLE % islands, rest, re.IGNORECASE):
-            if today and not unsure and not is_open and not reopened and last < (0, 0) and not re.search(DOUBT, rest, re.IGNORECASE) and re.search((WHOLE % islands) + FOR_ALL, rest, re.IGNORECASE):
-                whole = True
-            else:
+            hours = dated or later or re.search(rf"{HOURS}|{DOUBT}", rest, re.IGNORECASE) or not re.search((WHOLE % islands) + FOR_ALL, rest, re.IGNORECASE)
+            if hours or is_open or free or last > (-1, 0):
                 doubt = True
-        for k, clause in enumerate(re.split(CLAUSES, rest)) if today else ():
-            if (i, k) >= last:  # what is said later counts
-                shut |= {*re.findall(NAME, closed_in(clause))} - over
-        partly |= unsure or bool(re.search(PART, rest, re.IGNORECASE))
+            else:
+                whole = True
+        for k, clause in enumerate(re.split(CLAUSES, rest)):
+            names = {*re.findall(NAME, closed_in(clause))} - over if (i, k) >= last else set()  # what is said later counts
+            shut |= names
+            partly |= bool(names) and not re.search(SURE, clause.strip(" ,"), re.IGNORECASE)
+        partly |= unsure
+    whole &= not doubt
     named, shut = ({known[ord(c) - FIRST] for c in marks} for marks in (re.findall(NAME, " ".join(sentences)), shut))
     shut &= trails
     others = [s for _, s in closing if not re.search(OTHERS, s, re.IGNORECASE)]

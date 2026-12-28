@@ -154,6 +154,39 @@ def test_a_closure_that_is_over_closes_nothing(title, text):
     assert not found.whole and not found.trails and (found.everyone or found.about == {"oak trail"})  # who goes there still reads it
 
 
+@pytest.mark.parametrize(
+    ("title", "text", "closed"),
+    [
+        # Not yet, whatever the title says.
+        ("Oak Trail Closure", "Starting January 4, 2027, the Oak Trail will be closed for repairs.", {}),
+        ("Oak Trail Closed", "Repairs begin January 4.", {}),
+        ("Oak Trail Closed", "Work will take place January 4 - 9.", {}),
+        ("Notice", "The Oak Trail will be closed starting January 4, 2027; the Elm Trail will be closed starting December 20, 2026.", {"elm trail": False}),
+        ("Notice", "The Oak Trail will be closed starting January 4 and the Elm Trail will be closed starting December 20.", {}),
+        ("Notice", "Starting January 4, the Oak Trail will be closed; the Elm Trail will be closed too.", {}),
+        # Not always, or nobody can tell.
+        ("Notice", "Beginning December 20, 2026, the Oak Trail will be closed if crews are working.", {"oak trail": True}),
+        ("Oak Trail Closed", "The trail is closed during the deer season.", {"oak trail": True}),
+        ("Notice", "The Oak Trail is closed in a manner that nobody has thought of.", {"oak trail": True}),
+        # Now, and all of it.
+        ("Oak Trail Closed", "The storm of December 1 - 3 washed out the stairs.", {"oak trail": False}),
+        ("Oak Trail Closed", "Visitor center hours change starting January 4.", {"oak trail": False}),
+        ("Oak Trail Closure Extended", "The closure of the Oak Trail has been extended through January.", {"oak trail": False}),
+        ("Notice", "Please note that the Oak Trail within Sleeping Bear Dunes National Lakeshore is closed until further notice.", {"oak trail": False}),
+        ("Notice", "The Oak Trail is closed December 20 through January 9 for repairs.", {"oak trail": False}),
+    ],
+)
+def test_a_trail_is_only_closed_when_and_as_far_as_the_alert_says(title, text, closed):
+    found = read(title, text)
+    assert found.trails == closed and {"oak trail"} <= {*found.trails, *found.about}
+
+
+def test_a_park_is_only_closed_when_the_alert_says():
+    for text in ("The park will be closed starting January 4.", "The park is closed at night.", "The park is closed during storms.", "The park is closed December 1 - 3."):
+        assert not read("Park Closed", text).whole and read("Park Closed", text).everyone
+    assert read("Park Closed", "The park will be closed starting December 20.").whole
+
+
 def test_what_is_over_elsewhere_or_later_does_not_open_a_trail():
     for text in (
         "The Elm Trail has reopened. The Oak Trail is closed.",
