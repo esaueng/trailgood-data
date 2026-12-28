@@ -173,6 +173,7 @@ def test_a_line_for_riders_counts_where_its_page_lists_hiking(hike, tmp_path, la
         ({"tags": None}, {}),
         ({"text": "A trail for all.<br>Hiking is not allowed here in May."}, {}),
         ({"text": "It is closed to hikers."}, {}),
+        ({"text": "A loop. This trail is open to mountain bikes only."}, {}),
         ({}, {"RecreationSearchTrailID": "Unspecified"}),
         ({}, {"TrailUseCategory": "Multi Use Motorized Nonmotorized"}),
         ({}, {"SpecialRestrictionType": "Single track mountain bike in summer. No winter biking."}),
@@ -184,6 +185,29 @@ def test_a_line_for_riders_stays_out_without_a_word_about_hiking(hike, tmp_path,
     assert found["trail_miles"] == pytest.approx(1000 / 1609.344, abs=0.01)
     assert found["remarks"] == ["The DNR lists 1.2 mi more of this trail for bikes or horses only. It is left out"]
     assert len(official_lines(tmp_path / ".cache")) == 1
+
+
+@pytest.mark.parametrize(
+    ("sentence", "out"),
+    [
+        ("No hikers, please.", True),
+        ("Foot traffic is prohibited.", True),
+        ("For equestrian use only.", True),
+        ("This bike-only loop is steep, so take care.", True),
+        ("Bikes only!", True),
+        ("The loop is only open to horseback riders.", True),
+        ("Only mountain bikes are allowed here.", True),
+        ("The trail is reserved for equestrians.", True),
+        ("It is used exclusively for biking.", True),
+        ("Bikers only ride clockwise.", False),
+        ("Horses are only permitted on designated equestrian trails.", False),  # the DNR's page about Ionia
+        ("Mountain biking is open on the first loop only.", False),
+        ("The trail is open to hikers and bikers only.", False),
+        ("Foot traffic travels the opposite direction.", False),
+    ],
+)
+def test_which_sentences_keep_walkers_out(sentence, out):
+    assert module.keeps_walkers_out(sentence) is out
 
 
 def test_no_word_against_hiking_is_found_where_there_is_none(hike):
@@ -207,6 +231,20 @@ def test_a_closure_of_a_line_for_riders_counts_where_its_page_lists_hiking(hike,
     assert found["access"]["status"] == ("partly_closed" if counts else "no_closure_listed")
     if counts and line:
         assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05)
+
+
+def test_a_closure_that_one_of_two_layers_for_riders_has(hike):
+    """Both have the line, and one says that it is closed. It counts, and counts once, whatever number the DNR gives it where."""
+    names, osm = SHARED | {"GlobalID": "{x}", "BikingName": "A", "EquestrianName": "A"}, [way(1, (0, 0), (3000, 0), name="A")]
+    points, trails = [(1000, 0), (3000, 0)], [dnr("A", (0, 0), (1000, 0))]
+    is_open, shut = ridden(*points, **names, number=2), ridden(*points, **names | CLOSED, number=3)
+    listed = dnr("A", *points, number=4, **CLOSED | names | {"Hiking": "No", "HikingName": "-1"})
+    both = [{"biking": [is_open], "equestrian": [shut]}, {"biking": [shut], "equestrian": [is_open]}]
+    for layers in (*both, {"equestrian": [shut], "closures": [listed]}, both[0] | {"closures": [listed]}):
+        for definition in ({"dnr": ["A"]}, {"osm": ["A"]}):
+            found = hike(definition, trails, osm, **layers)
+            assert found["access"]["status"] == "partly_closed" and len(found["_sections"]) == 1
+            assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05)
 
 
 def test_a_line_that_people_and_riders_share_is_still_no_part_of_another_trail(hike):

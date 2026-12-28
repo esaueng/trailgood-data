@@ -237,16 +237,28 @@ def is_closed(properties: dict) -> bool:
     return closure_kind(properties.get("OpenClosedStatusNonmotor")) == "closed"
 
 
+def keeps_walkers_out(sentence: str) -> bool:
+    """Whether a page says that a trail is not for people on foot, or only for others."""
+    walkers, riders = r"\b(?:hik|walk|foot|pedestrian)", r"\b(?:bik|bicycl|cycl|horse|rider|riding|equestrian)\w*"
+    if re.search(walkers, sentence, re.IGNORECASE):
+        said = rf"\b(?:no|not|never|closed|prohibited|forbidden)\b.*{walkers}|{walkers}.*\b(?:not|never|prohibited|forbidden)\b"
+    else:
+        said = "|".join(
+            (
+                rf"{riders}(?:[ -]\w+)?[ -]only\s*(?:[.,;:!)]|$)|{riders}-only\b",
+                rf"\bonly (?:for|open to|used by|allows?|permits?)\b.*{riders}",
+                rf"\bonly (?:mountain )?{riders} (?:are|is|may|can)\b",
+                rf"\b(?:exclusively|solely|reserved|restricted|limited) (?:for|to)\b.*{riders}",
+            )
+        )
+    return bool(re.search(said, sentence, re.IGNORECASE))
+
+
 def shared_pages(cache: Path) -> set[str]:
     """The DNR's pages about trails that list hiking, and whose text does not take that back."""
-    unwelcome = r"\b(no|not|never|closed|prohibited|forbidden)\b.*\b(hik|walk|foot|pedestrian)|\b(hik|walk|foot|pedestrian).*\b(not|never|prohibited|forbidden)\b"
     pages = [f["properties"] for f in json.loads((cache / "dnr_places.json").read_text())["features"]]
-    return {
-        p["ID"]
-        for p in pages
-        if "Hiking" in (p.get("ActivitiesTags") or "").split(", ")
-        and not any(re.search(unwelcome, s, re.IGNORECASE) for s in re.split(r"(?<=[.!?])\s+", description(p)))
-    }
+    listed = [p for p in pages if "Hiking" in (p.get("ActivitiesTags") or "").split(", ")]
+    return {p["ID"] for p in listed if not any(map(keeps_walkers_out, re.split(r"(?<=[.!?])\s+", description(p))))}
 
 
 def is_shared(properties: dict, shared: set[str]) -> bool:
@@ -429,8 +441,12 @@ def _named(properties: dict) -> dict:
     return properties | {"HikingName": next((name for name in names if name not in BLANK), None)}
 
 
-def dnr_trails(cache: Path, counts=for_walkers) -> list[dict]:
-    """Every line the DNR lists for people on foot. One line can be in several of its layers."""
+def dnr_trails(cache: Path, closed: bool = False) -> list[dict]:
+    """Every line the DNR lists for people on foot, or only the `closed` ones. One line can be in several of its layers."""
+
+    def counts(p: dict) -> bool:
+        return is_closed(p) and names_walkers(p) if closed else for_walkers(p)
+
     found, seen = [], set()
     for layer in DNR_LAYERS:
         new = [f for f in _load(cache / f"{layer}.json") if counts(f["p"]) and f["p"]["GlobalID"] not in seen]
@@ -439,7 +455,7 @@ def dnr_trails(cache: Path, counts=for_walkers) -> list[dict]:
     shared, ridden = shared_pages(cache), {}
     for layer, field in RIDDEN.items():
         for f in _load(cache / f"{layer}.json"):
-            if f["p"]["GlobalID"] not in seen and is_shared(f["p"], shared):
+            if f["p"]["GlobalID"] not in seen and is_shared(f["p"], shared) and (is_closed(f["p"]) or not closed):
                 line = ridden.setdefault(f["p"]["GlobalID"], {"p": f["p"] | {"riders": []}, "g": f["g"]})
                 line["p"] |= {field: f["p"][field], "riders": [*line["p"]["riders"], RIDERS[layer]]}
     return found + [{"p": _named(f["p"]), "g": f["g"]} for f in ridden.values()]
@@ -501,7 +517,7 @@ class Build:
         )
         stray = {i for h in self.hikes for x in h.get("leave_out", []) if "of" not in x for i in _numbers(x)}
         # The trail layers list a few closures that the closure layer does not. A line can be for walkers in only one of them.
-        for lines in (self.dnr, dnr_trails(self.cache, lambda p: names_walkers(p) and is_closed(p))):
+        for lines in (self.dnr, dnr_trails(self.cache, closed=True)):
             known = {f["p"]["GlobalID"] for f in self.closures} | stray
             self.closures += [f for f in lines if is_closed(f["p"]) and f["p"]["GlobalID"] not in known]
         self.usfs = [f for f in _load(self.cache / "usfs_trails.json") if f["p"]["trail_type"] == "TERRA"]
@@ -1406,13 +1422,13 @@ class Build:
         notes = sorted({" ".join(p["PublicComments"].split()) for p in said if p.get("PublicComments")})
         sections, placed, on, loose = [], not lost, [], []
         # The DNR lists the same segment in its trail layer and its closure layer. Its number alone does not say
-        # so, as two layers could number different segments alike.
+        # so, as two layers could number different segments alike, or one segment differently.
         every = {
-            (kind, f["p"]["OBJECTID"], f["g"].wkb): f
+            (kind, f["p"].get("GlobalID") or f["p"]["OBJECTID"], f["g"].wkb): f
             for kind, fs in (("closed", shut), ("reroute", detours))
             for f in fs
         }
-        for (kind, _, _), f in sorted(every.items(), key=lambda x: x[0]):
+        for (kind, _, _), f in sorted(every.items(), key=lambda x: (x[0][0], x[1]["p"]["OBJECTID"], x[0][2])):
             found = along(whole, f["g"])
             placed &= found is not None
             line = f["g"] if found is None else found

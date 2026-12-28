@@ -320,7 +320,7 @@ the map has for riders only. The line has to name that page. It stays out when
 
 - the DNR's map says that motor vehicles use it too,
 - it has a restriction of its own, such as "Single track mountain bike in summer",
-- or a sentence on the page says that hiking is not allowed, or no longer.
+- or a sentence on the page says that hiking is not allowed, or that the trail is for riders only.
 
 Such a line is held to the same checks as any other, and its closures count.
 
