@@ -92,14 +92,14 @@ def test_a_short_way_that_is_closed_is_no_gap():
         assert taken([(0, 0), (1000, 0)], lines, shut=paths(*spurs)) == (994, [0, 1])
 
 
-@pytest.mark.parametrize("gap", [0, 0.8, 1.5, 3, 9])
+@pytest.mark.parametrize("gap", [0, 0.3, 0.8, 1.5, 3, 9])
 def test_a_private_path_at_one_side_of_a_gap_of_any_size_does_not_matter(gap):
     lines = paths([(0, 0), (500, 0)], [(500 + gap, -300), (500 + gap, 300)])
     spur = paths([(500, 0), (500, 80)])
     assert taken([(0, 0), (500 + gap, 300)], lines, shut=spur) == (800, [0, 1])
-    if gap > 1:
+    for closed in ([(500, 0), (500 + gap, 0)], [(500 + gap / 2, -50), (500 + gap / 2, 50)]) if gap else ():
         with pytest.raises(Lost, match="No way leads"):
-            through([(0, 0), (500 + gap, 300)], lines, [False, False], paths([(500, 0), (500 + gap, 0)]))
+            through([(0, 0), (500 + gap, 300)], lines, [False, False], paths(closed))
 
 
 def test_a_point_stays_on_its_own_path_beside_the_junction_of_another():

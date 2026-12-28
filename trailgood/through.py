@@ -81,13 +81,14 @@ def through(points: list, lines: list, sealed, shut=()) -> list[tuple[int, shape
 
 def _barred(gap, shut) -> bool:
     """Whether closed ways lead from one side of a gap to the other, or lie in the middle of it. One that only ends at one side does not matter."""
-    if gap.length <= 2 * TOUCH:  # the two meet, and nothing is between them
+    if gap.length <= GRID:  # the two meet, and nothing is between them
         return False
-    near, inside = shut.geometries[shut.query(gap, "dwithin", SNAP)], min(2 * TOUCH, gap.length / 2)
-    ends, middle = (gap.interpolate(0), gap.interpolate(gap.length)), substring(gap, inside, gap.length - inside)
+    touch = min(TOUCH, gap.length / 4)  # so that what begins at one side does not reach the other
+    near = shut.geometries[shut.query(gap, "dwithin", SNAP)]
+    ends, middle = (gap.interpolate(0), gap.interpolate(gap.length)), substring(gap, 2 * touch, gap.length - 2 * touch)
     return any(
         all(part.intersects(end) for end in ends) or part.intersects(middle)
-        for part in shapely.get_parts(shapely.union_all(shapely.buffer(near, TOUCH)))
+        for part in shapely.get_parts(shapely.union_all(shapely.buffer(near, touch)))
     )
 
 
