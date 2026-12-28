@@ -11,6 +11,7 @@ from made_up import dnr, line, way
 from trailgood import propose
 from trailgood.build import nameless, network
 from trailgood.geometry import miles, to_metres
+from trailgood.propose import _across
 from trailgood.sources import LAND, MOTOR
 
 
@@ -323,10 +324,53 @@ def test_unnamed_paths_along_a_route_for_motor_vehicles(proposed):
     osm = [way(1, (0, -1000), (0, 0), (0, 1000)), way(2, (-200, 0), (0, 0), (200, 0))]
     found = proposed(osm=osm, motor=[dnr("ORV Trail", (-200, 0), (200, 0))], land=[land(-3000, -3000, 9000)])["west"]
     assert list(drawn(found, osm).values()) == [pytest.approx(2000 / 1609.344, abs=0.02)]
+    # So does one that crosses it at a small angle.
+    osm = [way(1, (-1000, -300), (0, 0), (1000, 300)), way(2, (-200, 0), (0, 0), (200, 0))]
+    motor = dnr("ORV Trail", (-1000, 0), (1000, 0))
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2088 / 1609.344, abs=0.02)]
+    # Forks in a stretch along the route do not make it shorter.
+    osm = [way(1, (-30, 50), (0, 0), (15, 0), (200, 0), (215, 0), (245, 50))]
+    osm += [way(2, (15, 0), (15, -1700)), way(3, (200, 0), (200, -1800))]
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    ends = 15 + 58  # m: from the fork to where the path leaves the route, and on
+    assert sorted(drawn(found, osm).values()) == pytest.approx([(1700 + ends) / 1609.344, (1800 + ends) / 1609.344], abs=0.01)
     # What is left is too short.
     osm = [way(1, (0, 0), (0, 1200)), way(2, (0, 0), (900, 0))]
     motor = dnr("ORV Trail", (5, 0), (5, 1200))
     assert not proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]["hikes"]
+
+
+def test_forks_close_to_a_route_for_motor_vehicles(proposed):
+    # Where a stretch is cut out, specks are left. They do not weigh as much as the path that crosses there.
+    osm = [way(1, (-244, -23), (-204, 7), (-164, -47), (16, -23), (196, -31), (316, -47)), way(2, (-204, 7), (-168, -11))]
+    osm += [way(3, (-244, -23), (-244, 67)), way(4, (-325, -1288), (-204, 7), (-84, 1301))]
+    motor = [dnr("ORV Trail", (-1084, 0), (-607, -30), (-340, -23), (578, -23)), dnr("Snowmobiles", (-1084, 10), (-607, -20))]
+    found = proposed(osm=osm, motor=motor, land=[land(-7000, -7000, 14000)])["west"]
+    assert sum(drawn(found, osm).values()) > 2600 / 1609.344
+    # Nor does a speck part a stretch in two: here the first path follows the route.
+    osm = [way(1, (-289.3, 58.4), (-169.3, 70.4), (-144.3, 46.8)), way(2, (-144.3, 46.8), (-91, 1946.1))]
+    osm += [way(3, (-144.3, 46.8), (-870.2, 734.6)), way(4, (-289.3, 58.4), (1433.6, -742.7))]
+    osm += [way(5, (-169.3, 70.4), (-188.2, 76.9)), way(6, (-289.3, 58.4), (-370.2, 19.2))]
+    osm += [way(7, (1027.9, -436.3), (-169.3, 70.4), (-1366.5, 577.2))]
+    motor = dnr("ORV Trail", (-858.3, -7.3), (-469.1, 62.9), (-35.7, 52.1), (321.2, 64.6), (899, 68.8))
+    found = proposed(osm=osm, motor=[motor], land=[land(-7000, -7000, 14000)])["west"]
+    everything = sum(p.length for p in to_metres(np.array([shapely.LineString(w["line"]) for w in osm], dtype=object)))
+    assert 5000 < sum(drawn(found, osm).values()) * 1609.344 < everything - 200
+
+
+@pytest.mark.parametrize(
+    ("ends", "lengths", "far"),
+    [
+        ("ab", [5], 5),
+        ("ab bc bd", [5, 3, 4], 9),
+        ("aa", [10], 5),
+        ("ab ab", [2, 8], 5),
+        ("ab bb", [5, 6], 8),  # to the far side of the ring
+    ],
+)
+def test_how_far_apart_places_in_a_network_are(ends, lengths, far):
+    assert _across([tuple(pair) for pair in ends.split()], lengths) == far
 
 
 def test_most_of_the_unnamed_paths_are_on_the_land(proposed):

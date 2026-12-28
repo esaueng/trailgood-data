@@ -130,6 +130,21 @@ def _ground(lines) -> float:
     return shapely.simplify(lines, 1).buffer(NEAR, quad_segs=2, cap_style="flat").area / (2 * NEAR)
 
 
+def _across(ends: list[tuple], lengths: list[float]) -> float:
+    """How far apart two places in a network can be, by the shortest way. Each of its lines has two `ends` and a length."""
+    number = {c: n for n, c in enumerate(dict.fromkeys(c for pair in ends for c in pair))}
+    a, b = np.array([[number[c] for c in pair] for pair in ends]).T
+    long = np.array(lengths)
+    far = np.where(np.eye(len(number), dtype=bool), 0.0, np.inf)
+    np.minimum.at(far, (np.r_[a, b], np.r_[b, a]), np.r_[long, long])
+    for n in range(len(number)):
+        far = np.minimum(far, far[:, n, None] + far[n])
+    # Two lines and the ways between their ends make a ring. On that, no place is further away than half of it.
+    rings = np.minimum(far[a][:, a] + far[b][:, b], far[a][:, b] + far[b][:, a]) + long + long[:, None]
+    np.fill_diagonal(rings, long + far[a, b])
+    return rings.max() / 2
+
+
 def public_land(cache: Path) -> shapely.STRtree:
     """The land that is open to all, as many areas that overlap."""
     found = [f for name in LAND if (cache / f"{name}.json").exists() for f in json.loads((cache / f"{name}.json").read_text())["features"]]
@@ -445,7 +460,7 @@ class Proposals:
         for part, ridden in self._on_public_land(region, ways):
             for wide in (None, 2 * EDGE, 0.8 * SNAP):  # the last is too narrow for any other path
                 outline, whole = self._outline(part, ridden, wide, ways)
-                if covered(part, shapely.get_parts(whole), 2 * TOUCH) > 0.9:
+                if shapely.difference(part, whole.buffer(2 * TOUCH)).length < 0.1 * part.length:
                     break
             else:
                 continue
@@ -491,24 +506,29 @@ class Proposals:
 
     def _ridden(self, lines):
         """The ground of those of these lines that follow a route for motor vehicles, and do not only cross it."""
-        routes = self.motors.geometries[self.motors.query(lines, predicate="dwithin", distance=NEAR)]
-        band = shapely.union_all(shapely.buffer(routes, NEAR))
-        along = _lines(shapely.intersection(lines, band))
-        if not along:
-            return shapely.Polygon()
-        along = shapely.get_parts(dissolve(along))
-        meet = Counter(c for p in along for c in (p.coords[0], p.coords[-1]))
-        edge = shapely.boundary(band)
+        routes = shapely.union_all(self.motors.geometries[self.motors.query(lines, predicate="dwithin", distance=NEAR)])
+        band = shapely.buffer(routes, NEAR)
+        along, edge = _lines(shapely.intersection(lines, band)), shapely.boundary(band)
 
-        def leaves(path) -> bool:
-            """It goes from a path that follows the route straight away from it."""
-            ends = [c for c in (path.coords[0], path.coords[-1]) if meet[c] == 1]
-            return path.length < 2 * NEAR and any(edge.distance(shapely.Point(c)) < TOUCH for c in ends)
+        def follows(path) -> float:
+            """How far it goes along the route. Moving straight away from it or to it does not count."""
+            at = shapely.get_coordinates(shapely.segmentize(path, 2))
+            steps, away = np.hypot(*np.diff(at, axis=0).T), np.diff(shapely.distance(shapely.points(at), routes))
+            return float(np.sqrt(np.maximum(steps**2 - away**2, 0)).sum())
 
-        along = [p for p in along if not leaves(p)]
-        groups = [g for g in pieces(shapely.multilinestrings(along)) if g.length >= BESIDE] if along else []
-        # So narrow that the paths which cross it still meet: `pieces` closes gaps up to SNAP.
-        return shapely.union_all([shapely.simplify(g, 1).buffer(0.25 * SNAP, cap_style="flat", join_style="bevel") for g in groups])
+        cut, crosses = [], []
+        for group in pieces(shapely.multilinestrings(along)) if along else []:
+            paths = list(shapely.get_parts(shapely.line_merge(group)))  # with the specks, which may hold it together
+            ends, far = [(p.coords[0], p.coords[-1]) for p in paths], [follows(p) for p in paths]
+            if _across(ends, far) < BESIDE:
+                continue
+            meet = Counter(c for pair in ends for c in pair)
+            for path, pair, length in zip(paths, ends, far, strict=True):
+                # From a fork it soon leaves the route for good. Two such paths together are still no stretch along it.
+                out = any(meet[c] == 1 and edge.distance(shapely.Point(c)) < TOUCH for c in pair)
+                (crosses if out and length < BESIDE / 2 else cut).append(path)
+        ground = [shapely.simplify(p, 1).buffer(0.25 * SNAP, cap_style="flat", join_style="bevel") for p in cut]
+        return shapely.difference(shapely.union_all(ground), shapely.union_all(shapely.buffer(crosses, 0.15 * SNAP)))
 
     def _outline(self, part, ridden, wide: float | None, ways: shapely.STRtree) -> tuple:
         """An area around these lines as it is saved, without private land and motor routes, and what the build finds in it.
@@ -525,7 +545,7 @@ class Proposals:
             text = shapely.to_wkt(shapely.set_precision(to_degrees(area), 1e-5), rounding_precision=5)
             whole = shapely.MultiLineString(network(text, ways))
             ridden = self._ridden(whole)
-            if ridden.is_empty:
+            if shapely.intersection(whole, ridden).length < SNAP:  # what rounding leaves at a crossing
                 return text, whole
         return "", shapely.MultiLineString()
 
