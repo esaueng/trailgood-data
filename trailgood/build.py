@@ -846,12 +846,6 @@ class Build:
                 along[self.known_as[np.concatenate(close)[k]]] += metres
             return shortest[0].length, along
 
-        def closed_way(i: int, j: int) -> bool:
-            """Whether there would be a way if nothing was closed."""
-            listed, close = (np.intersect1d(*(t.query(parts[k], predicate="dwithin", distance=APART) for k in (i, j))) for t in (self.listed_shut, tree))
-            paths = [*tree.geometries[close[~sealed[close]]], *self.listed_shut.geometries[listed]]
-            return len(listed) > 0 and route(parts[i], parts[j], paths, tree.geometries[close[sealed[close]]], APART, (), decks) is not None
-
         near = shapely.STRtree(parts).query(parts, predicate="dwithin", distance=APART).T
         # The shortest ways first, so that none leads along a third part. Until one is found, `length` is what it exceeds.
         queue = [(parts[i].distance(parts[j]), i, j, None) for i, j in near if i < j]
@@ -872,22 +866,20 @@ class Build:
             found.append(f"{length:.0f} m along {', '.join(names)}")
         if len(set(group)) == 1:
             return found
-        if any(closed_way(i, j) for i, j in near if i < j and group[i] != group[j]):
-            return []  # a closure must not go unnoticed
+        gaps = sorted((a.distance(b), i, j) for i, a in enumerate(parts) for j, b in enumerate(parts[:i]) if group[i] != group[j])
+        # A closure must not go unnoticed. One this far from both parts can be on a way between them, mapped or not.
+        off = [shapely.distance(self.listed_shut.geometries, part) for part in parts]
+        if any((off[i] + off[j] <= max(APART, 2 * length) + 2 * NEAR).any() for length, i, j in gaps):
+            return []
         joined = []
         for lines in maps:
             both = [*parts, *pieces(shapely.union_all(lines))]
             near = shapely.STRtree(both).query(both, predicate="dwithin", distance=NEAR).T
             joined.append(groups_of(len(both), [(i, j) for i, j in near if max(i, j) >= len(parts)]))
-        gaps = sorted((a.distance(b), i, j) for i, a in enumerate(parts) for j, b in enumerate(parts[:i]))
         for length, i, j in gaps:
             if group[i] == group[j]:
                 continue
-            # A closure can also be where no path is mapped. A longer gap to a third part does not pass it by.
-            shut = self.listed_shut.query(shapely.shortest_line(parts[i], parts[j]), predicate="dwithin", distance=max(NEAR, length / 2))
             here, there = ([k for k, g in enumerate(group) if g == group[x]] for x in (i, j))
-            if len(shut):
-                return []
             if length <= LINK:
                 found.append(f"{length:.0f} m without a known open way")
             elif joined and all({g[k] for k in here}.isdisjoint(g[k] for k in there) for g in joined):

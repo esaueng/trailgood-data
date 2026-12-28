@@ -996,28 +996,38 @@ def test_a_closed_gap_is_not_passed_by_over_a_third_part(hike):
     assert "3 separate pieces" in found["issues"][0] and found["confidence"] == "needs_review"
 
 
-@pytest.mark.parametrize(("off", "told"), [(45, False), (55, True)])
-def test_a_closure_beside_a_gap_counts(hike, off, told):
-    """The way across need not be straight. As far from the line across as half of its length, a closed path can be on it."""
+@pytest.mark.parametrize("by", ["OpenStreetMap", "the DNR", "nobody"])
+@pytest.mark.parametrize("reach", [55, 400, 1300])
+def test_a_closed_way_round_a_gap_counts(hike, reach, by):
+    """A path leads around the gap, and only its middle, far from the gap, is closed. Nobody but the DNR may have it on a map."""
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1100, 0), (2000, 0), number=2)]
+    around = [(900, 0), (900, reach), (1200, reach), (1200, 0)]
+    osm = [way(1, *around, name="Elm")] if by == "OpenStreetMap" else []
+    elm = [dnr("Elm", *around)] if by == "the DNR" else []
+    closed = dnr("Elm", *around[1:3], number=2, **CLOSED)
+    assert not hike({"dnr": ["A"]}, [*trails, *elm], osm)["issues"]
+    found = hike({"dnr": ["A"]}, [*trails, *elm], osm, closures=[closed])
+    assert "2 separate pieces" in found["issues"][0] and not found["remarks"]
+    # Another way is open.
+    road = way(2, (1000, 0), (1000, -200), (1100, -200), (1100, 0), highway="residential", name="Main Street")
+    assert hike({"dnr": ["A"]}, [*trails, *elm], osm, beside=[road], closures=[closed])["remarks"][0].endswith("500 m along roads")
+
+
+@pytest.mark.parametrize(("off", "told"), [(1520, False), (1530, True)])
+def test_a_closure_too_far_for_any_way_does_not_matter(hike, off, told):
+    """A way between two parts is 3 km at most, and a closed path up to 25 m beside it."""
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1100, 0), (2000, 0), number=2)]
     found = hike({"dnr": ["A"]}, trails, closures=[dnr("Elm", (1000, off), (1100, off), **CLOSED)])
     assert bool(found["remarks"]) is told and bool(found["issues"]) is not told
 
 
-@pytest.mark.parametrize("mapped", [True, False])
-@pytest.mark.parametrize("reach", [55, 400])
-def test_a_closed_way_round_a_gap_counts(hike, reach, mapped):
-    """A path leads around the gap, and only its middle, far from the gap, is closed. It may be on the DNR's map alone."""
-    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1100, 0), (2000, 0), number=2)]
-    around = [(900, 0), (900, reach), (1200, reach), (1200, 0)]
-    osm = [way(1, *around, name="Elm")] if mapped else []
-    closed = dnr("Elm", *(around[1:3] if mapped else around), **CLOSED)
-    assert not hike({"dnr": ["A"]}, trails, osm)["issues"]
-    found = hike({"dnr": ["A"]}, trails, osm, closures=[closed])
-    assert "2 separate pieces" in found["issues"][0] and not found["remarks"]
-    # Another way is open.
-    road = way(2, (1000, 0), (1000, -200), (1100, -200), (1100, 0), highway="residential", name="Main Street")
-    assert hike({"dnr": ["A"]}, trails, osm, beside=[road], closures=[closed])["remarks"][0].endswith("500 m along roads")
+@pytest.mark.parametrize(("off", "told"), [(3400, False), (3500, True)])
+def test_a_way_round_a_long_gap_can_be_longer(hike, off, told):
+    """Twice as long as the gap of 4 km. The closed path is halfway between the parts, so 3464 m from the gap is as far as that is."""
+    trails = [dnr("A", (0, 0), (2000, 0)), dnr("A", (6000, 0), (8000, 0), number=2)]
+    osm = [way(1, (0, 0), (2000, 0), name="Oak"), way(2, (6000, 0), (8000, 0), name="Oak")]
+    closed = dnr("Elm", (4000, off), (4000, off + 100), **CLOSED)
+    assert bool(hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm, closures=[closed])["remarks"]) is told
 
 
 @pytest.mark.parametrize(("metres", "told"), [(5, False), (9, True)])
