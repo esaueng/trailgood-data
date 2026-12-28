@@ -10,8 +10,9 @@ Every trail the Michigan DNR and the Forest Service list for people on foot is a
 Trails and parks that only OpenStreetMap has are added when they are long enough to walk for their own sake, without
 those it marks as private or informal, or as made for motors or golf. Paths that have no name there are added where a
 mile or more of them hangs together on public land. They are named after the park, lake, island or village they are in
-or near. The part of a path that lies in a private park counts as private. Being listed does not mean being right: most
-of those are `unverified`, and the label says so.
+or near, and a stretch of 200 m or more beside a route for motor vehicles is left out. The part of a path that lies in a
+private park counts as private. Being listed does not mean being right: most of those are `unverified`, and the label
+says so.
 
 > Not a substitute for posted signs or official notices. Trails change and close.
 
