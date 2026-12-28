@@ -16,7 +16,7 @@ on:
         default: false
   # Builds with real data, and publishes nothing.
   pull_request:
-    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "keys/**", "maps/**", "regions/**", "pyproject.toml"]
+    paths: [".github/workflows/daily.yml", "trailgood/**", "hikes/**", "keys/**", "lakes/**", "maps/**", "regions/**", "pyproject.toml"]
 
 permissions: {}
 
@@ -36,6 +36,10 @@ env:
     .cache/*/terrain.pmtiles
     .cache/dnr_places.json
     .cache/also_*.json
+  # The height lines, which change only with the elevation. Both jobs for the app need the same list.
+  LINES: |
+    .cache/*/contours.pmtiles
+    .cache/*/contours.json
 
 jobs:
   build:
@@ -105,7 +109,7 @@ jobs:
       # A new official trail must not keep closures from going out. The issue about changes names it.
       - run: >-
           python -m pytest -q --deselect tests/test_real_data.py::test_every_official_trail_is_used_or_skipped_on_purpose
-          --ignore tests/test_appfiles.py --ignore tests/test_ed25519.py --ignore tests/test_publish.py
+          --ignore tests/test_appfiles.py --ignore tests/test_contours.py --ignore tests/test_ed25519.py --ignore tests/test_publish.py
       - run: python -m trailgood build --allow-unassigned --regions-only
       - id: changes
         name: Compare with the published data
@@ -148,6 +152,7 @@ jobs:
       contents: read
     outputs:
       overview: ${{ steps.new_overview.outcome == 'success' && steps.overview.outputs.cache-primary-key || steps.overview.outputs.cache-matched-key }}
+      lines: ${{ steps.lines.outputs.cache-hit == 'true' && steps.lines.outputs.cache-primary-key || steps.lines_key.outputs.new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -193,7 +198,43 @@ jobs:
         with:
           path: .cache/overview.pmtiles
           key: ${{ steps.overview.outputs.cache-primary-key }}
-      - run: python -m pytest -q tests/test_appfiles.py tests/test_ed25519.py tests/test_publish.py
+      - run: python -m pytest -q tests/test_appfiles.py tests/test_contours.py tests/test_ed25519.py tests/test_publish.py
+      # Named after the elevation itself, which is downloaded every week and hardly ever changes. Without a name the last lines are
+      # looked at, and nothing is kept under a full name.
+      - id: elevation
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          key=$(python -m trailgood.contours key)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - id: lines
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.LINES }}
+          key: contours-${{ steps.elevation.outputs.key }}
+          # Regions with the same elevation as before keep their lines.
+          restore-keys: contours-
+      # About 3 minutes for the state, and only when the elevation has changed. When it fails or takes longer, the regions that are not
+      # done go out without lines, phones keep those that they have, and the next run tries again.
+      - id: new_lines
+        name: Draw the height lines
+        if: steps.lines.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python -m trailgood.contours
+      # Whatever there is now, the publishing job must find the same. Only a full set gets the name that ends the search.
+      - id: lines_key
+        if: steps.lines.outputs.cache-hit != 'true'
+        env:
+          DONE: ${{ steps.elevation.outcome == 'success' && steps.new_lines.outcome == 'success' }}
+          KEY: ${{ steps.lines.outputs.cache-primary-key }}
+        run: |
+          if [ "$DONE" = true ]; then echo "new=$KEY"; else echo "new=contours-part-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; fi >> "$GITHUB_OUTPUT"
+      - if: steps.lines.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.LINES }}
+          key: ${{ steps.lines_key.outputs.new }}
       - run: python -m trailgood.appfiles make
       # Without the maps, which are in the caches.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -299,6 +340,11 @@ jobs:
           path: .cache/overview.pmtiles
           key: ${{ needs.app.outputs.overview }}
           fail-on-cache-miss: true
+      # Without fail-on-cache-miss: the step below leaves out what is lost or broken.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.LINES }}
+          key: ${{ needs.app.outputs.lines }}
       # The key is for this step alone.
       - name: Publish the files for the app
         env:
