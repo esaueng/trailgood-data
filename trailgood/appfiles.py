@@ -14,20 +14,17 @@ import base64
 import json
 import math
 import os
-import secrets
 import shutil
-import struct
 import subprocess
 import time
-import zlib
 from pathlib import Path
 
 import numpy as np
 import shapely
 
 from . import ed25519, edition, heights, pack, sources
+from .files import CACHE, OUT, ROOT, TEST_KEY, encoded, place, squeezed, throwaway
 from .output import CREDIT
-from .steps import CACHE, OUT, ROOT
 
 FACTS = (
     "name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "ends_apart_m", "climb_ft", "climb_back_ft", "surface", "confidence",
@@ -36,25 +33,7 @@ FACTS = (
 VARIES = ("access", "digest")
 OFF = 10.0  # m: how far the line in the catalog may be from the route
 DEGREE = 111_320.0  # m
-TEST_KEY = "throwaway"
 OVERVIEW = 9  # zoom: one more would make the map of all Michigan about three times as large
-
-
-def squeezed(data: bytes) -> bytes:
-    """As gzip, with nothing in it about when, where or from what it was made."""
-    deflate = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
-    head = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
-    return head + deflate.compress(data) + deflate.flush() + struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF)
-
-
-def encoded(points) -> str:
-    """Points as (lon, lat) in the Encoded Polyline Algorithm Format with 5 decimals, which puts the latitude first."""
-    text, before = "", (0, 0)
-    for lon, lat in points:
-        here = round(lat * 1e5), round(lon * 1e5)
-        text += heights.number(here[0] - before[0]) + heights.number(here[1] - before[1])
-        before = here
-    return text
 
 
 def outline(route) -> list[str]:
@@ -187,29 +166,12 @@ def _lines(geometry: dict) -> list:
     return [geometry["coordinates"]] if geometry["type"] == "LineString" else geometry["coordinates"]
 
 
-def place(path: Path, target: Path) -> None:
-    """The same file under another name, without using the space twice where that is possible."""
-    if target.exists():
-        return
-    part = target.with_name(target.name + ".part")
-    part.unlink(missing_ok=True)
-    try:
-        os.link(path, part)
-    except OSError:
-        shutil.copyfile(path, part)
-    part.replace(target)
-
-
 def lay_out(to: Path, out: Path, maps: Path, root: Path = ROOT) -> int:
     """All files of the last build with an index, as in the release. The key is made here and belongs to this computer."""
     areas, app = edition.regions(root), out / "app"
     draft = json.loads((app / edition.DRAFT).read_text())
     files = edition.gather(draft, areas, app, maps)
-    secret = maps / f"{TEST_KEY}.key"
-    if not secret.exists():  # kept, so that a later edition has the same one
-        with os.fdopen(os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
-            f.write(secrets.token_bytes(32))
-    seed = secret.read_bytes()
+    seed = throwaway(maps)
     body, public = edition.payload(draft, areas, time.time()), ed25519.public_key(seed)
     last = edition.read((to / edition.INDEX).read_bytes()) if (to / edition.INDEX).exists() else None
     if not edition.is_new(json.loads(body), last):

@@ -12,9 +12,9 @@ import numpy as np
 import shapely
 
 from .elevation import FEET, Terrain, climb
+from .files import ROOT, number
 from .geometry import SNAP, shape_of, to_degrees, to_metres
 from .osm import FORMAT, bridge
-from .steps import ROOT
 
 STEP = 20.0  # m: heights along a line are at most this far apart, as in `elevation.STEP`
 UNIT = 0.5  # m: what heights are rounded to. The model is out by more, but steps this small do not add up to climbs
@@ -22,16 +22,6 @@ BESIDE = 10.0  # m: how far beyond the ends of a bridge the ground is taken, as 
 ON = 1.0  # m: a line this near the middle of a bridge is on it. OpenStreetMap's own lines are within 0.2 m
 WAVER = 2.0  # m: how much farther from it such a line may be in between
 SAME_WAY = np.cos(np.radians(30))  # a line at a greater angle to a bridge crosses it
-
-
-def number(value: int) -> str:
-    """One number of the Encoded Polyline Algorithm Format."""
-    value = ~(value << 1) if value < 0 else value << 1
-    text = ""
-    while value >= 0x20:
-        text += chr((0x20 | value & 0x1F) + 63)
-        value >>= 5
-    return text + chr(value + 63)
 
 
 def encoded(heights) -> str:

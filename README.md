@@ -180,6 +180,79 @@ gh variable set INDEX_SIGNING_KEY_ID --env publish --body app-1
 
 Keep the private key somewhere safe and delete the file. An app trusts only the keys it was delivered with.
 
+## Weather for an app
+
+The release `weather` has the weather for all of Michigan in three small files, made about every hour by
+[`weather.yml`](.github/workflows/weather.yml): a forecast for a week, a rain map, and the alerts. Every phone gets the same files for
+the whole state and looks up its place in them by itself. So nobody can tell from a download which trail someone looks at, and the
+forecast stays useful without a signal. It has nothing to do with the daily check, and nothing that goes wrong with it can hold up the closures.
+
+> It is made from forecasts, and is as old as it says. It is no warning system: an alert can be out for hours before
+> it is in here, and a storm is often over by then. Look at [weather.gov](https://www.weather.gov) and at the sky.
+
+It is made from data of the National Weather Service and changed on the way, so an app must not call it an official forecast. Say "Made
+from NOAA data", and when. The texts of alerts are unchanged.
+
+```sh
+.venv/bin/python -m trailgood.weather build                 # about 1.5 GB of downloads, and 0.7 MB in out/weather
+.venv/bin/python -m trailgood.weather lay-out out/weather-edition   # as in the release, signed with a throwaway key
+.venv/bin/python -m trailgood.areas                         # the outlines of zones and counties once more, about once a year
+```
+
+**The index** is `weather-1.json`, signed like [that of the trails](#files-for-an-app), with the same key. Its payload has `format` (1),
+`kind` (`weather`: refuse anything else), `edition` (Unix seconds: never go back to a lower one), `published` (when something new last came out), and `forecast`,
+`rain` and `alerts`. Each of these is `null` or has `file` with `name`, `bytes` and `sha256`, and `made`: when the model ran or the alerts were
+read, as Unix seconds. **Show the age by `made`, not by `published`.** `rain` also has `radar`, when the radar saw its picture, or `null`. When a part cannot
+be made anew, the last one goes out again, a forecast for up to 24 hours after `made` and the others for up to 6, and then it is `null`. A part never goes back to an older `made`. Files are deleted 6 hours or more after they were made, once neither the index nor
+the one before it names them. The index can be missing for a moment: keep what you have.
+
+**A `.grid` file** is `TGWX`, the length of the head in 4 bytes with the lowest first, the head as gzipped JSON, and parts, each gzip.
+The head gives a part as `[offset, length]`, counted from the end of the head.
+
+**The forecast** has values at points `d_lat` and `d_lon` degrees apart, `nx` in a row from `west` to the east, and `ny` rows from `south` to
+the north. Interpolate between the four around a place, but take `kind` and `fog` from the nearest. `tiles` are the parts, in rows of 16 by 16 points from the southwest, or `null` where there
+is nothing. A tile begins with a byte for each of its points: 1 if it has values. Then come the `fields` in the order of the head, each with its
+times, each of those with a byte for each point that has values. The bytes are differences. Undo `delta` from its last word to its first, modulo
+256: `place` adds the point before in the tile, `time` the time before, `temperature` the number of the temperature at that time and point. A number `n` then stands for
+`zero + n * step`, for `levels[n]`, or for `names[n]`. `from` and `to` are hours after `run`: the same for a moment, different for a time.
+
+| Field | Meaning | Rounded to |
+|---|---|---|
+| `temperature`, `feels` | At 2 m, and with wind or humidity, °C. `feels` is the temperature itself when neither matters | 0.5 |
+| `high` | The highest from 7 AM to 7 PM EST, °C | 0.5 |
+| `wind`, `gust` | At 10 m above open ground, m/s. In a forest it is less | 0.5 |
+| `clouds` | How much of the sky is covered, % | 10 |
+| `chance` | That at least 0.25 mm of rain or melted snow falls between `from` and `to`, % | 5 |
+| `water` | How much falls in that time, mm. Snow counts as the water in it | the nearest of `levels`: 0, 0.1, 0.25, 0.5, 1, 1.5, 2, 3 ... |
+| `snow` | How much new snow falls in that time, cm | the nearest of `levels` |
+| `kind` | What falls if anything does: `rain`, `snow`, `mix` (both, or not known which), or `ice` (freezing rain or sleet, from a quarter of the chance on) | |
+| `thunder` | The chance of thunder between `from` and `to`, % | 5 |
+| `fog` | Whether one sees less than 1 km. Only for the hours that the source has | |
+
+It is for every hour for two days and for every 3 hours after that. `chance`, `water`, `snow` and `kind` are for every hour, and for every 6 hours later on. **A chance for 6 hours
+is not one for each of them**, so say for which time it is, and never add up chances.
+
+**The rain map** has `frames` in Web Mercator (`EPSG:3857`) from `west`, `south`, `east` and `north`, in degrees, to lay on a map as they are. A frame
+has `at`, when it is for, `width`, `height` and its `part`: a byte for each point, row by row from the northwest, as in `names`. 255 is where nothing is known: no radar reaches there, or the source has no value. The first is
+of `kind` `radar` when there is one: what fell then, not now. **It is old when a phone has it, by 10 minutes at best and by hours at times, so
+write its time next to it.** The others are `forecast`, one for each hour. Light is from 0.1 mm of water an hour, moderate from
+2.5 and heavy from 7.6. For snow it is 0.1, 1 and 2.5. `mix` is rain with snow, freezing rain or sleet. The radar knows only rain and snow, and misses some of the low snow
+clouds from the lakes far from its stations.
+
+**The alerts** are `{"format", "read", "alerts", "zones"}`: everything in effect or announced for Michigan's land when it was read. What was cancelled
+or replaced by then isn't there. When that was so for some of its zones, an alert has only the others, though its `area` and `text` still name all of them. `text`, `advice`, `headline` and `short` are the
+words of the Weather Service, all of them. Never shorten them so that they say something else. `severity`, `certainty` and `urgency` are the words of the [Common Alerting
+Protocol](https://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2-os.html). An alert holds from `from` to `to`. When `to` is `null`, no end is given: then only `expires` is known, when
+a newer text was due. The place is `outline`, or without one the `zones`, whose lines are in `zones` of the file: encoded polylines as in the
+[catalog](#files-for-an-app), a few hundred metres outside the real border and with lakes and small bays filled. When `placed` is `false`, a place is not known: treat it as in effect everywhere.
+
+An issue labelled `weather-failing` is opened once when something is hours out of date, and closed when it is well again.
+
+**How old the files may get.** When all goes well, a new edition comes every 45 to 60 minutes. Its forecast is then 1 to 2 hours old, its rain map up to 3, its radar picture
+a few minutes to half an hour, and its alerts a few minutes, and each gets older until the next one is out. But GitHub starts scheduled runs when it has room for them. Those of this account came 4 to 9 hours
+late in December 2026. The workflow is planned four times an hour, so that one that is late or dropped matters little, but expect gaps of several hours. There is no upper limit: while nothing runs
+at all, what is out stays out, and only its `made` tells. So an app always shows the age, and warns or leaves a part out when it is too old for its use.
+
 ## Confidence
 
 | Label | Meaning |
@@ -257,7 +330,8 @@ shows a trail there.
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
 | `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. `left_out` says which were not used, and why, and may have a `remark` for the hike |
-| `keys/` | The public keys that the index for the app can be signed with |
+| `keys/` | The public keys that the indexes for the app can be signed with |
+| `weather/` | The outlines of the zones and counties that weather alerts name, made by `python -m trailgood.areas` |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
 | `tools/commit_privacy.py` | Looks through every commit for private email addresses, key files and tokens |
@@ -314,6 +388,7 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines | ODbL |
 | [Protomaps](https://protomaps.com/) | Offline base map | ODbL |
 | [Mapterhorn](https://mapterhorn.com/attribution) | Elevation: `climb_ft`, `low_ft`, `high_ft` and the heights for an app. In the United States it is made from the elevation models of the USGS | See its attribution page |
+| [National Weather Service](https://www.weather.gov/disclaimer), a part of NOAA | [Weather](#weather-for-an-app): forecast, rain map, alerts | Public domain. What was changed must not be called official |
 
 [SOURCES.md](SOURCES.md) lists every other source looked at, with its terms.
 
