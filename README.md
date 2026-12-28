@@ -400,10 +400,11 @@ Such a line is held to the same checks as any other, and its closures count.
   `own` is `true` where the path across carries the trail's own name in OpenStreetMap and only the agency's line has a
   hole. Such a link can be longer. If it adds much, the hike needs review like any other that the sources draw
   differently. `map` is `true` where a map that is only a picture told which path the trail takes over a longer hole.
-- `from_map`: stretches that are in no open data and were drawn from a picture of the agency's map. They are part of the route,
-  of `trail_miles` and of `walk_miles`. `line` is such a stretch, as `[lon, lat]`, `map` and `url` say which map it is from, and
-  `accuracy_m` how good that is. **The real path can be that far from the line, or a little more**, so an app should draw it differently,
-  and not tell people there that they have left the trail. It stays here after a person approved the hike.
+- `from_map`: stretches that no open data has as a trail and that were drawn from a picture of the agency's map, or from a survey
+  of the ground, such as a laser scan. They are part of the route, of `trail_miles` and of `walk_miles`. `line` is such a stretch,
+  as `[lon, lat]`, `map` and `url` say which map or survey it is from, and `accuracy_m` how good that is. **The real path can be that
+  far from the line, or a little more**, so an app should draw it differently, and not tell people there that they have left the trail.
+  It stays here after a person approved the hike.
 - `way_back`: for a `one_way` or `near_loop` trail, another way back to where it starts, which makes a loop of it, or `null`.
   **It is no part of the trail**: `trail_miles` and `walk_miles` leave it out. An app should offer it as a choice and draw it in another way.
   - It follows public roads and other trails of this data, as OpenStreetMap has them, and avoids freeways and other trunk highways, what
@@ -453,15 +454,16 @@ Where a park is comes from its outline in OpenStreetMap.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines with the right name that are a part `of` another trail only. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `paths` for the paths without a name in this outline that hang together, `may_be_private` says why the land may be private, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail. It can stand without `trail`, when nobody has followed the rest of the trail on the map. The map settles nothing else then |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines with the right name that are a part `of` another trail only. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `paths` for the paths without a name in this outline that hang together, `through` for the shortest way along open paths from each of these points to the next, as for a day hike in a large park, which goes along roads only with `on_roads`, or where `also_on` has the number of the road or path in OpenStreetMap, may take the paths of the file `drawn` in `surveys/`, and needs review when it is not as long as its `miles` any more. A closure or reroute of a trail that it follows counts for it within 25 m. `may_be_private` says why the land may be private, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail. It can stand without `trail`, when nobody has followed the rest of the trail on the map. The map settles nothing else then |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
+| `surveys/` | Paths that OpenStreetMap lacks, followed in a survey of the ground such as a laser scan from the air, each file with its source, terms, method and accuracy. A hike that takes one needs a person's review |
 | `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. Where a map prints a length at each stretch of a trail, the quote has all of them and `miles` is their `sum`. `left_out` says which were not used, and why, and may have a `remark` for the hike |
 | `lakes/` | Where the [height lines](#height-lines) stop at the Great Lakes |
 | `keys/` | The public keys that the indexes for the app can be signed with |
 | `cloudflare/` | The job that copies every edition to [the app's own server](#the-apps-own-server) |
 | `weather/` | The outlines of the zones and counties that weather alerts name, made by `python -m trailgood.areas` |
-| `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
+| `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md`. It changes with the route, its closures, and what of it only a survey shows |
 | `trailgood/` | The code |
 | `tools/commit_privacy.py` | Looks through every commit for private email addresses, key files and tokens |
 | `.github/workflows/` | Tests, the daily check, and the commit privacy check |
@@ -520,6 +522,7 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [Michigan DNR land parcels](https://www.arcgis.com/home/item.html?id=01fdcbcb99d74265aa6a9147a5fdc7f9) | Telling which paths without a name are on state land, and which may be on private land | Public record, no restriction on use or redistribution |
 | [USGS Protected Areas Database, PAD-US 4.1](https://www.arcgis.com/home/item.html?id=a516f406610b42d8a755c25665324201) | The same for federal land, for the parks and forests of towns and counties, and for nature preserves. Which land is closed | Public domain |
 | [Protomaps](https://protomaps.com/) | Offline base map | ODbL |
+| [USGS 3D Elevation Program, laser points](https://registry.opendata.aws/usgs-lidar/) | A few paths that OpenStreetMap lacks, in `surveys/` | Public domain |
 | [Mapterhorn](https://mapterhorn.com/attribution) | Elevation: `climb_ft`, `low_ft`, `high_ft`, and the heights and height lines for an app. In the United States it is made from the elevation models of the USGS | See its attribution page |
 | [National Weather Service](https://www.weather.gov/disclaimer), a part of NOAA | [Weather](#weather-for-an-app): forecast, rain map, alerts | Public domain. What was changed must not be called official |
 

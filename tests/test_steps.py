@@ -21,7 +21,11 @@ def cache(tmp_path, monkeypatch):
     monkeypatch.setattr(steps.shutil, "which", lambda *_, **__: "pmtiles")
     monkeypatch.setattr(sources, "get", lambda _: b'[{"key": "1.pmtiles"}]')
     monkeypatch.setattr(sources, "fetch_all", lambda _: None)
-    monkeypatch.setattr(steps.osm, "extract", lambda _, regions, official: [out.write_text("new" if official == ["line"] else "?") for out in regions])
+    monkeypatch.setattr(steps, "ROOT", tmp_path)
+    (tmp_path / "hikes").mkdir()
+    (tmp_path / "hikes" / "r.json").write_text('{"hikes": [{"id": "a", "also_on": [7, 8]}, {"id": "b"}]}')
+    extracted = lambda official, asked: "new" if (official, asked) == (["line"], {7, 8}) else "?"
+    monkeypatch.setattr(steps.osm, "extract", lambda _, regions, *given: [out.write_text(extracted(*given)) for out in regions])
     monkeypatch.setattr(steps, "official_lines", lambda cache: ["line"] if cache == tmp_path else [])
     (tmp_path / "r").mkdir()
     for name in FILES:
@@ -42,6 +46,10 @@ def test_a_failed_download_leaves_every_file_as_it_was(cache, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda command, **_: Path(command[3]).write_text("new"))
     steps.fetch(["r"])
     assert {p.name: p.read_text() for p in cache.iterdir()} == dict.fromkeys(FILES, "new")
+
+
+def test_a_region_without_hikes_yet_asks_for_no_ways(cache):
+    assert steps.asked(["new"]) == set() and steps.asked(["new", "r"]) == {7, 8}
 
 
 def test_a_pack_is_made_again_only_with_the_same_maps(tmp_path, monkeypatch):

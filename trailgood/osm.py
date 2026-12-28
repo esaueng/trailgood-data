@@ -152,10 +152,10 @@ def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict], offici
     return found
 
 
-def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
+def extract(pbf: Path, regions: dict[Path, dict], official=(), asked=frozenset()) -> None:
     """Writes a file for each region. Reading the extract takes far longer than sorting it, so it is read for all at once.
 
-    `official` are the lines of the agencies' trails, in degrees.
+    `official` are the lines of the agencies' trails, in degrees. The ways with the numbers in `asked` are kept whatever they are.
     """
     boxes = [(w - MARGIN, s - MARGIN, e + MARGIN, n + MARGIN) for w, s, e, n in (r["bbox"] for r in regions.values())]
 
@@ -176,7 +176,7 @@ def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
     lines = _way_lines(pbf, {w for ways in borders.values() for w in ways})
     route_ways = {w for r in routes for w in r["ways"]}
 
-    found = [{kind: [] for kind in ("trails", "crossings", "beside", "parking", "parks")} for _ in regions]
+    found = [{kind: [] for kind in ("trails", "crossings", "beside", "asked", "parking", "parks")} for _ in regions]
     everything = (
         osmium.FileProcessor(str(pbf), NODE | WAY)
         .with_locations()
@@ -185,7 +185,7 @@ def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
     )
     for w in everything:
         kind = w.tags.get("highway")
-        if not (kind in TRAILS | ROADS or w.id in route_ways or w.tags.get("amenity") == "parking"):
+        if not (kind in TRAILS | ROADS or w.id in route_ways | asked or w.tags.get("amenity") == "parking"):
             continue
         points = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]
         if len(points) < 2 or not (here := near(*points[0])):
@@ -198,6 +198,8 @@ def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
                     found[i]["parking"].append({"id": f"way/{w.id}", "lon": centre.x, "lat": centre.y, "name": tags.get("name")})
             continue
         kept = {"id": w.id, "tags": {k: tags[k] for k in KEEP if k in tags}, "line": points}
+        for i in here if w.id in asked else ():
+            found[i]["asked"].append(kept)
         if "crossing" in (tags.get("footway"), tags.get("cycleway"), tags.get("path")) and "name" not in tags:
             group = "crossings"
         elif kind and (w.id in route_ways or (kind in TRAILS and (tags.get("footway") != "sidewalk" or "name" in tags))):
@@ -240,6 +242,7 @@ def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
             "crossings": got["crossings"],
             "beside": beside,
             "streets": [w for w in got["beside"] if w["id"] not in kept_beside and street(w["tags"])],
+            "asked": got["asked"],
             "routes": [r for r in walked if r["ways"]],
             "parking": got["parking"],
             "parks": got["parks"],

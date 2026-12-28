@@ -28,7 +28,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), streets=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking", alerts=None, read="2025-12-30"):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), streets=(), asked=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking", alerts=None, read="2025-12-30"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -58,7 +58,7 @@ def hike(tmp_path, monkeypatch):
         write("pictures/p.geojson", about | {"features": drawn})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
-        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "streets": list(streets), "routes": [], "parking": parking}
+        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "streets": list(streets), "asked": list(asked), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
         places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text, "ActivitiesTags": tags}}]
         write(".cache/dnr_places.json", {"retrieved": "2025-12-31", "features": places})
@@ -1581,6 +1581,148 @@ def test_the_paths_without_a_name_in_an_outline(hike):
     for x in (3000, 399.999):  # nothing is left there, or a speck
         with pytest.raises(IndexError):
             hike({"paths": square(x, -200, 1000, 1000)}, osm=osm[:1])
+
+
+def test_a_hike_through_given_points(hike):
+    osm = [
+        way(1, (0, 0), (1000, 0), name="Shore Trail"),
+        way(2, (1000, 0), (1000, 1000), highway="track"),
+        way(3, (1000, 1000), (0, 1000)),
+        way(4, (0, 1000), (0, 0), name="Hill Trail"),
+        way(5, (0, 0), (1000, 1000), foot="no"),
+        way(6, (1000, 0), (3000, 0), name="Shore Trail"),
+    ]
+    around = {"through": line((0, 0), (1000, 500), (0, 1000), (0, 0)), "miles": 2.49}
+    found = hike(around, osm=osm)
+    assert found["shape"] == "loop" and found["trail_miles"] == pytest.approx(4000 / 1609.344, abs=0.01)
+    assert found["road_miles"] == 0 and not found["issues"] and found["confidence"] == "unverified"
+    # It says so when the map has changed, and does not take another way in silence.
+    longer = hike({**around, "miles": 2.3}, osm=osm)
+    assert longer["issues"] == ["The way through the chosen points measures 2.49 mi, and was 2.30 mi when they were chosen"]
+    assert len(hike(around, osm=[t for t in osm if t["id"] != 3])["issues"]) == 1
+    with pytest.raises(IndexError):  # the trail is gone
+        hike(around, osm=[t for t in osm if t["id"] != 2])
+
+
+def test_a_hike_through_given_points_takes_a_road_only_when_it_says_so(hike):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
+    street = way(3, (1000, 0), (1400, 0), highway="residential", name="Pine Street")
+    definition = {"through": line((0, 0), (2400, 0)), "miles": 1.49}
+    with pytest.raises(IndexError):
+        hike(definition, osm=osm, beside=[street])
+    for more in ({"beside": [street]}, {"streets": [street]}):  # next to a trail with a name, and any other one
+        found = hike({**definition, "on_roads": True}, osm=osm, **more)
+        assert found["trail_miles"] == 1.49 and found["road_miles"] == pytest.approx(400 / 1609.344, abs=0.01)
+    private = {**street, "tags": {**street["tags"], "access": "private"}}
+    with pytest.raises(IndexError):
+        hike({**definition, "on_roads": True}, osm=osm, beside=[private])
+
+
+def test_a_hike_through_given_points_takes_the_ways_it_names(hike):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
+    definition = {"through": line((0, 0), (2400, 0)), "miles": 1.49, "also_on": [3]}
+    drive = way(3, (1000, 0), (1400, 0), highway="service", service="driveway")
+    found = hike(definition, osm=osm, asked=[drive])
+    assert found["road_miles"] == pytest.approx(400 / 1609.344, abs=0.01) and found["confidence"] == "unverified"
+    # A path that OpenStreetMap does not call open needs a person who knows better.
+    private = way(3, (1000, 0), (1400, 0), access="private")
+    found = hike(definition, osm=[*osm, private], asked=[private])
+    assert found["issues"] == ["OpenStreetMap says that 0.2 mi of this trail is not open to everyone"]
+    assert found["confidence"] == "needs_review" and found["access"]["barred"] and not found["road_miles"]
+    with pytest.raises(IndexError):  # the way is gone
+        hike(definition, osm=osm)
+
+
+def test_a_stretch_that_only_a_survey_shows_needs_review(hike, tmp_path):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
+    drawn = {"type": "Feature", "properties": {"name": "west"}, "geometry": {"type": "LineString", "coordinates": line((1004, 0), (1200, 50), (1395, 0))}}
+    about = {"owner": "Survey", "title": "laser scan", "dated": "May 2018", "accuracy": 5, "source": "https://example.org/scan"}
+    (tmp_path / "surveys").mkdir()
+    (tmp_path / "surveys/s.geojson").write_text(json.dumps({**about, "features": [drawn]}))
+    definition = {"through": line((0, 0), (2400, 0)), "miles": 1.49}
+    with pytest.raises(IndexError):  # only a hike that asks for it goes there
+        hike(definition, osm=osm)
+    found = hike({**definition, "drawn": "s"}, osm=osm)
+    drawn_from = "It is drawn from the Survey's laser scan of May 2018, to within 5 m"
+    assert found["issues"] == [f"OpenStreetMap does not show 0.3 mi of this trail as a path. {drawn_from}"]
+    assert found["confidence"] == "needs_review" and found["shape"] == "one_way" and found["road_miles"] == 0
+    (stretch,) = found["from_map"]
+    assert (stretch["map"], stretch["url"], stretch["accuracy_m"]) == ("Survey, laser scan, May 2018", "https://example.org/scan", 5)
+    assert stretch["miles"] == 0.25 and len(stretch["line"]) == 3 and found["sources"] == ["OpenStreetMap"]
+    # Who approved the very same line when it was mapped has not approved this.
+    same = {"through": line((1004, 0), (1200, 50), (1395, 0)), "miles": 0.25}
+    mapped, surveyed = hike(same, osm=[way(3, (1004, 0), (1200, 50), (1395, 0))]), hike({**same, "drawn": "s"}, osm=osm)
+    assert mapped["geometry"].equals(surveyed["geometry"]) and mapped["access"] == surveyed["access"]
+    assert not mapped["issues"] and mapped["digest"] != surveyed["digest"]
+    # The points along it do not cut it, and a trail that is all from the survey does not name OpenStreetMap as its source.
+    found = hike({"through": line((1004, 0), (1200, 50), (1395, 0)), "miles": 0.25, "drawn": "s"}, osm=osm)
+    assert found["sources"] == ["Survey"] and [m["miles"] for m in found["from_map"]] == [0.25]
+
+
+def test_an_agency_can_confirm_a_hike_through_given_points(hike):
+    osm = [way(1, (0, 0), (3000, 0), name="Shore Trail")]
+    found = hike({"through": line((500, 0), (1500, 0)), "miles": 0.62}, [dnr("Shore Trail", (0, 5), (3000, 5))], osm)
+    assert found["confidence"] == "sources_agree" and found["sources"] == ["OpenStreetMap", "Michigan DNR"]
+    shut = dnr("Shore Trail", (900, 5), (1100, 5), number=3, **CLOSED)
+    assert hike({"through": line((500, 0), (1500, 0)), "miles": 0.62}, osm=osm, closures=[shut])["access"]["status"] == "partly_closed"
+    assert hike({"through": line((2000, 0), (2900, 0)), "miles": 0.56}, osm=osm, closures=[shut])["access"]["status"] != "partly_closed"
+
+
+def test_a_hike_through_given_points_has_the_notices_for_the_trails_it_follows(hike):
+    osm = [way(1, (0, 0), (3000, 0), name="Shore Trail")]
+    walk = {"through": line((500, 0), (1500, 0)), "miles": 0.62}
+    status = {"OpenClosedStatusNonmotor": "Temporary Reroute", "PublicComments": "Use the road"}
+    trail, across = dnr("Shore Trail", (0, 5), (3000, 5)), dnr("Hill Trail", (900, -900), (900, 900), number=2)
+    moved = dnr("Shore Trail", (900, 5), (1100, 5), number=3, **status)
+    for trails in ([], [trail, across]):
+        found = hike(walk, trails, osm, reroutes=[moved])["access"]
+        assert found["status"] == "rerouted" and found["notes"] == ["Use the road"]
+    # Not one further along the trail, nor one for a trail that it only crosses.
+    for other in (dnr("Shore Trail", (2000, 5), (2200, 5), number=3, **status), dnr("Hill Trail", (900, 200), (900, 900), number=3, **status)):
+        assert hike(walk, [trail, across], osm, reroutes=[other])["access"]["status"] == "unknown"
+    # A closed leg of the trail that this one follows counts where the two meet. One of the trail that it crosses does not.
+    for name, said in (("Shore Trail", "partly_closed"), ("Hill Trail", "unknown")):
+        leg = dnr(name, (1000, 20), (1000, 400), number=4, **CLOSED)
+        assert hike(walk, [trail, across], osm, closures=[leg])["access"]["status"] == said
+    # What the DNR lists without a line can be anywhere on the trail.
+    for name, said in (("Shore Trail", "partly_closed"), ("Hill Trail", "unknown")):
+        lost = {**dnr(name, (0, 0), (1, 0), number=4, **CLOSED), "geometry": None}
+        assert hike(walk, [trail, across], osm, closures=[lost])["access"]["status"] == said
+
+
+def test_a_hike_through_given_points_that_follows_a_long_trail_for_a_little_way(hike):
+    osm = [way(1, (0, 0), (100, 0)), way(2, (100, 0), (100, 900))]
+    walk = {"through": line((0, 0), (100, 900)), "miles": 0.62}
+    trail = dnr("Shore Trail", (-1500, 5), (1500, 5))
+    status = {"OpenClosedStatusNonmotor": "Temporary Reroute", "PublicComments": "Use the road"}
+    lost = {**dnr("Shore Trail", (0, 0), (1, 0), number=4, **CLOSED), "geometry": None}
+    assert hike(walk, [trail], osm, closures=[lost])["access"]["status"] == "partly_closed"
+    moved = dnr("Shore Trail", (-300, 20), (-10, 20), number=3, **status)
+    assert hike(walk, [trail], osm, reroutes=[moved])["access"]["status"] == "rerouted"
+    # A short line that crosses it is not a trail that it follows, however near all of that is.
+    across = dnr("Hill Trail", (80, 500), (120, 500), number=2)
+    lost = {**dnr("Hill Trail", (0, 0), (1, 0), number=4, **CLOSED), "geometry": None}
+    assert hike(walk, [across], osm, closures=[lost])["access"]["status"] == "unknown"
+
+
+def test_a_private_way_is_no_gap_for_a_hike_through_given_points(hike):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1006, 0), (2000, 0))]
+    walk, private = {"through": line((0, 0), (2000, 0)), "miles": 1.24}, way(3, (1000, 0), (1006, 0), access="private")
+    assert hike(walk, osm=osm)["trail_miles"] == 1.24
+    for more in ({"osm": [*osm, private]}, {"osm": osm, "beside": [private]}, {"osm": osm, "crossings": [private]}):
+        with pytest.raises(IndexError):
+            hike(walk, **more)
+    # It is told when the hike names it.
+    assert hike({**walk, "also_on": [3]}, osm=[*osm, private], asked=[private])["access"]["barred"]
+
+
+def test_a_way_that_a_hike_names_is_taken_on_both_sides_of_a_private_park(hike):
+    osm = [way(1, (0, 0), (500, 0)), way(2, (2500, 0), (3000, 0))]
+    drive = way(3, (500, 0), (2500, 0), highway="service", service="driveway")
+    park = {"id": "way/9", "tags": {"name": "P", "access": "private"}, "area": square(1000, -100, 500, 200)}
+    found = hike({"through": line((0, 0), (3000, 0)), "miles": 1.86, "also_on": [3]}, osm=osm, asked=[drive], parks=[park])
+    assert (found["trail_miles"], found["road_miles"]) == (1.86, 1.24)
+    assert found["issues"] == ["OpenStreetMap says that 0.3 mi of this trail is not open to everyone"]
 
 
 def test_a_trail_that_may_be_private_says_so(hike):
