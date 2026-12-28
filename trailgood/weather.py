@@ -16,8 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import alerts, areas, ed25519, edition, forecast, rain, weather_publish
-from .appfiles import TEST_KEY, place, squeezed, throwaway
-from .steps import CACHE, OUT
+from .files import CACHE, OUT, TEST_KEY, place, squeezed, throwaway
 
 FOLDER = OUT / "weather"
 

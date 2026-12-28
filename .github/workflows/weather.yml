@@ -28,6 +28,9 @@ on:
       - "trailgood/grib.py"
       - "trailgood/grids.py"
       - "trailgood/noaa.py"
+      - "trailgood/files.py"
+      - "trailgood/edition.py"
+      - "trailgood/ed25519.py"
       - "trailgood/publish.py"
 
 permissions: {}

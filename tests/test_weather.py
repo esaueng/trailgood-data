@@ -2,6 +2,9 @@
 
 import gzip
 import json
+import re
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -725,3 +728,29 @@ def test_a_file_that_is_cut_off_is_noticed():
         grids.part(data[:-1], where)
     with pytest.raises(ValueError):
         grids.head(data[:9])
+
+
+ONLY = """
+import sys
+from importlib.metadata import packages_distributions
+allowed, module = set(sys.argv[1].split()), sys.argv[2]
+missing = {name for name, of in packages_distributions().items() if name != "trailgood" and not allowed & {d.lower() for d in of}}
+class Missing:
+    def find_spec(name, path=None, target=None):
+        if name.split(".")[0] in missing:
+            raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+sys.meta_path.insert(0, Missing)
+assert "pmtiles" in missing
+__import__(module)
+"""
+
+
+def test_it_starts_with_only_what_its_workflow_installs():
+    root = Path(__file__).parent.parent
+    steps = (root / ".github/workflows/weather.yml").read_text()
+    (line,) = re.findall(r"pip install .*", steps)
+    allowed = " ".join(re.findall(r'"([a-z]+)>=', line))
+    assert allowed == "numpy shapely pillow"
+    for packages, module in (allowed, "trailgood.weather"), ("", "trailgood.weather_publish"):
+        done = subprocess.run([sys.executable, "-c", ONLY, packages, module], cwd=root, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr

@@ -13,7 +13,7 @@ from pathlib import Path
 import shapely
 
 from . import noaa
-from .appfiles import encoded
+from .files import encoded
 
 API = "https://api.weather.gov"
 FILE = Path(__file__).resolve().parent.parent / "weather" / "areas.json"

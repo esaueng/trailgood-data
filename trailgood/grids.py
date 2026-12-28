@@ -10,7 +10,7 @@ import gzip
 import json
 import struct
 
-from .appfiles import squeezed
+from .files import squeezed
 
 MAGIC = b"TGWX"
 

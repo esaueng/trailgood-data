@@ -15,9 +15,8 @@ from pathlib import Path
 
 from . import osm, output, pack, sources
 from .build import Build
+from .files import CACHE, OUT, ROOT
 
-ROOT = Path(__file__).resolve().parent.parent
-CACHE, OUT = ROOT / ".cache", ROOT / "out"
 REGIONS = sorted(p.stem for p in (ROOT / "regions").glob("*.json"))
 
 
