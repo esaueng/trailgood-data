@@ -14,7 +14,7 @@ from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import Writer
 
 from trailgood import heights
-from trailgood.elevation import Terrain, climb
+from trailgood.elevation import FEET, Terrain, climb
 from trailgood.geometry import to_degrees
 from trailgood.osm import FORMAT
 
@@ -68,8 +68,12 @@ def on(ground, *lines, ways=(), called=()):
         x, y = shapely.get_coordinates(points).T
         return ground(x - ORIGIN.x, y - ORIGIN.y)
 
-    found = heights.of_hikes([feature("h", *lines)], list(ways), heights_at, {"h": set(called)})
+    found = heights.texts_of(heights.of_lines([feature("h", *lines)], list(ways), heights_at, {"h": set(called)}))
     return [decoded(t) for t in found["h"].split(" ")] if found else None
+
+
+def climbs(hikes, ways, ground, called):
+    return heights.climbs_of(hikes, heights.of_lines(hikes, ways, ground, called))
 
 
 def test_heights_are_written_as_the_readme_says():
@@ -172,8 +176,24 @@ def test_the_climb_of_a_walk_goes_over_its_bridge():
 
     over, beside = [(-300, 0), (300, 0)], [(-300, 30), (300, 30)]
     hikes = [feature("over", over, climb_ft=70), feature("beside", beside, climb_ft=70), feature("unknown", over)]
-    assert heights.climbs_of(hikes, [way(1, (-50, 0), (50, 0), bridge="yes")], valley, {}) == {"over": {"climb_ft": 40}}  # 12 m, less at the ends
-    assert heights.climbs_of(hikes, [], valley, {}) == {}
+    deck = [way(1, (-50, 0), (50, 0), bridge="yes")]
+    assert climbs(hikes, deck, valley, {}) == {"over": {"climb_ft": 40}, "beside": {"climb_ft": 100}}  # 12 m, less at the ends
+    assert climbs(hikes, [], valley, {}) == {"over": {"climb_ft": 100}, "beside": {"climb_ft": 100}}
+
+
+def test_a_loop_over_a_bridge_climbs_out_of_the_dip_beside_it():
+    # Over a bridge of its own name, and back on the ground 6 m beside it. As one line, the walk is on the bridge both times.
+    over, back = [(-300, 0), (300, 0)], [(300, 0), (290, 6), (-290, 6), (-300, 0)]
+    deck = [way(1, (-50, 0), (50, 0), bridge="yes", name="Pine Trail")]
+    hike = [feature("h", over, back, climb_ft=110)]
+    lines = on(gorge, over, back, ways=deck, called=["Pine Trail"])
+    assert min(lines[0]) == 200 and min(lines[1]) == 180
+
+    def heights_at(points):
+        return gorge(shapely.get_coordinates(points)[:, 0] - ORIGIN.x, 0)
+
+    change = climbs(hike, deck, heights_at, {"h": {"Pine Trail"}})
+    assert change == {"h": {"climb_ft": round(climb(lines[0] + lines[1][1:]) * FEET, -1)}} and 40 <= change["h"]["climb_ft"] <= 60
 
 
 def test_the_way_back_climbs_what_the_way_there_goes_down():
@@ -182,8 +202,14 @@ def test_the_way_back_climbs_what_the_way_there_goes_down():
         return 200 + np.minimum((x + 1000) / 20, 50 - x / 50)
 
     hikes = [feature(shape, [(-1000, 0), (1000, 0)], climb_ft=160, shape=shape) for shape in ("one_way", "near_loop")]
-    ((name, change),) = heights.climbs_of(hikes, [], ridge, {}).items()
-    assert name == "one_way" and set(change) == {"climb_back_ft"} and change["climb_back_ft"] == 60
+    assert climbs(hikes, [], ridge, {}) == {"one_way": {"climb_ft": 160, "climb_back_ft": 60}, "near_loop": {"climb_ft": 160}}
+
+
+def test_a_walk_over_unknown_heights_keeps_its_climb():
+    def half(points):
+        return np.where(shapely.get_coordinates(points)[:, 0] - ORIGIN.x > 1000, np.nan, 200.0)
+
+    assert climbs([feature("h", [(0, 0), (900, 0)], [(900, 0), (1100, 0)], climb_ft=70)], [], half, {}) == {}
 
 
 def test_unknown_is_not_zero():

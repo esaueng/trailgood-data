@@ -139,13 +139,13 @@ and 95 % within 1.1 m. The rest is on cliffs, gorges and dune faces, where a few
 line of a trail can be that far out itself.
 
 - **Climb is a matter of the rule.** Adding up every difference counts noise. `climb_ft` takes a height every 20 m, averages
-  five, and ignores ups and downs under 2 m. Do the same along a whole walk, not for each line. Of the walks with 200 ft or more, nine in ten come out within 4 % of `climb_ft`.
+  five, and ignores ups and downs under 2 m. Do the same along a whole walk, not for each line. Of the walks with 200 ft or more, nine in ten come out within 5 % of the `climb_ft` of a region.
 - On a bridge the heights go straight from one end to the other, or along the ground where that is higher, and in a tunnel the
   same the other way round. The model only has the ground, so a railway bridge over a gorge would look like a climb. Only bridges and tunnels in OpenStreetMap are known.
   A trail counts as on a bridge only where its line runs within 1 m of it, or within 10 m when the bridge has the name that `hikes/` gives for the
   trail in OpenStreetMap. Beside any other bridge the heights are those of the ground, so a trail that an agency drew a few metres beside its bridge can still seem to dip there.
-  `climb_ft` in the files for an app goes over bridges in the same way. In the files of a region it still counts the ground under them, which on a rail trail
-  with high bridges is up to 200 ft too much. `low_ft` and `high_ft` are of the ground in both.
+  `climb_ft` in the files for an app is worked out from these heights, so it goes over bridges in the same way. In the files of a region it counts the ground
+  under them, which on a rail trail with high bridges is up to 210 ft too much. Elsewhere the two are at most 20 ft apart. `low_ft` and `high_ft` are of the ground in both.
 - For a `network` there is no walk to add up. Its lowest and highest place can be told, and never the climb of all its lines as that of a hike.
 
 When the downloads for them are broken, the files are made without heights.
