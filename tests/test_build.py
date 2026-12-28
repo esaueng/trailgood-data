@@ -984,7 +984,8 @@ def test_a_closure_of_a_line_with_the_wrong_name_is_on_its_own_trail_only(hike):
     [
         (4000, ((4000, 0), (4000, 500)), False),  # a part of their line, under a new number
         (4000, ((4000, 0), (4000, 1000), (4000, 1500)), True),  # it goes on where nobody has looked
-        (4000, ((4000, 500), (5000, 500)), True),
+        (4000, ((4000, 0), (4000, 1040)), True),
+        (4000, ((4008, 500), (4041, 500)), True),  # only the first half of 33 m is along their line
         (2000, ((2000, 0), (2000, 500)), True),  # near enough to be on a way to this one
     ],
 )
