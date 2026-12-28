@@ -105,6 +105,15 @@ def test_a_closure_that_comes_back_every_year_counts_on_its_days():
         ("The bridge on the Oak Trail is closed.", {"oak trail": True}),
         ("The Oak Trail is closed between the lake and the dune.", {"oak trail": True}),
         ("The Oak Trail is closed. The rest of the trail remains open.", {"oak trail": True}),
+        ("Oak Trail Closure. Only the eastern section will temporarily close for repairs. The rest of the trail is unaffected.", {"oak trail": True}),
+        ("Oak Trail Closed. Repairs of the lower part of the trail begin soon.", {"oak trail": True}),
+        ("Oak Trail Closed. Follow the detour.", {"oak trail": True}),
+        ("Oak Trail Closed. Only the lower boardwalk is affected.", {"oak trail": True}),
+        ("Upcoming closure of the Oak Trail. Work begins in spring.", {}),
+        ("Starting January 4, the Oak Trail will be closed.", {}),
+        ("Due to planned maintenance, the Oak Trail is closed.", {"oak trail": False}),
+        ("Starting January 4, 2026, the Oak Trail is closed.", {"oak trail": False}),
+        ("The Oak Trail will be closed beginning on December 20.", {"oak trail": False}),
         ("The Oak Trail will be closed for repairs.", {"oak trail": True}),
         ("The Oak Trail is not closed.", {}),
         ("The Oak Trail is closed to bikes.", {}),
@@ -171,7 +180,9 @@ def test_a_closure_counts_under_any_heading():
         assert road.about == {"slide road"} and not road.everyone
         center = read("Holiday", "The visitor center will be closed on Monday.", category=category)
         assert not (center.whole or center.trails or center.about or center.everyone)  # only the report has it
-        assert read("Bears", "Do not get close to bears. Stay close together.", category=category) is None
+        assert read("Bears", "Do not get close to bears. Stay close together. Bears are close.", category=category) is None
+        for soon in ("The Oak Trail will temporarily close in May.", "The Oak Trail closes in May.", "We must soon close the Oak Trail."):
+            assert read("Notice", soon, category=category).about == {"oak trail"}
     assert not read("Dogs", "The beach is closed to dogs.", category="Information").everyone
 
 

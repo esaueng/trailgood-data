@@ -34,10 +34,11 @@ MONTH = rf"({'|'.join([*month_name[1:], *month_abbr[1:], 'Sept'])})\.?"
 YEAR = r"(?:st|nd|rd|th)?\b(?:,? (\d{4}))?"
 DAY = rf"\b{MONTH} (\d{{1,2}}){YEAR}"
 SPAN = re.compile(rf"(\bbetween )?(?:\bfrom )?{DAY}(?(1) and |(?: ?[-\u2013\u2014] ?| (?:to|through|thru|until) ))(?:{MONTH} )?(\d{{1,2}}){YEAR}", re.IGNORECASE)
+START = re.compile(rf"\b(?:beginning|starting|effective|commencing|as of)(?: on)? {DAY}", re.IGNORECASE)
 
-CLOSING = (
-    r"\b(?:clos(?:es|ed|ing|ure|ures)\b|(?:(?:will|to|must|may|trails?|park|lakeshore|battlefield|grounds|islands?|areas?|beach(?:es)?|backcountry) )close\b(?! (?:to|by)\b))"
-)
+CLOSING = r"\bclos(?:e|es|ed|ing|ure|ures)\b"
+# The same word can be about what is near, as in "stay close" and "do not get close to bears".
+NEARBY = r"\b(?:get|getting|too|very|so|as|stay|keep|kept|come|coming|up|be|is|are) close\b|\bclose[ -](?:to(?! \w+ close)|by|together|enough|up|encounters?|contact|range|proximity)\b"
 PEOPLE = r"(?:(?:all|the|any|general|park) )*(?:hik|walk|foot|pedestrian|visit|public|everyone|access|entry|use\b)(?!\w* (?:vehic|motor|car))"
 IS = r"(?: (?:is|are|remains?|has been|have been|will remain)\b)?(?: (?:now|currently|temporarily|fully|completely|also|still|again|officially)\b)*"
 PLACE = rf"(?:{PARK}|\b(?:national )?(?:park|lakeshore|battlefield)\b)"
@@ -76,6 +77,12 @@ FACILITY = (
 OTHERS = r"\bclosed (?:to|for) (?:all |any )?(?:hunt\w*|trapp\w*|fishing|pets?|dogs?|boat\w*|camp\w*|swim\w*|snowmobil\w*|drones?)\b"
 # What a closure is about that is no trail of ours, nor the park. A single trail has a name, and none that we know.
 ELSEWHERE = rf"(?i:{FACILITY}|{OTHERS}|\b(?:trail|loop|path|bridge)\b)|\b(?:[HM]|US)-\d+"
+SOON = r"(?:upcoming|planned|proposed|scheduled|future|possible|potential)"
+PLANNED = rf"\b{SOON} (?:\w+ ){{0,2}}closures?\b|\bclosures? (?:is|are) {SOON}\b"
+SOME = (  # wherever an alert says it: then a trail is not closed from end to end
+    r"\b(?:sections?|segments?|portions?|stretch(?:es)?|half|unaffected|detours?|partial\w*|only the)\b"
+    r"|\bparts? of (?:the|this|it)\b|\b(?:rest|remainder|remaining) (?:of )?(?:the )?(?:trail|path|loop|route)\b"
+)
 # More than the names in the same sentence, or than one place without a name.
 MANY = r"\b(?:all|other|most|many|several|some)\b[^:;]*\btrails\b"
 WIDE = r"\b(?:trails|backcountry|wilderness|islands?|areas?|beach(?:es)?|shore(?:line)?|coast|dunes)\b"
@@ -138,7 +145,10 @@ def note_of(alert: dict) -> str:
 
 
 def in_span(sentence: str, now: datetime) -> bool:
-    """Whether today is one of the days that a sentence gives, such as "From November 1 - April 15 annually", if it gives any."""
+    """Whether today is one of the days that a sentence gives, such as "From November 1 - April 15 annually", if it gives any.
+
+    Of "starting January 4" without a year, it is the one that is nearest to today.
+    """
 
     def day(month: str, number: str) -> tuple[int, int]:
         return [m.casefold() for m in month_abbr].index(month[:3].casefold()), int(number)
@@ -152,6 +162,10 @@ def in_span(sentence: str, now: datetime) -> bool:
         else:  # every year, so the one that began last
             begun = now.year - int(today[1:] < start)
         spans.append((begun, *start) <= today <= (int(year_too) if year_too else begun + turn, *end))
+    if not spans:
+        for month, first, year in START.findall(sentence):
+            years = [int(year)] if year else sorted((now.year + k for k in (-1, 0, 1)), key=lambda y: abs(y * 12 + day(month, first)[0] - now.year * 12 - now.month))
+            spans.append((years[0], *day(month, first)) <= today)
     return any(spans) or not spans
 
 
@@ -207,13 +221,14 @@ def read(alert: dict, code: str, trails: set[str], roads: set[str], now: datetim
     texts = [words(t) for x in (alert["title"], alert["description"]) for t in re.split(r"\n\s*\n", x or "")]
     known = [n for n in sorted(trails | roads) if " " in n and n in key(" ".join(texts))]
     sentences = [s for t in texts for s in re.split(r"(?<=[.!?])\s+", marked(t, park, known))]
-    closing = [(i, s) for i, s in enumerate(sentences) if re.search(CLOSING, s, re.IGNORECASE)]
+    closing = [(i, s) for i, s in enumerate(sentences) if re.search(CLOSING, re.sub(NEARBY, " ", s, flags=re.IGNORECASE), re.IGNORECASE)]
     is_open = any(re.search(OPEN, s, re.IGNORECASE) for s in sentences)
-    whole, doubt, partly, shut = False, False, is_open, set()
+    whole, doubt, shut = False, False, set()
+    partly = is_open or any(re.search(SOME, s, re.IGNORECASE) for s in sentences)
     over, last, reopened = over_in(sentences)
     islands = r"|all (?:of )?(?:the )?(?:park )?islands" if code in ISLANDS else ""
     for i, s in closing:
-        rest, today = " ".join(SPAN.sub(" ", s).split()), in_span(s, now)
+        rest, today = " ".join(START.sub(" ", SPAN.sub(" ", s)).split()), in_span(s, now) and not re.search(PLANNED, s, re.IGNORECASE)
         dated = re.search(DAY, re.sub(rf"\b(?:until|through|since) {DAY}", "", rest, flags=re.IGNORECASE), re.IGNORECASE)
         later = re.search(r"\bwill be closed\b", rest, re.IGNORECASE) and rest == s
         unsure = bool(dated or later or re.search(HOURS, rest, re.IGNORECASE))

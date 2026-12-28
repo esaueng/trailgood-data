@@ -2722,6 +2722,21 @@ def test_a_long_closed_path_closes_the_hikes_along_a_part_of_it(in_park):
     assert (found["status"], found["notes"]) == ("no_closure_listed", ["National Park Service: The Oak Trail is closed."])
 
 
+def test_a_closed_path_does_not_close_the_trail_beside_it(in_park):
+    text = "The Oak Trail is closed. Hikers can continue to use the Elm Trail."
+    oak, elm = way(1, (0, 20), (5000, 20), name="Oak Trail"), way(2, (1000, 3), (2000, 3), name="Elm Trail")
+    trail = {"trails": [dnr("Elm Trail", (1000, 0), (2000, 0))]}
+    for name in ("Elm Trail", "Loop 1"):
+        for osm in ([oak, elm], [oak]):
+            found = in_park({"dnr": ["Elm Trail"], "name": name}, osm, text, **trail)["access"]
+            # When nothing tells the two apart, a warning too many is better than one too few.
+            assert found["status"] == ("closed" if name == "Loop 1" and osm == [oak] else "no_closure_listed"), (name, osm)
+            assert found["notes"] == [f"National Park Service: {text}"]
+    # The agency's line can be some metres off, also to the side of another path.
+    osm = [way(1, (0, 12), (5000, 12), name="Oak Trail"), way(2, (0, -9), (5000, -9), name="Elm Trail")]
+    assert in_park({"dnr": ["Elm Trail"], "name": "Loop 1"}, osm, "The Oak Trail is closed.", **trail)["access"]["status"] == "closed"
+
+
 def test_a_closure_that_is_over_is_only_a_note(in_park):
     found = in_park(OAK, IN_OAK, ("Oak Trail Closure", "The closure of the Oak Trail has been lifted."))
     assert (found["access"]["status"], len(found["access"]["notes"])) == ("unknown", 1) and not found["_sections"]

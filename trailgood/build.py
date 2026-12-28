@@ -758,6 +758,11 @@ class Build:
             for trail, partly in a.trails.items():
                 own, lines = trail == name or called == {trail}, taken(trail)
                 on = _stretches(shapely.intersection(inside, shapely.union_all(shapely.buffer(lines, reach, cap_style="flat"))))
+                if on and reach != TOUCH and not own and trail not in called:
+                    # An agency's line is that near to a trail beside its own too. It has its own path there, or the alert names it.
+                    others = shapely.STRtree([g for n, paths in self.park_paths.items() if n != trail for g in paths])
+                    apart = name not in self.park_paths and name in a.about
+                    on = [] if apart else [x for x in on for x in self._closest_to(shapely.multilinestrings(lines), x, SNAP, others)]
                 if on and not partly:
                     shut.append({"p": p, "g": shapely.multilinestrings(on), "placed": True})
                 # Nobody can tell where it is. Or the hike has this name, and paths that have another one or none.
@@ -832,12 +837,12 @@ class Build:
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
         return not any(self._follows(x, self.shut) for x in parts)
 
-    def _closest_to(self, deck, part, lead: float) -> list:
+    def _closest_to(self, deck, part, lead: float, tree=None) -> list:
         """`part` of a trail, or if other paths and bridges are closer to most of it than `deck`, only what is left.
 
-        They have to head the same way, within 18 degrees, and be closer by more than `lead`.
+        They have to head the same way, within 18 degrees, and be closer by more than `lead`. `tree` has them, or else it is all.
         """
-        tree, corners = self.paths["road"][0], shapely.get_coordinates(shapely.segmentize(part, 1.0))
+        tree, corners = tree or self.paths["road"][0], shapely.get_coordinates(shapely.segmentize(part, 1.0))
         steps = shapely.linestrings(np.stack([corners[:-1], corners[1:]], axis=1))
         middle, walked, points = shapely.centroid(steps), shapely.length(steps), shapely.points(corners)
         off, closer = shapely.distance(middle, deck), np.zeros(len(steps), dtype=bool)
