@@ -577,10 +577,10 @@ class Build:
         parts = [x for x in steps if x.length > STEP] + ([way] if source == "agency" else [])
         return not any(self._follows(x, self.shut) for x in parts)
 
-    def _closest_to(self, deck, part) -> list:
+    def _closest_to(self, deck, part, lead: float) -> list:
         """`part` of a trail, or if other paths and bridges are closer to most of it than `deck`, only what is left.
 
-        They have to head the same way, within 18 degrees. Where a path runs right below the bridge, the trail is on the bridge.
+        They have to head the same way, within 18 degrees, and be closer by more than `lead`.
         """
         tree, corners = self.paths["road"][0], shapely.get_coordinates(shapely.segmentize(part, 1.0))
         steps = shapely.linestrings(np.stack([corners[:-1], corners[1:]], axis=1))
@@ -588,10 +588,10 @@ class Build:
         off, closer = shapely.distance(middle, deck), np.zeros(len(steps), dtype=bool)
         for other in tree.geometries[tree.query(part, predicate="dwithin", distance=off.max())]:
             along = abs(np.diff(shapely.line_locate_point(other, points)))
-            closer |= (along > 0.95 * walked) & (shapely.distance(middle, other) < off - 0.01)
+            closer |= (along > 0.95 * walked) & (shapely.distance(middle, other) < off - lead)
         return _stretches(shapely.multilinestrings(steps[~closer])) if walked[closer].sum() > part.length / 2 else [part]
 
-    def _decks(self, whole) -> list[tuple]:
+    def _decks(self, whole, lead: float = 0.0) -> list[tuple]:
         """The stretches of a trail that are on a bridge, each with that bridge and the ways off it.
 
         An agency's line may run up to SNAP beside its bridge.
@@ -602,7 +602,7 @@ class Build:
             if not shapely.dwithin(_ends([deck])[0], whole, SNAP):
                 continue
             beside = _stretches(shapely.intersection(whole, deck.buffer(SNAP, cap_style="flat")))
-            on = {p: _beside(deck, p)[0] for part in beside for p in self._closest_to(deck, part)}
+            on = {p: _beside(deck, p)[0] for part in beside for p in self._closest_to(deck, part, lead)}
             if sum(on.values()) > min(STEP, deck.length / 2):
                 meets = tree.query(deck, predicate="dwithin", distance=GRID)
                 off, *_ = ways_off([deck, *tree.geometries[meets[sealed[meets]]]], tree.geometries[meets[~sealed[meets]]])
@@ -721,18 +721,28 @@ class Build:
             found = tree.query(around, predicate="intersects")
             found = found[~sealed[found] | shapely.covered_by(tree.geometries[found], around)]
             paths, bridges = (tree.geometries[found[on]] for on in (~sealed[found], sealed[found]))
-            way = link(*near, shapely.intersection(paths, around), bridges, inf, self._decks(whole))
-            fits = way is not None and _meets_only_at_ends(way, whole, bridges) and self._open(way, source)
-            return parted(near, way) if fits else None
-
-        def parted(near, way):
-            """`way` without what it shares with the trail. None if the two part in the middle of a bridge, or more than once."""
-            way, *others = _stretches(shapely.difference(way, whole, grid_size=GRID)) or [None]
-            if way is None or others or not _touches_only_at_ends(way, whole):
+            decks = on_bridges()
+            way = link(*near, shapely.intersection(paths, around), bridges, inf, decks)
+            if way is None or not _meets_only_at_ends(way, whole, bridges) or not self._open(way, source):
                 return None
-            direct = link(*near, [way], longest=inf, decks=self._decks(whole))
-            # One that comes back to the trail before its end is no way over a hole.
-            return direct if direct is not None and way.length - direct.length <= SNAP else None
+            rest, ends = parted(way), shapely.boundary(way)
+            if rest is None:
+                return None
+            # `link` has seen to the ends of `way`. Where a stretch that they share was cut off, the two part somewhere else.
+            for end in shapely.get_parts(shapely.boundary(rest)):
+                on = [(deck, off) for stretch, deck, off in decks if stretch.distance(end) <= GRID < end.distance(ends)]
+                if any(not off.distance(shapely.shortest_line(deck, end).interpolate(0)) <= GRID for deck, off in on):
+                    return None
+            return rest
+
+        def on_bridges():
+            """See `_decks`. Where a path runs right below a bridge, rounding does not decide which of the two the trail is on."""
+            return self._decks(whole, lead=0.01)
+
+        def parted(way):
+            """`way` without what it shares with the trail. None where the two part more than once, or touch in between."""
+            way, *others = _stretches(shapely.difference(way, whole, grid_size=GRID)) or [None]
+            return way if way is not None and not others and _touches_only_at_ends(way, whole) else None
 
         def foot(part, end, good: float):
             """Where the drawing goes on: where this part of the trail ends, or else where it is closest."""
@@ -758,8 +768,10 @@ class Build:
                 if area is not None and any(mapped(near, around, source) is not None for source in ("agency", "OpenStreetMap")):
                     continue
                 drawing = _moved(line, *(foot(part, end, good) for part, end in zip(near, ends, strict=True)))
-                way = parted(near, drawing)
-                if way is None or not stays(way) or self._follows(way, self.shut, good, careful=True):
+                drawing = parted(drawing)
+                way = None if drawing is None else link(*near, [drawing], longest=inf, decks=on_bridges())
+                # One that comes back to the trail before its end is no way over a hole.
+                if way is None or drawing.length - way.length > SNAP or not stays(way) or self._follows(way, self.shut, good, careful=True):
                     continue
             # It has to join the two parts and nothing else, not even a third part that ends beside it. Nobody can tell
             # whether that one meets it or is on a bridge there.

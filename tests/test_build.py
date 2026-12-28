@@ -1744,6 +1744,34 @@ def test_a_mapped_path_does_not_leave_the_trail_in_the_middle_of_a_bridge(hike):
     assert found["shape"] == "disconnected" and not found["links"] and not found["from_map"]
 
 
+def test_a_bridge_over_a_hole_is_not_entered_from_beside_it(hike):
+    """The trail comes from where the bridge begins, and ends 9 m beside it, 18 m further on."""
+    trails = [dnr("A", (1000, 0), (980, 0), (980, 30), (1018, 30), (1018, 9), number=1), BROKEN[1]]
+    found = hike(OVER, trails, [way(1, (1000, 0), (1500, 0), bridge="yes")], picture=over((1000, 0), (1500, 0), off=0))
+    assert found["shape"] == "disconnected" and not found["links"] and not found["from_map"]
+
+
+def test_a_mapped_path_counts_from_where_it_leaves_the_trail(hike):
+    path = (900, 0), (1000, 0), (1500, 0)
+    found = hike(OVER, BROKEN, [way(1, *path)], picture=over(*path, off=0))
+    assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [500]
+
+
+def test_a_mapped_path_goes_on_over_the_bridge_that_the_trail_ends_on(hike):
+    trails = [dnr("A", (0, 0), (900, 0), (1300, 40), number=1), BROKEN[1]]
+    osm = [way(1, (900, 0), (950, 6)), way(2, (950, 6), (1300, 40), bridge="yes"), way(3, (1300, 40), (1500, 0), bridge="yes")]
+    found = hike(OVER, trails, osm, picture=over((900, 0), (950, 5), (1300, 40), (1500, 0), off=0))
+    assert found["shape"] == "one_way" and [x["metres"] for x in found["links"]] == [204]
+
+
+def test_a_line_between_a_path_and_a_bridge_is_on_the_closer_one(hike):
+    """Without a map also when it is only 5 mm closer. Lines are rounded to 0.1 m, so this one is 3.968 m from the path."""
+    trails = [dnr("A", (0, 4), (2000, 4), number=1), dnr("A", (1000, 60), (1000, 900), number=2)]
+    osm, off = [way(1, (0, 0), (1000, 0), (2000, 0)), way(2, (1000, 0), (1000, 60))], 2 * 3.967897 + 0.005
+    found = hike({"dnr": ["A"]}, trails, osm, beside=[way(3, (950, off), (1050, off), highway="residential", bridge="yes")])
+    assert found["shape"] == "network" and [x["metres"] for x in found["links"]] == [56]
+
+
 def test_a_bridge_on_the_way_has_to_be_where_the_map_shows_it(hike):
     path, picture = [(1000, 0), (1250, 290), (1500, 0)], over(*DETOUR)
     near = [way(1, *path[:2]), way(2, *path[1:], bridge="yes")]
@@ -1928,6 +1956,16 @@ def test_a_drawing_leaves_the_trail_where_it_no_longer_follows_it(hike, bends):
     found = hike(OVER, trails, picture=drawing)
     assert found["shape"] == "network" and found["from_map"][0]["miles"] == 0.28  # 180 m and 269 m
     assert to_metres(shapely.LineString(found["from_map"][0]["line"])).length == pytest.approx(449.5, abs=1)
+
+
+def test_a_drawing_does_not_leave_a_trail_that_two_bridges_share(hike):
+    """The trail ends where one of them does and in the middle of the other. Rounding does not decide which one it is on."""
+    trails = [dnr("A", (0, 0), (1000, 0), number=1), dnr("A", (1000, 0), (1300, 0), number=3), BROKEN[1]]
+    osm = [way(1, (1210, 0), (1300, 0), bridge="yes"), way(2, (1210, 0), (1500, 0), bridge="yes")]
+    drawing = over((950, 0), (1210, 0), (1500, 0), off=0, accuracy=10)
+    assert hike(OVER, trails, osm[:1], picture=drawing)["from_map"]
+    found = hike(OVER, trails, osm, picture=drawing)
+    assert found["shape"] == "disconnected" and not found["links"] and not found["from_map"]
 
 
 @pytest.mark.parametrize(
