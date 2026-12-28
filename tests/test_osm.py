@@ -61,3 +61,33 @@ def test_each_region_gets_its_own_trails_from_one_reading(tmp_path):
     osm.extract(path, {tmp_path / name: {"bbox": box, "counties": []} for name, box in boxes.items()})
     found = {name: [w["id"] for w in json.loads((tmp_path / name).read_text())["trails"]] for name in boxes}
     assert found == {"west": [1, 2], "east": [2, 3]}  # the one in the middle is within the margin of both
+
+
+def test_landmarks(tmp_path):
+    corners = [(-84.0, 45.0), (-83.99, 45.0), (-83.99, 45.01), (-84.0, 45.01)]
+    places = [{"place": "village", "name": "Dale"}, {"place": "village"}, {"natural": "peak", "name": "Pine"}, {"natural": "tree", "name": "Oak"}]
+    areas = [
+        {"natural": "water", "name": "Mud Lake"},
+        {"natural": "water"},
+        {"natural": "water", "water": "river", "name": "Mill River"},
+        {"place": "island", "name": "Deer Island"},
+        {"leisure": "park", "name": "Heron Park"},
+    ]
+
+    def tagged(tags):
+        return "".join(f'<tag k="{k}" v="{v}"/>' for k, v in tags.items())
+
+    nodes = "".join(f'<node id="{n}" version="1" lon="{x}" lat="{y}"/>' for n, (x, y) in enumerate(corners, 1))
+    nodes += "".join(f'<node id="{n}" version="1" lon="-83.5" lat="45.5">{tagged(tags)}</node>' for n, tags in enumerate(places, 5))
+    refs = "".join(f'<nd ref="{n}"/>' for n in (1, 2, 3, 4, 1))
+    ways = "".join(f'<way id="{n}" version="1">{refs}{tagged(tags)}</way>' for n, tags in enumerate(areas, 1))
+    path = tmp_path / "small.osm"
+    path.write_text(f'<osm version="0.6">{nodes}{ways}</osm>')
+    found = {m["name"]: (m["kind"], shapely.from_wkt(m["shape"])) for m in osm.landmarks(path)}
+    assert {name: kind for name, (kind, _) in found.items()} == {
+        "Dale": "village",
+        "Pine": "peak",
+        "Mud Lake": "lake",
+        "Deer Island": "island",
+    }
+    assert found["Mud Lake"][1].equals(shapely.Polygon(corners)) and found["Dale"][1].equals(shapely.Point(-83.5, 45.5))

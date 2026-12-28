@@ -3,12 +3,16 @@
 import json
 import shutil
 
+import numpy as np
 import pytest
 import shapely
 from made_up import dnr, line, way
 
 from trailgood import propose
-from trailgood.sources import MOTOR
+from trailgood.build import nameless, network
+from trailgood.geometry import miles, to_metres
+from trailgood.propose import _across
+from trailgood.sources import LAND, MOTOR
 
 
 def square(x, y, size):
@@ -23,11 +27,11 @@ def proposed(tmp_path):
         (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
         (tmp_path / name).write_text(json.dumps(body))
 
-    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1):
+    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1, routes=(), land=(), marks=()):
         for region, x in (("west", -9000), ("east", 9000)):
             write(f"regions/{region}.json", {"id": region, "name": region.title(), "bbox": [-84, 44, -83, 46]})
             county = {region.title(): square(x, -9000, 18000).wkt}
-            body = {"trails": list(osm), "routes": [], "counties": county, "parks": list(parks)}
+            body = {"trails": list(osm), "routes": list(routes), "counties": county, "parks": list(parks)}
             write(f".cache/{region}/osm.json", body)
         shutil.rmtree(tmp_path / "hikes", ignore_errors=True)
         (tmp_path / "hikes").mkdir()
@@ -38,6 +42,10 @@ def proposed(tmp_path):
         empty = ("dnr_partner", "dnr_hunter", "dnr_rail", "usfs_trails", "dnr_parks", *(f"dnr_{m}" for m in MOTOR))
         for name, features in {"dnr_hiking": trails, **dict.fromkeys(empty, ()), "dnr_orv_trails": motor}.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
+        dnr_land, usgs_land = [[f for f in land if ("Unit_Nm" in f["properties"]) == usgs] for usgs in (False, True)]
+        for name, features in zip(LAND, (dnr_land, usgs_land), strict=True):
+            write(f".cache/{name}.json", {"features": features})
+        write(".cache/landmarks.json", list(marks))
         tags = {"LocationTypeTags": "Trail", "Description2": "Nice."}
         write(".cache/dnr_places.json", {"features": [{"properties": {"ID": "d", "Title": "Pine - Loop Trail", **tags}}]})
         for _ in range(times):
@@ -212,3 +220,267 @@ def test_a_trail_in_a_private_park_is_not_proposed(proposed):
     assert ids(proposed(osm=osm, parks=parks)["west"]) == ["town-trail"]
     parks[0]["tags"]["access"] = "yes"
     assert ids(proposed(osm=osm, parks=parks)["west"]) == ["club-trail", "town-trail"]
+
+
+# Paths without a name
+
+
+def land(x, y, size, owner=None):
+    """A square of public land, of the state or, with an `owner`, from the USGS."""
+    return {"properties": {"Unit_Nm": owner} if owner else {}, "geometry": shapely.geometry.mapping(square(x, y, size))}
+
+
+def mark(name, x, y, kind="hamlet", size=300):
+    shape = square(x, y, size) if kind in ("lake", "island") else shapely.Point(line((x, y), (x, y))[0])
+    return {"name": name, "kind": kind, "shape": shape.wkt}
+
+
+def ring(number, x, y, size=600, **tags):
+    """A path around a square, a mile and a half long."""
+    return way(number, (x, y), (x + size, y), (x + size, y + size), (x, y + size), (x, y), **tags)
+
+
+def names(body):
+    return [(h["name"], h["place"]) for h in body["hikes"]]
+
+
+def test_paths_without_a_name_on_public_land(proposed):
+    osm = [
+        ring(1, 0, 0),
+        ring(2, 3000, 0),  # on private land
+        ring(3, 6000, 0, size=300),  # short
+        ring(4, 0, 3000, name="Deer Drive"),  # a road with a name
+        ring(5, 3000, 3000),  # in a route with a name
+        ring(6, 6000, 3000, snowmobile="designated"),
+        ring(7, 0, 6000, informal="yes"),
+        ring(8, 3000, 6000, highway="track"),
+        ring(9, 6000, 6000, highway="footway", footway="sidewalk"),
+        ring(10, 0, -3000, access="private"),
+        ring(11, 3000, -3000),  # the DNR has a trail there
+        ring(12, 6000, -3000),  # for motor vehicles
+        ring(13, 6500, -8000),  # on a golf course
+    ]
+    routes = [{"id": 1, "name": "Horse Track", "ways": [5]}, {"id": 2, "name": None, "ways": [1]}]
+    around = [(0, 0), (600, 0), (600, 600), (0, 600), (0, 0)]
+    trail, motor = (dnr(n, *((x + a, b - 3000) for a, b in around)) for n, x in (("Pine Trail", 3000), ("ORV Trail", 6000)))
+    owned = [land(x, y, 1000) for x in (0, 3000, 6000) for y in (-3000, 0, 3000, 6000) if (x, y) != (3000, 0)]
+    owned += [land(6400, -8100, 1000, "Heron Golf Course")]
+    marks = [mark("Dale", 1000, 1000), mark("Mud Lake", 700, 0, "lake"), mark("Puddle", 610, 0, "lake", 50)]
+    found = proposed([trail], osm, motor=[motor], routes=routes, land=owned, marks=marks, times=2)
+    assert names(found["west"]) == [("Paths near Mud Lake", "West County"), ("Pine Trail", "West County")]
+    assert not found["east"]["hikes"]
+    owned[-1]["properties"]["Unit_Nm"] = "Heron Forest"
+    assert len(proposed([trail], osm, motor=[motor], routes=routes, land=owned, marks=marks)["west"]["hikes"]) == 3
+    # Whoever does not want them says so once.
+    found = proposed([trail], osm, motor=[motor], routes=routes, land=owned[:-1], marks=marks, skipped={"Paths near Mud Lake": "No."})
+    assert ids(found["west"]) == ["pine-trail"]
+
+
+def test_what_the_build_finds_in_the_outline_of_unnamed_paths(proposed):
+    osm = [
+        ring(1, 0, 0),
+        way(2, (600, 300), (3000, 300)),  # leaves the public land at 1000
+        way(3, (0, 1500), (600, 1500)),  # another path on the same land
+        way(4, (605, 600), (900, 600)),  # five metres from the ring
+    ]
+    (hike,) = proposed(osm=osm, land=[land(-1000, -1000, 2000), land(-1000, 1000, 1000)])["west"]["hikes"]
+    lines = to_metres(np.array([shapely.LineString(w["line"]) for w in osm], dtype=object))
+    found = network(hike["paths"], shapely.STRtree(lines[nameless(osm, set())]))
+    assert miles(shapely.multilinestrings(found)) == pytest.approx((2400 + 400 + 295) / 1609.344, abs=0.03)
+    assert len(hike["paths"]) < 500 and set(hike) == {"id", "name", "place", "paths"}
+
+
+def test_paths_around_others(proposed):
+    osm = [ring(1, 0, 0, size=2000), way(2, *((100 + 60 * (n // 2), 100 + 1700 * ((n + 1) // 2 % 2)) for n in range(60)))]
+    found = proposed(osm=osm, land=[land(-1000, -1000, 4000)], marks=[mark("Dale", 1000, -500), mark("Mill", 1000, 2500)])["west"]
+    assert len(found["hikes"]) == 2
+    lines = shapely.STRtree(to_metres(np.array([shapely.LineString(w["line"]) for w in osm], dtype=object)))
+    lengths = [miles(shapely.multilinestrings(network(h["paths"], lines))) for h in found["hikes"]]
+    assert sorted(lengths) == pytest.approx([8000 / 1609.344, lines.geometries[1].length / 1609.344], rel=0.01)
+    # To skip the one says nothing about the other.
+    skipped = proposed(osm=osm, land=[land(-1000, -1000, 4000)], marks=[mark("Dale", 1000, -500)], skipped={"Paths near Dale": "No."})
+    assert len(skipped["west"]["hikes"]) == 1
+
+
+def drawn(body, osm):
+    """The miles of each hike that the build draws, by name."""
+    lines = to_metres(np.array([shapely.LineString(w["line"]) for w in osm], dtype=object))
+    tree = shapely.STRtree(lines[nameless(osm, set())])
+    return {h["name"]: miles(shapely.multilinestrings(network(h["paths"], tree))) for h in body["hikes"]}
+
+
+def test_unnamed_paths_along_a_route_for_motor_vehicles(proposed):
+    osm = [ring(1, 0, 0, size=1000), way(2, (0, 500), (1000, 500)), way(3, (1000, 1000), (1000, 1700))]
+    # It takes one side of the ring, crosses the path in the middle, and has no tags for it on the map.
+    motor = dnr("ORV Trail", (1000, -500), (1000, 1000), (500, 1400), (500, -500))
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    (length,) = drawn(found, osm).values()
+    assert length == pytest.approx((3000 + 1000 + 700) / 1609.344, abs=0.03)
+    # Nor may a path come back that lies just outside the land.
+    osm = [way(1, (0, 5), (2200, 5)), way(2, (0, -5), (2000, -5))]
+    found = proposed(osm=osm, motor=[dnr("ORV Trail", (0, -25), (2000, -25))], land=[land(-1000, 0, 5000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2200 / 1609.344, abs=0.01)]
+    # A path that crosses the route stays whole, also where another follows it.
+    osm = [way(1, (0, -1000), (0, 0), (0, 1000)), way(2, (-200, 0), (0, 0), (200, 0))]
+    found = proposed(osm=osm, motor=[dnr("ORV Trail", (-200, 0), (200, 0))], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2000 / 1609.344, abs=0.02)]
+    # So does one that crosses it at a small angle.
+    osm = [way(1, (-1000, -300), (0, 0), (1000, 300)), way(2, (-200, 0), (0, 0), (200, 0))]
+    motor = dnr("ORV Trail", (-1000, 0), (1000, 0))
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2088 / 1609.344, abs=0.02)]
+    # And a path that turns off there does not make it part of the stretch.
+    osm.append(way(3, (40, 12), (40, 100)))
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx((2088 + 88) / 1609.344, abs=0.02)]
+    # A route that winds makes a stretch beside it no shorter.
+    osm = [way(1, (0, 1700), (0, 0), (240, 0), (240, 1700))]
+    winding = dnr("ORV Trail", *((20 * n, -23 if n % 2 else -5) for n in range(-10, 23)))
+    found = proposed(osm=osm, motor=[winding], land=[land(-3000, -3000, 9000)])["west"]
+    assert len(drawn(found, osm)) == 2
+    # Two paths make one stretch when they come close to each other where they leave the route.
+    osm = [way(1, (0, 1700), (0, 0), (130, 0), (130, 45)), way(2, (137, 45), (137, 0), (267, 0), (267, 1700))]
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == pytest.approx([1.056, 1.056], abs=0.02)
+    # Or they part there, and the way from one to the other is the one by the fork.
+    osm = [way(1, (200, 0), (210, 23), (330, 23), (331, 45), (0, 1800)), way(2, (200, 0), (337, 0), (338, 45), (700, 1800))]
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2.247, abs=0.01)]  # without the 300 m by the route
+    # Forks in a stretch along the route do not make it shorter.
+    osm = [way(1, (-30, 50), (0, 0), (15, 0), (200, 0), (215, 0), (245, 50))]
+    osm += [way(2, (15, 0), (15, -1700)), way(3, (200, 0), (200, -1800))]
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    ends = 15 + 58  # m: from the fork to where the path leaves the route, and on
+    assert sorted(drawn(found, osm).values()) == pytest.approx([(1700 + ends) / 1609.344, (1800 + ends) / 1609.344], abs=0.01)
+    # What is left is too short.
+    osm = [way(1, (0, 0), (0, 1200)), way(2, (0, 0), (900, 0))]
+    motor = dnr("ORV Trail", (5, 0), (5, 1200))
+    assert not proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]["hikes"]
+
+
+def test_forks_close_to_a_route_for_motor_vehicles(proposed):
+    owned = [land(-7000, -7000, 14000)]
+    # Where a stretch is cut out, specks are left. They do not weigh as much as the miles of path on either side.
+    osm = [way(1, (-155, -35), (-116, -17)), way(2, (-116, -17), (-1925, -597)), way(3, (-155, -35), (-166, -18))]
+    osm += [way(4, (-155, -35), (-1486, -1390)), way(5, (-155, -35), (128, 249))]
+    motor = dnr("ORV Trail", *((20 + 40 * n, -41 if n % 2 else -51) for n in range(-50, 10)))
+    found = proposed(osm=osm, motor=[motor], land=owned)["west"]
+    assert len(drawn(found, osm)) == 2
+    # But a stretch hangs together where only a speck joins its parts. Here 160 m of it are cut out.
+    osm = [way(1, (-188, -84), (-68, -135), (-43, -66), (77, -108)), way(2, (77, -108), (417, -317))]
+    osm += [way(3, (-188, -84), (-170, -92)), way(4, (-188, -84), (121, -338)), way(5, (66, -1408), (77, -108), (87, 1192))]
+    motor = dnr("ORV Trail", (-520, -126), (-89, -111), (2, -111), (523, -89), (754, -13))
+    found = proposed(osm=osm, motor=[motor], land=owned)["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(3588 / 1609.344, abs=0.02)]
+
+
+@pytest.mark.parametrize(
+    ("ends", "lengths", "far"),
+    [
+        ("ab", [5], 5),
+        ("ab bc bd", [5, 3, 4], 9),
+        ("aa", [10], 5),
+        ("ab ab", [2, 8], 5),
+        ("ab bb", [5, 6], 8),  # to the far side of the ring
+    ],
+)
+def test_how_far_apart_places_in_a_network_are(ends, lengths, far):
+    assert _across([tuple(pair) for pair in ends.split()], lengths) == far
+
+
+def test_most_of_the_unnamed_paths_are_on_the_land(proposed):
+    # Public land ends at y = 0. The path begins on it and goes on just outside.
+    beside = way(1, (0, 5), (5, -5), (2400, -5))
+    assert not proposed(osm=[beside], land=[land(-1000, 0, 5000)])["west"]["hikes"]
+    along = way(1, (0, 5), (1300, 5), (1310, -5), (2400, -5))
+    assert sum(drawn(proposed(osm=[along], land=[land(-1000, 0, 5000)])["west"], [along]).values()) > 1.4
+    # One that lies outside comes with a path on the land that it meets.
+    pair = [way(1, (0, 1), (1800, 1)), way(2, (0, -5), (1830, -5))]
+    assert not proposed(osm=pair, land=[land(-1000, 0, 5000)])["west"]["hikes"]
+    # Here an outline with few corners has nothing in it.
+    for y in range(-24, -12):
+        assert not proposed(osm=[way(1, (0, y), (2900, y))], land=[land(-1500, 0, 1500), land(10, 0, 4000)])["west"]["hikes"]
+
+
+def test_two_unnamed_paths_side_by_side(proposed):
+    osm = [way(1, (0, 0), (2500, 0)), way(2, (0, 12), (2400, 12))]
+    assert list(drawn(proposed(osm=osm, land=[land(-1000, -1000, 5000)])["west"], osm).values()) == [pytest.approx(2500 / 1609.344, abs=0.01)]
+    osm = [way(1, (0, 0), (2500, 0)), way(2, (0, 32), (2400, 32))]
+    found = drawn(proposed(osm=osm, land=[land(-1000, -1000, 5000)])["west"], osm)
+    assert sorted(found.values()) == pytest.approx([2400 / 1609.344, 2500 / 1609.344], abs=0.01)
+
+
+def test_a_skipped_network_hides_no_other(proposed):
+    osm = [way(1, (-1750, 0), (1250, 0)), way(2, (0, 16), (2700, 16)), way(3, (1150, 32), (3600, 32))]
+    marks = [mark("Dale", -1700, 100), mark("Mill", 2650, -100), mark("Pine", 3650, 32)]
+    owned = [land(-3000, -3000, 9000)]
+    every = proposed(osm=osm, land=owned, marks=marks)["west"]["hikes"]
+    assert len(every) == 2  # the one in the middle has less than a mile of its own
+    osm[0]["tags"]["name"] = "Deer Trail"
+    other = {h["name"] for h in proposed(osm=osm, land=owned, marks=marks)["west"]["hikes"]} - {"Deer Trail"}
+    osm[0]["tags"].pop("name")
+    for name in {h["name"] for h in every} | other:
+        once, again = (proposed(osm=osm, land=owned, marks=marks, skipped={name: "No."}, times=n)["west"] for n in (1, 2))
+        assert once == again
+
+
+def test_the_outline_is_checked_as_it_is_written(proposed):
+    # What the land leaves of the path is a mile, or a few metres less.
+    osm = [way(1, (-3000, 0.3), (3000, 0.7))]
+    tree = shapely.STRtree(to_metres(shapely.linestrings([osm[0]["line"]])))
+    found = [proposed(osm=osm, land=[land(x, -800, 1570)])["west"]["hikes"] for x in range(-8, 8)]
+    assert any(found)
+    for (hike,) in filter(None, found):
+        assert shapely.from_wkt(hike["paths"]).is_valid
+        assert sum(p.length for p in network(hike["paths"], tree)) > 1609.3
+
+
+def test_unnamed_paths_that_a_hike_has_already(proposed, tmp_path):
+    osm, owned = [ring(1, 8000, 0, size=900), ring(2, 0, 0, size=900)], [land(-1000, -1000, 12000)]
+    # The park is a hike of the east, and most of its paths are in the west.
+    parks = [{"id": "way/3", "tags": {"name": "Heron Park"}, "area": square(7900, -100, 2300).wkt}]
+    drawn = {"type": "LineString", "coordinates": ring(2, 0, 0, size=900)["line"]}
+    (tmp_path / "maps").mkdir()
+    body = {"features": [{"type": "Feature", "properties": {}, "geometry": drawn}]}
+    (tmp_path / "maps" / "p.geojson").write_text(json.dumps(body))
+    middle = [round(x, 4) for x in line((450, 450), (450, 450))[0]]
+    printed = {"id": "printed", "name": "Printed", "place": "Here", "sheet": "p", "near": [*middle, 1]}
+    found = proposed(osm=osm, parks=parks, land=owned, hikes=[printed])
+    assert ids(found["west"]) == ["printed"] and ids(found["east"]) == ["heron-park-trails"]
+    found = proposed(osm=osm, land=owned)
+    assert len(found["west"]["hikes"]) == 2 and not found["east"]["hikes"]
+
+
+def test_names_for_paths_without_one(proposed):
+    osm = [ring(n, x, y) for n, (x, y) in enumerate(((0, 0), (0, 2000), (0, 4000), (4000, 0), (4000, 4000), (-8000, -8000)))]
+    osm.append(way(9, (600, 0), (700, 0)))  # so that the first is the longest
+    osm.append(ring(10, 6500, -6000))
+    parks = [{"id": "way/3", "tags": {"name": "Heron Park"}, "area": square(3900, -100, 700).wkt}]
+    marks = [
+        mark("Long Lake", 300, 700, "lake", 1200),
+        mark("Oak Island", 3500, 3500, "island", 2000),
+        mark("Dale", 0, 8000),
+        mark("Dale Township", 0, 6000),
+        mark("Half of Michigan", -20000, -20000, "island", 40000),
+        mark("Pine", -8000, -4000, "peak"),
+        mark("Mill", -8000, 0),
+        mark("Mud Lake", 6700, -5800, "lake"),
+        mark("Deer Island", 6000, -6500, "island", 2000),
+    ]
+    found = proposed(osm=osm, parks=parks, land=[land(-9000, -9000, 18000)], marks=marks)["west"]
+    # The park has less than its own entry takes, and more than a network does.
+    assert dict(names(found)) == {
+        "Heron Park trails": "West County",
+        "Paths near Long Lake": "West County",
+        "Paths northwest of Long Lake": "West County",
+        "Paths 2 miles south of Dale": "West County",
+        "Paths on Oak Island": "West County",
+        "Paths near Mud Lake": "Deer Island, West County",
+        "Paths 5 miles south of Mill": "West County",
+    }
+
+
+@pytest.mark.parametrize("x, y, wind", [(0, 1, "north"), (1, 1, "northeast"), (1, 0, "east"), (0, -1, "south"), (-1, 0.1, "west")])
+def test_which_way(x, y, wind):
+    start, end = (to_metres(shapely.Point(line((a, b), (a, b))[0])) for a, b in ((0, 0), (900 * x, 900 * y)))
+    assert propose.direction(start, end) == wind

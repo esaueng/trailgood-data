@@ -45,7 +45,8 @@ OFFICIAL_SLACK = 0.05  # allowed gap between an agency's stated and drawn length
 CLAIM_SLACK = 0.15  # published lengths are rounded
 PARKING = 200.0  # m
 TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding shows
-PLACES = {"park": "paths of this park", "sheet": "paths of this place", "several": "trails of this place"}  # hikes that are many paths
+PLACES = {"park": "paths of this park", "sheet": "paths of this place", "several": "trails of this place"}
+PLACES["paths"] = PLACES["sheet"]  # all of these are hikes that are many paths
 STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
 APART = 3000.0  # m: longest way along other open paths and roads between two parts of one trail
@@ -265,6 +266,33 @@ def _load(path: Path) -> list[dict]:
     return [{"p": f["properties"], "g": g} for f, g in zip(features, lines, strict=True)]
 
 
+def nameless(trails: list[dict], in_routes: set[int]) -> list[int]:
+    """Which of the ways are paths that have no name and are part of no route with one.
+
+    Left out is what `park_paths` leaves out too, and what is there for snowmobiles.
+    """
+
+    def counts(tags: dict) -> bool:
+        kept = on_foot(tags) and not (road(tags) or informal(tags) or "name" in tags)
+        riders = tags.get("snowmobile") in ("yes", "designated", "permissive")
+        return kept and not riders and tags["highway"] != "track" and tags.get("footway") != "sidewalk"
+
+    return [i for i, t in enumerate(trails) if counts(t["tags"]) and t["id"] not in in_routes]
+
+
+def network(outline: str, lines: shapely.STRtree) -> list:
+    """Of the `lines` in an outline from hikes/, cut at its edge, the most that hang together."""
+    area = shapely.make_valid(to_metres(shapely.from_wkt(outline)), method="structure", keep_collapsed=False)
+    inside = shapely.intersection(lines.geometries[lines.query(area, predicate="intersects")], area)
+    inside = [p for g in inside for p in _lines(g)]
+    if not inside:
+        return []
+    whole = dissolve(inside)
+    # The pieces have their small gaps closed. Only what is mapped is drawn.
+    longest = pieces(whole)[0]
+    return [p for p in shapely.get_parts(whole) if p.dwithin(longest, TOUCH)]
+
+
 def park_paths(area, trails: list[dict], lines, tree) -> list:
     """The paths in a park. Left out are tracks, as many are farm lanes or drives, informal paths, and sidewalks."""
     around = area.buffer(20)
@@ -466,6 +494,7 @@ class Build:
             for way in r["ways"]:
                 routes.setdefault(way, set()).add(r["name"])
         self.osm_named = _by_name([{t["tags"].get("name")} | routes.get(t["id"], set()) for t in self.osm])
+        self.nameless = shapely.STRtree(self.osm_lines[nameless(self.osm, {w for w, names in routes.items() if any(names)})])
         self.sharing = [(i, names) for i, t in enumerate(self.osm) if (names := shared_by(t["tags"].get("name")))]
         self.parking = osm["parking"]
         self.parking_tree = shapely.STRtree(to_metres(shapely.points([(p["lon"], p["lat"]) for p in self.parking])))
@@ -984,6 +1013,8 @@ class Build:
             roads = [f["g"] for f in dnr if (f["p"].get("TrailOnRoad") or "").endswith("Road")] if dnr else None
         elif "park" in h:
             lines, roads = self._park_paths(h["park"]), []
+        elif "paths" in h:
+            lines, roads = network(h["paths"], self.nameless), []
         else:
             # Private stretches and routes for motor vehicles are left out, even when they carry the name.
             named = [i for i in named if on_foot(self.osm[i]["tags"])]

@@ -1222,6 +1222,24 @@ def test_a_park_that_becomes_private(hike):
     assert built({"osm": ["A"]}) == pytest.approx((1300 + 900) / 1609.344, abs=0.01)
 
 
+def test_the_paths_without_a_name_in_an_outline(hike):
+    osm = [
+        way(1, (-2000, 0), (400, 0)),  # cut at the edge
+        way(2, (405, 0), (405, 400), highway="footway"),  # a gap of five metres
+        way(3, (-400, 300), (300, 300)),  # does not meet the others
+        way(4, (0, 0), (0, -400), name="Deer Trail"),
+        way(5, (100, 0), (100, -400), highway="track"),
+        way(6, (200, 0), (200, -400), foot="no"),
+        way(7, (300, 0), (300, -400), snowmobile="designated"),
+    ]
+    found = hike({"paths": square(-500, -500, 1000, 1000)}, osm=osm)
+    assert found["trail_miles"] == pytest.approx((900 + 405) / 1609.344, abs=0.01)
+    assert found["confidence"] == "unverified" and found["shape"] == "one_way" and not found["issues"]
+    for x in (3000, 399.999):  # nothing is left there, or a speck
+        with pytest.raises(IndexError):
+            hike({"paths": square(x, -200, 1000, 1000)}, osm=osm[:1])
+
+
 @pytest.mark.parametrize("access", ["yes", "private"])
 def test_a_crossing_in_a_private_park_does_not_close_a_gap(hike, access):
     trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1042, 0), (2000, 0))]

@@ -12,6 +12,7 @@ TRAILS = {"path", "footway", "track", "bridleway", "cycleway", "steps", "pedestr
 # Where people walk between two stretches of a trail. Roads for cars only, and drives to a house, are not among them.
 ROADS = {"road", "service", "living_street", "residential", "unclassified", "tertiary", "secondary", "primary"}
 DRIVES = {"driveway", "drive-through", "emergency_access"}
+LANDMARKS = {"city", "town", "village", "hamlet", "peak", "cape"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
 FORMAT = 6  # raise this whenever what extract() writes changes, so that an old file is not misread
 KEEP = (
@@ -83,6 +84,26 @@ def _parks(pbf: Path, near) -> list[tuple[list, dict]]:
             number = f"{'way' if a.from_way() else 'relation'}/{a.orig_id()}"
             parks.append((here, {"id": number, "tags": tags, "area": shapely.to_wkt(shape, rounding_precision=6)}))
     return parks
+
+
+def landmarks(pbf: Path) -> list[dict]:
+    """Lakes, islands, hills, capes and villages with a name, to tell where something is that has none."""
+    points = osmium.FileProcessor(str(pbf), NODE).with_filter(KeyFilter("place", "natural"))
+    found = [
+        {"name": n.tags["name"], "kind": kind, "shape": f"POINT ({n.location.lon:.5f} {n.location.lat:.5f})"}
+        for n in points
+        if (kind := n.tags.get("place") or n.tags.get("natural")) in LANDMARKS and "name" in n.tags
+    ]
+    wkt, wanted = osmium.geom.WKTFactory(), TagFilter(("natural", "water"), ("place", "island"))
+    for a in osmium.FileProcessor(str(pbf)).with_areas(wanted).with_filter(EntityFilter(AREA)).with_filter(wanted):
+        if "name" in a.tags and a.tags.get("water") not in ("river", "stream", "canal"):
+            try:
+                shape = shapely.from_wkt(wkt.create_multipolygon(a))
+            except RuntimeError:  # the outline is broken in the source
+                continue
+            shape = shapely.to_wkt(shapely.simplify(shape, 0.0002), rounding_precision=5)
+            found.append({"name": a.tags["name"], "kind": "island" if "place" in a.tags else "lake", "shape": shape})
+    return found
 
 
 def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict]) -> list[dict]:

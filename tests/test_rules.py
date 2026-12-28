@@ -186,6 +186,21 @@ def test_short_answer_from_a_source_is_an_error():
         sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda _: b'{"error": {"code": 500}}')
 
 
+def test_a_busy_server_is_asked_again(monkeypatch):
+    waited, asked, busy = [], [], b'{"error": {"code": 429}}'
+    monkeypatch.setattr(sources.time, "sleep", waited.append)
+    answers = iter([busy, b'{"count": 1}', busy, busy, b'{"features": [{"properties": {"ID": 1}}]}'])
+
+    def fake(url):
+        asked.append(url)
+        return next(answers)
+
+    assert sources.arcgis_features("https://example.org/0", {"outFields": "ID"}, "ID", fetch=fake) == [{"properties": {"ID": 1}}]
+    assert waited == [sources.BUSY] * 3 and "outFields=ID&" in asked[-1]
+    with pytest.raises(sources.SourceError):  # but not for ever
+        sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda _: busy)
+
+
 @pytest.mark.parametrize("quick", [True, False])
 def test_closures_do_not_wait_for_descriptions(tmp_path, monkeypatch, quick):
     answers = {}
