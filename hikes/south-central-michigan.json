@@ -88,6 +88,7 @@
     {"id": "lake-lansing-park-south-trails", "name": "Lake Lansing Park South trails", "place": "Ingham County", "park": "way/172233984"},
     {"id": "lakelands-trail-state-park", "name": "Lakelands Trail State Park", "place": "Mike Levine Lakelands Trail State Park", "osm": ["Lakelands Trail State Park"], "near": [-84.3287, 42.3304, 7.3]},
     {"id": "lansing-river-trail", "name": "Lansing River Trail", "place": "Ingham County", "osm": ["Lansing River Trail"], "near": [-84.5345, 42.7189, 4.0]},
+    {"id": "ledges-trail", "name": "Ledges Trail", "place": "Fitzgerald Park", "through": [[-84.762034, 42.760538], [-84.756292, 42.757889]], "miles": 0.4, "note": "Only the part in the park. The county's brochure gives \"approximately 3/4 mile\" there and back (http://www.overtheledge.org/uploads/8/9/2/8/8928677/fitzgerald_park_brochure-web_posting.pdf). It also says that the trestle is the park's boundary, and that \"The remainder of the trail crosses private property\", so the way on to Island Park is left out."},
     {"id": "lefglen-nature-sanctuary-trails", "name": "Lefglen Nature Sanctuary trails", "place": "Jackson County", "park": "way/914429054"},
     {"id": "legg-park-trails", "name": "Legg Park trails", "place": "Ingham County", "park": "way/575163099"},
     {"id": "leila-arboretum-trails", "name": "Leila Arboretum trails", "place": "Calhoun County", "park": "way/479630411"},

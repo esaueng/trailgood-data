@@ -36,7 +36,17 @@
     {"hikes": ["wetzel-nature-trail"], "miles": 3.3, "measures": "total", "record": "13fb869d-5783-4858-b174-e8fa5b33e361", "quote": "This 3.3-mile trail gores around several wetlands in the park"},
     {"hikes": ["winn-loop"], "miles": 8, "measures": "total", "record": "7614de3a-a510-4bc9-a57b-c5eee345429c", "quote": "Experienced bikers can push their limits on the longer, technical 8-mile Winn Loop"},
     {"hikes": ["woodland-trail"], "miles": 1, "measures": "total", "record": "3a389af7-f3db-4a4d-8f83-beb1c9ff9878", "quote": "This is a very flat, easy 1-mile trail"},
-    {"hikes": ["yellow-trail-island-lake-recreation-area"], "miles": 5.8, "measures": "total", "record": "4fa1a7e4-0457-4c38-8283-bb91fe392560", "quote": "The Yellow Trail is a 5.8-mile looped route that offers views of the Huron River and connects to the Blue Trail"}
+    {"hikes": ["yellow-trail-island-lake-recreation-area"], "miles": 5.8, "measures": "total", "record": "4fa1a7e4-0457-4c38-8283-bb91fe392560", "quote": "The Yellow Trail is a 5.8-mile looped route that offers views of the Huron River and connects to the Blue Trail"},
+    {"hikes": ["bald-mountain-white-and-blue-loop"], "miles": 3.6, "measures": "total", "record": "5adec2f1-0e18-4afa-a439-8ee7a116e6b9", "quote": "while the Blue Loop (1.5 miles) connects to it for a 3.6-mile route"},
+    {"hikes": ["graham-lakes-loop"], "miles": 3.6, "measures": "total", "record": "5adec2f1-0e18-4afa-a439-8ee7a116e6b9", "quote": "The Graham Lakes Trail (Orange Loop) loops for 3.6 miles around six inland lakes"},
+    {"hikes": ["sterling-marsh-loop"], "miles": 2.7, "measures": "total", "record": "028d2da0-0b39-4864-a6f5-8c2512b5fef7", "quote": "The 2.7-mile, paved Marsh Trail"},
+    {"hikes": ["stony-creek-lake-loop"], "miles": 6.2, "measures": "total", "url": "https://www.metroparks.com/parks/stony-creek-metropark/", "quote": "6.2-mile paved Hike-Bike Trail loop"},
+    {"hikes": ["belle-isle-loop"], "miles": 5.8, "measures": "total", "record": "74f329b1-362b-467b-b006-2726bfe9ee39", "quote": "This 5.8-mile paved loop around Belle Isle"},
+    {"hikes": ["hudson-mills-loop"], "miles": 3, "measures": "total", "url": "https://www.metroparks.com/parks/hudson-mills-metropark/", "quote": "The 3-mile paved Hike-Bike Trail is a loop within the park"},
+    {"hikes": ["cherry-island-loop"], "miles": 1.25, "measures": "total", "url": "https://www.metroparks.com/parks/lake-erie-metropark/", "quote": "Cherry Island Trail, 1.25 miles, is the most accessible trail in the park"},
+    {"hikes": ["trappers-run"], "miles": 1, "measures": "total", "url": "https://www.metroparks.com/parks/lake-erie-metropark/", "quote": "1 MILE The main trail leading from the museum, this loop explores dense hawthorn thicket"},
+    {"hikes": ["potawatomi-trail-loop"], "miles": 17.4, "measures": "total", "record": "37a3f631-37dd-4c8f-8418-0216eb15308d", "quote": "Enjoy a 17.4-mile adventure on the Potawatomi Trail"},
+    {"hikes": ["island-lake-yellow-loop"], "miles": 5.8, "measures": "total", "record": "4fa1a7e4-0457-4c38-8283-bb91fe392560", "quote": "The Yellow Trail is a 5.8-mile looped route"}
   ],
   "left_out": [
     {"hike": "crooked-lake-trail", "why": "The page gives the length of all trails in the park, not of this one."},
