@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import time
+from collections.abc import Container
 from pathlib import Path
 
 import numpy as np
@@ -91,18 +92,24 @@ def after_build(draw: bool = True) -> str:
     missing or old."""
     if not (OUT / edition.BUILT).exists():
         raise RuntimeError("Run `python -m trailgood build` for all regions first.")
-    if draw:
-        try:
+    lined = set()
+    try:  # whatever is wrong with the lines, the rest goes out
+        if draw:
             print("\n".join(contours.make()))
-        except Exception as error:  # whatever is wrong with them: those from before go on, or none
-            print(f"Going on without new height lines: {error!r}")
-    draft = make(edition.regions(ROOT), OUT, CACHE)
+    except Exception as error:
+        print(f"Going on without new height lines: {error!r}")
+    try:
+        lined = contours.fitting()
+    except Exception as error:
+        print(f"Going on without height lines: {error!r}")
+    draft = make(edition.regions(ROOT), OUT, CACHE, lined)
     small = sum(f["bytes"] for f in edition.files(draft, maps=False))
     return f"app: {sum(r['hikes'] for r in draft['regions'])} hikes, {small / 1e6:.1f} MB without the maps of the regions"
 
 
-def make(areas: list[dict], out: Path, maps: Path) -> dict:
-    """Writes the files of all regions to out/app, and what they are. The maps stay where they are."""
+def make(areas: list[dict], out: Path, maps: Path, lined: Container[str] = ()) -> dict:
+    """Writes the files of all regions to out/app, and what they are. The maps stay where they are. `lined` are the regions whose
+    height lines are good. Others can be half a file, or belong to another elevation than the one that goes out."""
     app = out / "app"
     if app.exists():
         shutil.rmtree(app)
@@ -153,7 +160,7 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
         if any(files[Path(name).stem]["sha256"] != manifest["files"][name]["sha256"] for name in pack.MAPS):
             raise RuntimeError(f"{region}: these are not the maps that the build used")
         # Not a map of the pack, and no reason to keep the closures back.
-        files |= {kind: map_file(kind, region) for kind in edition.OPTIONAL if edition.stored(maps, kind, region).exists()}
+        files |= {kind: map_file(kind, region) for kind in edition.OPTIONAL if region in lined}
         built.append({"id": region, "hikes": len(lasting), "manifest": edition.digest(out / region / "manifest.json")} | files)
     if len(closures) != len(catalog):  # `build` looks for this first
         raise RuntimeError("More than one hike has the same id")

@@ -171,7 +171,22 @@ def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> lis
     return sorted(n for n in names if (COPY.fullmatch(n) and n not in kept) or (OURS.fullmatch(n) and n not in named))
 
 
+def without_lost(release, draft: dict, files: dict[str, Path]) -> dict:
+    """The draft without the files that a region can do without and that are neither here nor on GitHub already. A cache can lose
+    them between two jobs, and that must not keep the closures from going out."""
+    there = release.assets()
+
+    def is_lost(file: dict) -> bool:
+        return file["name"] not in files and not whole(there.get(file["name"]), file["bytes"], file["sha256"])
+
+    lost = {(r["id"], kind) for r in draft["regions"] for kind in edition.OPTIONAL if kind in r and is_lost(r[kind])}
+    if lost:
+        print(f"::warning title=Published without some files::{', '.join(f'{kind} of {region}' for region, kind in sorted(lost))}")
+    return draft | {"regions": [{k: v for k, v in r.items() if (r["id"], k) not in lost} for r in draft["regions"]]}
+
+
 def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float) -> None:
+    draft = without_lost(release, draft, files)
     indexes = past(release)
     body = edition.payload(draft, areas, now)
     try:
@@ -195,7 +210,7 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
     else:
         print("::error title=No index for the app::INDEX_SIGNING_KEY is not set, so the index was not replaced. Phones keep the edition they have.")
     there = release.assets()
-    gone = unused(there, indexes, set(files), now)
+    gone = unused(there, indexes, set(sums), now)
     try:
         for name in gone:
             release.delete(there[name])

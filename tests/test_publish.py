@@ -437,6 +437,38 @@ def test_height_lines_come_to_an_index_without_them(made):
     assert complete(github) and lines not in github.files
 
 
+def test_closures_go_out_when_the_height_lines_got_lost(made, tmp_path, capsys):
+    """Between the job that makes the files and the one that publishes them they are only in a cache."""
+    github = GitHub()
+    maps = tmp_path / "maps"
+
+    def lost(**content):
+        draft, _ = made(lines=True, **content)
+        edition.stored(maps, "contours", "east").unlink()
+        return draft, edition.gather(draft, AREAS, tmp_path / "app", maps)
+
+    # Not on GitHub either: the index goes out without them.
+    draft, files = lost(closures="a bridge is out")
+    assert draft["regions"][0]["contours"]["name"] not in files
+    published(github, draft, files, AREAS, KEY, START)
+    assert "contours" not in current(github)["regions"][0] and current(github)["closures"] == draft["closures"] and complete(github)
+    assert "Published without some files::contours of east" in capsys.readouterr().out
+    # There from an earlier edition: nothing is missing.
+    published(github, *made(lines=True, closures="a bridge is out"), AREAS, KEY, START + 60)
+    draft, files = lost(closures="open again")
+    published(github, draft, files, AREAS, KEY, START + 120)
+    assert current(github)["regions"][0]["contours"] == draft["regions"][0]["contours"] and complete(github)
+    # Half an upload on GitHub is not the file.
+    github.files[draft["regions"][0]["contours"]["name"]]["state"] = "starter"
+    published(github, *lost(closures="shut"), AREAS, KEY, START + 180)
+    assert "contours" not in current(github)["regions"][0]
+    # A map that no region can do without still stops everything.
+    draft, _ = made()
+    edition.stored(maps, "terrain", "east").unlink()
+    with pytest.raises(FileNotFoundError):
+        edition.gather(draft, AREAS, tmp_path / "app", maps)
+
+
 def test_a_file_that_tells_where_it_was_made_is_not_published(made, tmp_path):
     draft, _ = made()
     app, maps = tmp_path / "app", tmp_path / "maps"

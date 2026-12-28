@@ -191,6 +191,25 @@ def test_lines_are_only_drawn_again_when_the_elevation_changed(root):
     assert all("drawn" in text for text in draw(root)) and {r: p.read_bytes() for r, p in files.items()} == before
 
 
+def test_only_whole_lines_of_this_elevation_go_out(root):
+    def fitting():
+        return contours.fitting(root / "maps", root)
+
+    assert fitting() == set()
+    draw(root)
+    assert fitting() == {"east", "middle", "west"}
+    # Half a file, as when the job was stopped while it wrote.
+    edition.stored(root / "maps", "contours", "west").write_bytes(b"half of it")
+    assert fitting() == {"east", "middle"}
+    # New elevation, and the lines were not drawn again. Those of a neighbor end in it.
+    elevation(root / "maps", "east", [1, 2], lambda x, y: hills(x, y) + np.where(x > 2, 3, 0))
+    assert fitting() == set()
+    draw(root, "middle")
+    assert fitting() == {"middle"}
+    contours._note(root / "maps", "middle").unlink()
+    assert fitting() == set()
+
+
 def test_a_file_says_what_it_is_and_nothing_about_where_it_was_made(root):
     draw(root, "middle")
     path = edition.stored(root / "maps", "contours", "middle")

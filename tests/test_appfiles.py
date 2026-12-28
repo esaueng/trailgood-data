@@ -49,7 +49,7 @@ def build(tmp_path, monkeypatch):
             (maps / area["id"] / f"{kind}.pmtiles").write_text(f"{kind} of {area['id']}")
     (maps / "overview.pmtiles").write_text("all of it")
 
-    def make(day="2026-12-27", read=READ, listed=5, east=None, west=None, built=1_800_000_000):
+    def make(day="2026-12-27", read=READ, listed=5, east=None, west=None, built=1_800_000_000, lined=()):
         class Clock(date):
             @classmethod
             def today(cls):
@@ -59,7 +59,7 @@ def build(tmp_path, monkeypatch):
         for area, hikes in zip(AREAS, (east or [hike("pine")], west or [hike("oak")]), strict=True):
             write(hikes, area, read, {"dnr_closures": listed}, out, maps)
         (out / edition.BUILT).write_text(json.dumps({"built": built}))
-        return appfiles.make(AREAS, out, maps), out / "app"
+        return appfiles.make(AREAS, out, maps, lined), out / "app"
 
     return make
 
@@ -277,8 +277,9 @@ def test_an_edition_can_be_laid_out_and_bundled(build, root):
 
 def test_height_lines_are_in_the_index_but_not_in_the_app(build, root):
     without, _ = build()
-    (root / "maps" / "west" / "contours.pmtiles").write_text("lines of west")
-    draft, _ = build(built=1_800_000_060)
+    for region in ("east", "west"):
+        (root / "maps" / region / "contours.pmtiles").write_text(f"lines of {region}")
+    draft, _ = build(built=1_800_000_060, lined={"west"})  # those of the east are there, but not good
     east, west = draft["regions"]
     assert "contours" not in east and west.pop("contours")["name"].startswith("contours-west-")
     assert draft["regions"] == without["regions"]  # everything else is as it was, the pack of the region too
@@ -294,12 +295,15 @@ def test_an_edition_goes_out_when_the_lines_cannot_be_drawn(build, root, monkeyp
     build()  # the terrain here is not one
     for name, value in (("OUT", root / "out"), ("CACHE", root / "maps"), ("ROOT", root)):
         monkeypatch.setattr(appfiles, name, value)
-    monkeypatch.setattr(appfiles.contours, "make", lambda: contours_of(root))
-    assert "2 hikes" in appfiles.after_build() and "Going on without new height lines" in capsys.readouterr().out
-
-
-def contours_of(root):
-    return contours.make(root / "maps", root)
+    for name in ("make", "fitting"):
+        monkeypatch.setattr(contours, name, lambda step=getattr(contours, name): step(root / "maps", root))
+    # What an earlier run left, with a note that nobody can read.
+    (root / "maps" / "west" / "contours.pmtiles").write_text("lines of west")
+    (root / "maps" / "west" / "contours.json").write_text("{")
+    assert "2 hikes" in appfiles.after_build()
+    said = capsys.readouterr().out
+    assert "Going on without new height lines" in said and "Going on without height lines" in said
+    assert not any("contours" in r for r in json.loads((root / "out" / "app" / edition.DRAFT).read_text())["regions"])
 
 
 def test_an_index_that_no_known_key_signed_is_refused(build, root):

@@ -199,9 +199,14 @@ jobs:
           path: .cache/overview.pmtiles
           key: ${{ steps.overview.outputs.cache-primary-key }}
       - run: python -m pytest -q tests/test_appfiles.py tests/test_contours.py tests/test_ed25519.py tests/test_publish.py
-      # Named after the elevation itself, which is downloaded every week and hardly ever changes.
+      # Named after the elevation itself, which is downloaded every week and hardly ever changes. Without a name the last lines are
+      # looked at, and nothing is kept under a full name.
       - id: elevation
-        run: echo "key=$(python -m trailgood.contours key)" >> "$GITHUB_OUTPUT"
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          key=$(python -m trailgood.contours key)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
       - id: lines
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -209,7 +214,8 @@ jobs:
           key: contours-${{ steps.elevation.outputs.key }}
           # Regions with the same elevation as before keep their lines.
           restore-keys: contours-
-      # About 3 minutes for the state. When it fails, the lines from before go on, or a region has none: closures never wait for them.
+      # About 3 minutes for the state, and only when the elevation has changed. When it fails or takes longer, the regions that are not
+      # done go out without lines, phones keep those that they have, and the next run tries again.
       - id: new_lines
         name: Draw the height lines
         if: steps.lines.outputs.cache-hit != 'true'
@@ -220,7 +226,7 @@ jobs:
       - id: lines_key
         if: steps.lines.outputs.cache-hit != 'true'
         env:
-          DONE: ${{ steps.new_lines.outcome == 'success' }}
+          DONE: ${{ steps.elevation.outcome == 'success' && steps.new_lines.outcome == 'success' }}
           KEY: ${{ steps.lines.outputs.cache-primary-key }}
         run: |
           if [ "$DONE" = true ]; then echo "new=$KEY"; else echo "new=contours-part-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; fi >> "$GITHUB_OUTPUT"
@@ -334,7 +340,7 @@ jobs:
           path: .cache/overview.pmtiles
           key: ${{ needs.app.outputs.overview }}
           fail-on-cache-miss: true
-      # None is fine when the build had none. Else the step below stops at the first one that is missing.
+      # Without fail-on-cache-miss: the step below leaves out what is neither here nor in the release.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.LINES }}

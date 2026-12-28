@@ -138,13 +138,13 @@ elevation, which is a model with a height about every 14 m: say "about" with eve
 - Zooms 11 and 12 have only the strong lines, zoom 13 has all of them.
 - `also` is there when other regions have the same line. It holds the ids of those that are to draw it instead, like `|au-sable|straits|`.
   Whoever has the lines of several regions leaves out a line when `also` names one of them, bars included, and so draws every line once.
-- There are none over the Great Lakes. `lakes/great-lakes.geojson` says where these are, up to 30 m from the shore. It was made with
+- There are none over the Great Lakes, but for a few metres at the edge. `lakes/great-lakes.geojson` says where these are, up to 30 m from the shore. It was made with
   `python -m trailgood.contours lakes` and is kept here, so that a new base map does not change every line. Other lakes can have
   lines where the model is rough: draw water over them.
 
 Lines are drawn again only when the elevation around them, the lakes or `VERSION` in `trailgood/contours.py` changed. The daily check finds
 that out in a second, and gets the lines from its cache otherwise. All of them take about 3 minutes there, at most 8. When that fails, the
-index goes out with the lines from before, or without `contours` for a region that has none.
+index goes out without `contours` for the regions that are not done, until the next run. Keep the lines that you have then.
 
 ### Heights along the trails
 

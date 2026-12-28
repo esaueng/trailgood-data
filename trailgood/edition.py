@@ -73,18 +73,21 @@ def regions(root: Path) -> list[dict]:
 
 
 def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, Path]:
-    """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down.
+    """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down. A file of a
+    kind that a region can be without may be missing here, and then it is missing in the answer.
 
     Next to `app` are the regions, which must be of the same build: a manifest changes with the data and with the time it was read.
     """
 
-    def one(file: dict, kind: str, ending: str, region: str | None = None) -> tuple[str, Path]:
+    def one(file: dict, kind: str, ending: str, region: str | None = None) -> tuple[str, Path] | None:
         stem = f"{kind}-{region}" if region else kind
         if set(file) != {"name", "bytes", "sha256"} or not HEX.fullmatch(file["sha256"]):
             raise ValueError(f"{stem}: the build describes this file in a way that is not known")
         if file["name"] != f"{stem}-{file['sha256'][:16]}.{ending}":  # so a name can never lead to another folder
             raise ValueError(f"{stem}: the name does not fit the content")
         path = stored(maps, kind, region) if ending == "pmtiles" else app / file["name"]
+        if kind in OPTIONAL and not path.exists():
+            return None
         if about(path, stem, ending) != file:
             raise ValueError(f"{stem}: this is not the file that the build used")
         if tells_place(path):
@@ -101,7 +104,7 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
             raise ValueError(f"{r['id']} is of another build than the files for the app. Make these again.")
     found = [one(draft[kind], kind, ending) for kind, ending in WHOLE.items()]
     found += [one(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in kinds(r).items()]
-    return dict(found)
+    return dict(file for file in found if file)
 
 
 def payload(draft: dict, areas: list[dict], now: float) -> bytes:

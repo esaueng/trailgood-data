@@ -289,7 +289,8 @@ def write(region: str, model: Elevation, lakes, target: Path) -> None:
 
 
 def great_lakes(root: Path = ROOT) -> shapely.STRtree:
-    """Where no line may be. It ends 30 m from the shore, and in between the water of the base map lies over the lines."""
+    """Where no line is needed. It ends 30 m from the shore, as the water of the base map lies over the lines anyway. So it does no
+    harm that a line with fewer points may reach a few metres into it."""
     known = json.loads((root / LAKES).read_text())["features"]
     return shapely.STRtree([shapely.from_geojson(json.dumps(f["geometry"])) for f in known])
 
@@ -342,13 +343,28 @@ def _note(maps: Path, region: str) -> Path:
     return edition.stored(maps, "contours", region).with_suffix(".json")
 
 
+def _is_from(maps: Path, region: str, wanted: str) -> bool:
+    """Whether the lines of a region are there, whole, and drawn from this."""
+    target, note = edition.stored(maps, "contours", region), _note(maps, region)
+    return target.exists() and note.exists() and json.loads(note.read_text()) == {"from": wanted, "sha256": edition.digest(target)}
+
+
+def fitting(maps: Path = CACHE, root: Path = ROOT) -> set[str]:
+    """The regions whose lines are whole and belong to the elevation that is there now. Without any note there is nothing to read."""
+    regions = [area["id"] for area in edition.regions(root)]
+    if not any(_note(maps, region).exists() for region in regions):
+        return set()
+    model = Elevation(maps, regions)
+    return {region for region in regions if _is_from(maps, region, made_from(region, model, root))}
+
+
 def _make(job: tuple[str, list[str], Path, Path]) -> str:
     """The lines of one region, unless the ones that are there were drawn from the same."""
     region, regions, maps, root = job
     began, target, note = time.monotonic(), edition.stored(maps, "contours", region), _note(maps, region)
     model = Elevation(maps, regions, only=region)
     wanted = made_from(region, model, root)
-    if target.exists() and note.exists() and json.loads(note.read_text()) == {"from": wanted, "sha256": edition.digest(target)}:
+    if _is_from(maps, region, wanted):
         return f"{region}: as before, {target.stat().st_size / 1e6:.1f} MB"
     note.unlink(missing_ok=True)
     write(region, model, great_lakes(root), target)
