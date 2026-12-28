@@ -432,7 +432,8 @@ only these count. `trailgood/parks.py` has the rules:
   campground is not that. A path along the edge of a park does not count as in it.
 - It says that a trail is closed, by its full name: the hike with that name, or along paths with that name, is closed there. When only
   a part is closed, or the map does not tell where, it is `partly_closed` and `sections_placed` is `false`. So it is when the sentence says
-  more than the few things that we know to mean a closure of all of it. A closure that has not begun is only a note.
+  more than the few things that we know to mean a closure of all of it, or names a time in a way that is not read here. A closure that has
+  not begun, or that lasted until a day that is over, is only a note.
 - It is about another closure, or says that one is over: only a note, on the hikes that touch the road or have the trail that it names.
   When it names nothing like that, such as "all trails east of the river are closed", every hike in the park has the note.
 - What no hike shows, such as a closed visitor center or a trail that we do not have, is in `report.md`.

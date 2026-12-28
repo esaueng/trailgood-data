@@ -192,6 +192,67 @@ def test_a_trail_is_only_closed_when_and_as_far_as_the_alert_says(title, text, c
     assert found.trails == closed and {"oak trail"} <= {*found.trails, *found.about}
 
 
+TIMES = [
+    # Over, on December 28, 2026.
+    ("{} is closed until December 20.", False),
+    ("{} is closed until 8 am December 20, 2026.", False),
+    ("{} is closed through December 9 due to high water.", False),
+    ("Starting December 1, {} is closed until December 20.", False),
+    ("{} is closed until spring 2026.", False),
+    ("{} is closed until 2026.", False),
+    ("{} is closed through November.", False),
+    ("{} is closed for repairs. It is expected to reopen December 20.", False),
+    ("{} is closed for repairs. Expected reopening: December 20.", False),
+    ("{} is closed. December 1 - 9, 2026.", False),
+    # Not yet.
+    ("{} is closed for maintenance 1/4/27\u20131/9/27.", False),
+    ("{} is closed for maintenance 01-04-27.", False),
+    ("{} is closed for maintenance 4 January 2027.", False),
+    ("{} is closed for maintenance in January.", False),
+    ("{} is closed for repairs JANUARY 4.", False),
+    ("{} is closed for repairs next week.", False),
+    ("{} is closed for repairs in the spring.", False),
+    ("{} is closed for repairs starting next month.", False),
+    ("In January, {} is closed for repairs.", False),
+    ("{} is closed. Dates: January 4 - 9.", False),
+    ("{} is closed. Dates: 1/4/27 - 1/9/27.", False),
+    ("{} is closed. Maintenance will take place in January.", False),
+    # Only at some hours, or for some of the day.
+    ("{} is closed until 8 am December 28, 2026.", False),
+    ("{} is closed until 8:00 am on December 28, 2026.", False),
+    ("{} is closed until noon on December 29.", False),
+    ("{} is closed until December 29 at noon.", False),
+    ("{} is closed 5 days a week.", False),
+    ("{} is closed. Hours: 8 am - 4 pm.", False),
+    # Now.
+    ("{} is closed until January 4.", True),
+    ("{} is closed until at least January 4, 2027.", True),
+    ("{} is closed through January 9 due to high water.", True),
+    ("Starting on or about December 20, {} is closed until January 20.", True),
+    ("{} is closed until May 1.", True),
+    ("{} is closed until late May.", True),
+    ("{} is closed until spring 2027.", True),
+    ("{} is closed until next spring.", True),
+    ("{} is closed until 2027.", True),
+    ("{} is closed for the winter.", True),
+    ("{} has been closed since December.", True),
+    ("{} is closed for repairs. Expected reopening: January 4.", True),
+    ("{} is closed. December 20, 2026 - January 9, 2027.", True),
+]
+
+
+@pytest.mark.parametrize(("text", "closed"), TIMES)
+def test_a_time_that_is_over_or_not_yet_or_not_understood_closes_nothing_for_sure(text, closed):
+    park, trail = (read("Notice", text.format(name) if text.startswith("{}") else text.format(name.replace("The", "the"))) for name in ("The park", "The Oak Trail"))
+    assert park.whole is closed and park.everyone is not closed
+    assert (trail.trails == {"oak trail": False}) is closed and (trail.trails or trail.about == {"oak trail"})
+
+
+def test_an_end_without_a_year_is_over_for_three_months():
+    for day, shut in ((datetime(2026, 11, 1), True), (datetime(2027, 5, 1), True), (datetime(2027, 5, 2), False), (datetime(2027, 8, 1), False)):
+        assert read("The park is closed until May 1.", now=day.replace(tzinfo=parks.MICHIGAN)).whole is shut
+
+
 def test_a_park_is_only_closed_when_the_alert_says():
     for text in ("The park will be closed starting January 4.", "The park will be closed starting January 4, 2027, due to repairs on Slide Road.",
                  "Starting at 9 pm December 28, the park will be closed.", "The park will be closed January 4.",  "The park is closed at night.", "The park is closed during storms.", "The park is closed December 1 - 3.",
