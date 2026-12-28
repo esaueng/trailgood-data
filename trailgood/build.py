@@ -238,20 +238,25 @@ def is_closed(properties: dict) -> bool:
 
 
 def keeps_walkers_out(sentence: str) -> bool:
-    """Whether a page says that a trail is not for people on foot, or only for others."""
-    walkers, riders = r"\b(?:hik|walk|foot|pedestrian)", r"\b(?:bik|bicycl|cycl|horse|rider|riding|equestrian)\w*"
-    if re.search(walkers, sentence, re.IGNORECASE):
-        said = rf"\b(?:no|not|never|closed|prohibited|forbidden)\b.*{walkers}|{walkers}.*\b(?:not|never|prohibited|forbidden)\b"
-    else:
-        said = "|".join(
-            (
-                rf"{riders}(?:[ -]\w+)?[ -]only\s*(?:[.,;:!)]|$)|{riders}-only\b",
-                rf"\bonly (?:for|open to|used by|allows?|permits?)\b.*{riders}",
-                rf"\bonly (?:mountain )?{riders} (?:are|is|may|can)\b",
-                rf"\b(?:exclusively|solely|reserved|restricted|limited) (?:for|to)\b.*{riders}",
-            )
-        )
-    return bool(re.search(said, sentence, re.IGNORECASE))
+    """Whether a page says that a trail is not for people on foot, or only for riders. In doubt it does: then nothing is added."""
+    walkers, riders = r"\b(?:hik|walk|foot|pedestrian)", r"\b(?:bik|bicycl|cycl|horse|rider|riding|equestrian)\w*\b"
+    against = (
+        rf"\b(?:no|not|never|closed|prohibited|forbidden|discouraged)\b.*{walkers}",
+        rf"{walkers}.*\b(?:not|never|prohibited|forbidden|discouraged|instead)\b",
+        rf"{walkers}.*\buse\b.*\b(?:other|another|adjacent|separate|different)\b",
+    )
+    only = (
+        rf"{riders}(?:[ -]\w+)?[ -]only\s*(?:[.!]|$)|{riders}-only\b",
+        rf"\bonly (?:for|open to|used by|allows?|permits?)\b.*{riders}",
+        rf"\bonly (?:mountain )?{riders} (?:are|is|may|can)\b",
+        # Where riders may go says nothing about others: "Horses are restricted to designated equestrian trails."
+        rf"\b(?:exclusively|solely|reserved|restricted|limited) (?:for|to) (?:(?!designated|marked|posted)\w+ )?{riders}(?! (?:trail|path|route|loop|area)s?\b)",
+    )
+    # "For bikes only; hikers should ..." are two things. "Open to hikers and bikers only" is one.
+    parts = [p for p in re.split(r"[,;:()]| - |[\u2013\u2014]", sentence) if not re.search(walkers, p, re.IGNORECASE)]
+    return any(re.search(said, sentence, re.IGNORECASE) for said in against) or any(
+        re.search(said, p, re.IGNORECASE) for said in only for p in parts
+    )
 
 
 def shared_pages(cache: Path) -> set[str]:
@@ -468,6 +473,13 @@ def official_lines(cache: Path) -> list:
         features = json.loads((cache / f"{name}.json").read_text())["features"]
         found += [f for f in features if _is_drawn(f) and (name not in RIDDEN or is_shared(f["properties"], shared))]
     return [shape(f["geometry"]) for f in found]
+
+
+def _same_segment(one: tuple[str, dict], other: tuple[str, dict]) -> bool:
+    """Whether two closures, or two reroutes, are of one segment: the same line, with the same number of either kind."""
+    (kind, a), (kind_too, b) = one, other
+    alike = any(a["p"].get(k) == b["p"].get(k) is not None for k in ("OBJECTID", "GlobalID"))
+    return kind == kind_too and alike and a["g"].wkb == b["g"].wkb
 
 
 def _numbers(entry: dict) -> list[str]:
@@ -1421,14 +1433,13 @@ class Build:
         said = [f["p"] for f in shut + detours] + lost
         notes = sorted({" ".join(p["PublicComments"].split()) for p in said if p.get("PublicComments")})
         sections, placed, on, loose = [], not lost, [], []
-        # The DNR lists the same segment in its trail layer and its closure layer. Its number alone does not say
-        # so, as two layers could number different segments alike, or one segment differently.
-        every = {
-            (kind, f["p"].get("GlobalID") or f["p"]["OBJECTID"], f["g"].wkb): f
-            for kind, fs in (("closed", shut), ("reroute", detours))
-            for f in fs
-        }
-        for (kind, _, _), f in sorted(every.items(), key=lambda x: (x[0][0], x[1]["p"]["OBJECTID"], x[0][2])):
+        # The DNR lists the same segment in its trail layer and its closure layer. One of its two numbers for it does
+        # not say so alone, as two layers could number different segments alike.
+        every = []
+        for listed_as in [("closed", f) for f in shut] + [("reroute", f) for f in detours]:
+            again = [k for k, other in enumerate(every) if _same_segment(other, listed_as)]
+            every = [x for k, x in enumerate(every) if k not in again] + [listed_as]
+        for kind, f in sorted(every, key=lambda x: (x[0], x[1]["p"]["OBJECTID"], x[1]["g"].wkb)):
             found = along(whole, f["g"])
             placed &= found is not None
             line = f["g"] if found is None else found

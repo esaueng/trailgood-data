@@ -201,6 +201,13 @@ def test_a_line_for_riders_stays_out_without_a_word_about_hiking(hike, tmp_path,
         ("It is used exclusively for biking.", True),
         ("Bikers only ride clockwise.", False),
         ("Horses are only permitted on designated equestrian trails.", False),  # the DNR's page about Ionia
+        ("Horses are restricted to designated equestrian trails.", False),
+        ("Horseback riding is limited to the equestrian trails.", False),
+        ("This trail is open to mountain bikes only; hikers should use the adjacent trail.", True),
+        ("Mountain bikes only, so hikers beware.", True),
+        ("Hikers are asked to use another trail.", True),
+        ("Hiking on the loop is discouraged.", True),
+        ("Hikers should go against the bikes and use caution.", False),
         ("Mountain biking is open on the first loop only.", False),
         ("The trail is open to hikers and bikers only.", False),
         ("Foot traffic travels the opposite direction.", False),
@@ -245,6 +252,16 @@ def test_a_closure_that_one_of_two_layers_for_riders_has(hike):
             found = hike(definition, trails, osm, **layers)
             assert found["access"]["status"] == "partly_closed" and len(found["_sections"]) == 1
             assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05)
+
+
+@pytest.mark.parametrize("differs", ["GlobalID", "OBJECTID", "both", "line"])
+def test_one_closure_in_two_layers(hike, differs):
+    """The same line with either number alike is one. Otherwise there are two."""
+    p, points = {"GlobalID": "{x}", "OBJECTID": 2} | CLOSED, [(1000, 0), (3000, 0)]
+    other = p | {k: v for k, v in {"GlobalID": "{y}", "OBJECTID": 3}.items() if differs in (k, "both")}
+    moved = [(1000, 0), (2900, 0)] if differs == "line" else points
+    found = hike({"dnr": ["A"]}, [dnr("A", (0, 0), (1000, 0)), dnr("A", *points, **p)], closures=[dnr("A", *moved, **other)])
+    assert len(found["_sections"]) == (2 if differs in ("both", "line") else 1)
 
 
 def test_a_line_that_people_and_riders_share_is_still_no_part_of_another_trail(hike):
