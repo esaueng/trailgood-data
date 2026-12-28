@@ -35,7 +35,6 @@
     {"id": "green-trail-ogemaw-county", "name": "Green Trail", "place": "Ogemaw County", "osm": ["Green Trail"], "near": [-84.0878, 44.1706, 0.8]},
     {"id": "hanson-hills-trail", "name": "Hanson Hills Trail", "place": "Au Sable State Forest - Grayling Unit", "dnr": ["Hanson Hills Trail"]},
     {"id": "highbanks-trail", "name": "Highbanks Trail", "place": "Huron National Forest", "usfs": ["HIGHBANKS TRAIL*"]},
-    {"id": "highbanks-trail-end-to-end", "name": "Highbanks Trail, Iargo Springs to Sawmill Point", "place": "Huron National Forest", "through": [[-83.675405, 44.44096], [-83.648051, 44.435288], [-83.643258, 44.435876], [-83.624723, 44.435159], [-83.622004, 44.439005], [-83.620923, 44.44012], [-83.611025, 44.449109], [-83.601398, 44.456338]], "miles": 6.37},
     {"id": "horse-tracks", "name": "Horse Tracks", "place": "Iosco County", "osm": ["Horse Tracks"], "near": [-83.7913, 44.3047, 0.1]},
     {"id": "iosco-exploration-trail", "name": "Iosco Exploration Trail", "place": "Iosco County", "osm": ["Iosco Exploration Trail"], "near": [-83.4074, 44.4253, 6.3]},
     {"id": "iron-belle-trail-au-sable", "name": "Iron Belle Trail (Au Sable and Houghton Lake part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle"},
