@@ -143,7 +143,6 @@ def maps(tmp_path):
     for name in ("east", "west"):
         (tmp_path / name).mkdir()
         (tmp_path / name / "osm.json").write_text(json.dumps({"format": FORMAT, "trails": [], "crossings": [], "beside": []}))
-    left, _ = tile_of(LON, LAT)
     model(tmp_path / "east" / "terrain.pmtiles", lambda i, j: 200.0 + 0 * i, columns=(0, 1)).close()
     model(tmp_path / "west" / "terrain.pmtiles", lambda i, j: 210.0 + 0 * i, columns=(-1,)).close()
     return tmp_path
