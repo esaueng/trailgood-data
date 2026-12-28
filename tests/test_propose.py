@@ -144,9 +144,15 @@ def test_a_trail_that_two_official_names_share_is_proposed_only_once(proposed):
     found = proposed(short, hikes=[mine], times=2)
     assert ids(found["west"]) == ["long"] and not found["east"]["hikes"]
     assert list(found["east"]["skipped"]["dnr"]) == ["Pine Long Trail"]
-    found = proposed(trails, hikes=[mine], east=found["east"])
-    assert ids(found["west"]) == ["long"] and ids(found["east"]) == ["pine-long-trail-east"]
-    assert not found["east"]["skipped"]["dnr"]
+    crossing = found["east"]
+    # The same when its line in the west is gone, or when almost all of it was gone for a while.
+    moved = [dnr("Pine Long Trail", (9100, 0), (16000, 0))]
+    almost = proposed([dnr("Pine Long Trail", (9100, 0), (9200, 0))], hikes=[mine], east=crossing)["east"]
+    assert almost == crossing
+    for later, before in ((trails, crossing), (moved, crossing), (trails, almost)):
+        found = proposed(later, hikes=[mine], east=before, times=2)
+        assert ids(found["west"]) == ["long"] and ids(found["east"]) == ["pine-long-trail-east"]
+        assert found["east"]["hikes"][0]["within_region"] and not found["east"]["skipped"]["dnr"]
 
 
 def test_a_skipped_name_is_not_proposed_again(proposed):

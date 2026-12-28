@@ -224,6 +224,10 @@ class Proposals:
         if not shares:
             return
         home = max(shares, key=shares.get)
+        has_part = {r.id for r in self.regions if any((r.id, n) in split for n in names)}
+        if has_part:
+            self._in_parts(key, names, shares, has_part)
+            return
         if whole.length < SHORT:
             home.body["skipped"][key] |= dict.fromkeys(names, "Shorter than a tenth of a mile.")
             return
@@ -236,23 +240,8 @@ class Proposals:
         ):
             home.body["skipped"][key] |= dict.fromkeys(names, why)
             return
-        away = whole.length - shares[home]
-        has_part = {r for r in shares if any((r.id, n) in split for n in names)}
-        if has_part or whole.length > LONG and away > MILE:
-            parts = [r for r, length in shares.items() if length > 0.25 * MILE]
-            for r in shares:
-                if r in has_part:
-                    continue
-                if r not in parts:
-                    r.body["skipped"][key] |= dict.fromkeys(names, CROSSES)
-                    continue
-                for n in names:  # it may have been shorter here before
-                    r.body["skipped"][key].pop(n, None)
-                title = titled(name) if key == "usfs" else readable(name)
-                hike = self.add(
-                    r, f"{title} ({r.name.split(' (')[0]} part)", "Long-distance trail", within_region=True, **{key: names}
-                )
-                hike["id"] = self._part_id(title, r)
+        if whole.length > LONG and whole.length - shares[home] > MILE:
+            self._in_parts(key, names, shares, has_part)
             return
         park = self._park(whole)
         if key == "dnr":
@@ -262,6 +251,23 @@ class Proposals:
             title, place = titled(name), self._forest(features[0]["p"])
         record = self.about.get(slug(name)) if key == "dnr" else None
         self.add(home, title, place, **{key: names}, **self._same_in_osm(home, title, lines), about=record)
+
+    def _in_parts(self, key: str, names: list[str], shares: dict[Region, float], has_part: set[str]) -> None:
+        """A hike in each region that has some of the trail and no part of it yet."""
+        name = min(names, key=lambda n: (n != n.strip(), n)).strip()
+        title = titled(name) if key == "usfs" else readable(name)
+        for r, length in shares.items():
+            if r.id in has_part:
+                continue
+            if length <= 0.25 * MILE:
+                r.body["skipped"][key] |= dict.fromkeys(names, CROSSES)
+                continue
+            for n in names:  # it may have been shorter here before
+                r.body["skipped"][key].pop(n, None)
+            hike = self.add(
+                r, f"{title} ({r.name.split(' (')[0]} part)", "Long-distance trail", within_region=True, **{key: names}
+            )
+            hike["id"] = self._part_id(title, r)
 
     def _park(self, whole) -> str | None:
         near = [i for i in self.park_tree.query(whole, predicate="intersects")]
