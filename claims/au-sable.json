@@ -19,8 +19,11 @@
     {"hikes": ["tisdale-triangle-pathway"], "miles": 8.4, "measures": "total", "record": "2f8c8d34-ef2e-45bf-98a9-2aac4ccb7b2f", "quote": "The Tisdale Triangle Pathway offers 8.4 miles of beautiful, wooded trails near Roscommon"},
     {"hikes": ["trout-lake-pathway"], "miles": 2.8, "measures": "total", "record": "38474585-c773-42e9-b73b-ffd1d41c6860", "quote": "Escape to the Trout Lake Pathway, a well-marked 2.8-mile trail in Gladwin County"},
     {"hikes": ["au-sable-river-trail-loop"], "miles": 3, "measures": "total", "record": "090650cb-9a90-4507-92c0-7520eca49af7", "quote": "The 3-mile Au Sable River Trail"},
-    {"hikes": ["iargo-springs-to-lumbermans-monument"], "miles": 4, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/highbanks-trail-huron-national-forest/", "quote": "the 4-mile walk from Iargo Springs to Lumberman’s Monument"},
     {"hikes": ["highbanks-trail-end-to-end"], "miles": 7, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/highbanks-trail-huron-national-forest/", "quote": "The entire trail is a 7-mile hike from Iargo Springs to Sawmill Point"},
     {"hikes": ["mason-tract-pathway-end-to-end"], "miles": 8.7, "measures": "total", "record": "6a488264-376f-42d2-a52b-2057e4d9f38a", "quote": "The 8.7 mile Mason Tract Pathway"}
+  ],
+  "left_out": [
+    {"hike": "highbanks-trail", "why": "The Forest Service closed the recreation site at Iargo Springs for a year: https://www.michigannewssource.com/2026/09/iargo-springs-to-close-for-yearlong-renovation-beginning-monday/ (September 27, 2026). It says: \"Visitors also will be unable to reach the Highbanks Trail from Iargo Springs.\"", "remark": "Iargo Springs is closed from September 28, 2026 to September 28, 2027, or until the repairs are done. This trail cannot be reached from there"},
+    {"hike": "highbanks-trail-end-to-end", "why": "The Forest Service closed the recreation site at Iargo Springs for a year: https://www.michigannewssource.com/2026/09/iargo-springs-to-close-for-yearlong-renovation-beginning-monday/ (September 27, 2026). It says: \"Visitors also will be unable to reach the Highbanks Trail from Iargo Springs.\"", "remark": "Iargo Springs is closed from September 28, 2026 to September 28, 2027, or until the repairs are done. This trail cannot be reached from there"}
   ]
 }
