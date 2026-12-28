@@ -61,14 +61,14 @@ def feature(name, *lines):
     return {"id": name, "geometry": {"type": "MultiLineString", "coordinates": [line(*points) for points in lines]}}
 
 
-def on(ground, *lines, ways=()):
-    """Heights of one hike, over ground that is a function of the metres east and north."""
+def on(ground, *lines, ways=(), called=()):
+    """Heights of one hike, over ground that is a function of the metres east and north. `called` is its name in OpenStreetMap."""
 
     def heights_at(points):
         x, y = shapely.get_coordinates(points).T
         return ground(x - ORIGIN.x, y - ORIGIN.y)
 
-    found = heights.of_hikes([feature("h", *lines)], list(ways), heights_at)
+    found = heights.of_hikes([feature("h", *lines)], list(ways), heights_at, {"h": set(called)})
     return [decoded(t) for t in found["h"].split(" ")] if found else None
 
 
@@ -104,7 +104,7 @@ def gorge(x, y):
 
 def test_a_bridge_does_not_lead_through_the_gorge():
     trail = [(-300, 0), (300, 0)]
-    deck = way(1, (-50, 3), (50, 3), bridge="yes")
+    deck = way(1, (-50, 0.2), (50, 0.2), bridge="yes")
     (without,), (crossed,) = on(gorge, trail), on(gorge, trail, ways=[deck])
     assert min(without) == 180 and climb(without) > 10
     assert set(crossed) == {200} and climb(crossed) == 0
@@ -117,6 +117,42 @@ def test_only_the_trail_on_a_bridge_is_lifted():
     below, far = on(gorge, [(0, -100), (0, 100)], [(-40, 30), (40, 30)], ways=[deck])
     assert set(below) == {180} and set(far) == {180}
     assert min(on(gorge, [(-300, 0), (300, 0)], ways=[way(1, (-50, 0), (50, 0), bridge="no")])[0]) == 180
+
+
+def test_a_trail_on_the_ground_beside_a_bridge_stays_there():
+    deck = [way(1, (-50, 0), (50, 0), bridge="yes", name="Mill Road")]
+    for metres in (2, 5, 8):
+        (beside,) = on(gorge, [(-300, metres), (300, metres)], ways=deck, called=["Pine Trail"])
+        assert min(beside) == 180 and climb(beside) > 10
+    # Over the bridge and back beside it: only the way over it is on it.
+    (both,) = on(gorge, [(-300, 0), (300, 0), (300, 8), (-300, 8)], ways=deck)
+    assert set(both[:30]) == {200} and min(both[31:]) == 180
+    # One that only comes up to the end of the bridge is not on it either.
+    (joins,) = on(gorge, [(-40, 8), (40, 8), (55, 0), (300, 0)], ways=deck)
+    assert joins[0] == joins[1] == 180
+
+
+def test_an_agency_draws_a_bridge_of_its_trail_a_few_metres_beside_it():
+    trail, name = [(-300, 6), (300, 6)], "Pine Trail"
+    deck = way(1, (-50, 0), (50, 0), bridge="yes", name=name)
+    assert set(on(gorge, trail, ways=[deck], called=[name])[0]) == {200}
+    assert min(on(gorge, trail, ways=[deck], called=["Oak Trail"])[0]) == 180
+    # As a part of a route with that name.
+    deck = way(1, (-50, 0), (50, 0), bridge="yes") | {"names": {name}}
+    assert set(on(gorge, trail, ways=[deck], called=[name])[0]) == {200}
+    # Not when the trail is on the bridge with another line, nor when it has a path of its own on the ground.
+    over, under = on(gorge, [(-300, 0), (300, 0)], trail, ways=[deck], called=[name])
+    assert set(over) == {200} and min(under) == 180
+    path = way(2, (-60, 7), (60, 7), name=name)
+    assert min(on(gorge, trail, ways=[deck, path], called=[name])[0]) == 180
+
+
+def test_a_trail_that_wavers_beside_its_bridge_is_on_all_of_it():
+    trail = [(x, 0.4 if x % 40 else 1.6) for x in range(-300, 301, 20)]
+    assert set(on(gorge, trail, ways=[way(1, (-50, 0), (50, 0), bridge="yes")])[0]) == {200}
+    # Junctions on a boardwalk cut its trail into short lines.
+    parts = [[(-50, 0), (-44, 0)], [(-44, 0), (10, 0)], [(10, 0), (50, 0)]]
+    assert all(set(part) == {200} for part in on(gorge, *parts, ways=[way(1, (-50, 0), (50, 0), bridge="yes")]))
 
 
 def test_a_deck_is_never_under_the_ground_and_a_tunnel_never_above_it():
@@ -142,7 +178,7 @@ def test_unknown_is_not_zero():
 def maps(tmp_path):
     for name in ("east", "west"):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "osm.json").write_text(json.dumps({"format": FORMAT, "trails": [], "crossings": [], "beside": []}))
+        (tmp_path / name / "osm.json").write_text(json.dumps({"format": FORMAT, "trails": [], "crossings": [], "beside": [], "routes": []}))
     model(tmp_path / "east" / "terrain.pmtiles", lambda i, j: 200.0 + 0 * i, columns=(0, 1)).close()
     model(tmp_path / "west" / "terrain.pmtiles", lambda i, j: 210.0 + 0 * i, columns=(-1,)).close()
     return tmp_path
@@ -162,3 +198,13 @@ def test_broken_downloads_leave_heights_unknown(maps, capsys):
     (maps / "west" / "terrain.pmtiles").write_text("half of it")
     assert heights.of_region("west", [trail], maps, []) is None
     assert capsys.readouterr().out.count("going on without heights") == 2
+
+
+def test_the_names_of_a_trail_come_from_its_definition(maps, tmp_path):
+    osm = {"format": FORMAT, "trails": [way(7, (-60, 0), (60, 0), bridge="yes")], "crossings": [], "beside": []}
+    (maps / "east" / "osm.json").write_text(json.dumps(osm | {"routes": [{"id": 1, "name": "Pine Path", "ways": [7]}]}))
+    (tmp_path / "hikes").mkdir()
+    (tmp_path / "hikes" / "east.json").write_text(json.dumps({"hikes": [{"id": "pine", "osm": ["Pine Path"]}, {"id": "oak"}]}))
+    assert heights.names_of("east", tmp_path) == {"pine": {"Pine Path"}, "oak": set()}
+    ways = heights.ways_of(json.loads((maps / "east" / "osm.json").read_text()))
+    assert [w["names"] for w in ways] == [{"Pine Path"}]

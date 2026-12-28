@@ -140,6 +140,8 @@ line of a trail can be that far out itself.
   five, and ignores ups and downs under 2 m. Do the same along a whole walk, not for each line. Of the walks with 200 ft or more, nine in ten come out within 4 % of `climb_ft`.
 - On a bridge the heights go straight from one end to the other, or along the ground where that is higher, and in a tunnel the
   same the other way round. The model only has the ground, so a railway bridge over a gorge would look like a climb. Only bridges and tunnels in OpenStreetMap are known.
+  A trail counts as on a bridge only where its line runs within 1 m of it, or within 10 m when the bridge has the name that `hikes/` gives for the
+  trail in OpenStreetMap. Beside any other bridge the heights are those of the ground, so a trail that an agency drew a few metres beside its bridge can still seem to dip there.
   **`climb_ft`, `low_ft` and `high_ft` don't do that yet**: on a rail trail with high bridges `climb_ft` can be far too much, by up to 200 ft.
 - For a `network` there is no walk to add up. Its lowest and highest place can be told, and never the climb of all its lines as that of a hike.
 
