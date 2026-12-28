@@ -10,6 +10,7 @@
     {"hikes": ["muskallonge-hiking-trail"], "miles": 1.5, "measures": "total", "record": "41c89b2a-5f92-49bf-ae13-0bd4ed257dfb", "quote": "Enjoy the park's 1.5 mile trail"},
     {"hikes": ["paradise-pathway"], "miles": 8.2, "measures": "total", "record": "6f7a350c-1ab3-4ac6-af54-38b7ac7a523e", "quote": "Immerse yourself in the natural beauty of the Upper Peninsula on the 8.2-mile Paradise Pathway located near Paradise"},
     {"hikes": ["pine-bowl-pathway"], "miles": 5.9, "measures": "total", "record": "b974527f-0289-4c3e-a1fc-d63f7392d3cf", "quote": "Embark on a year-round adventure on the 5.9-mile Pine Bowl Pathway, located just minutes from Sault Ste"},
+    {"hikes": ["pretty-lake-pathway"], "miles": 2.2, "measures": "total", "record": "20c0b619-fe7a-426d-9200-6a8bae960310", "quote": "Embark on a 2.2-mile adventure along the Pretty Lake Pathway, located near Muskallonge Lake State Park in Luce County"},
     {"hikes": ["straits-main-trail"], "miles": 0.5, "measures": "total", "record": "4609ed9c-e1c0-481d-a8bd-d4ed1639e6c0", "quote": "The Straits State Park Main Trail offers a challenging, half-mile linear hike (1-mile roundtrip) with breathtaking rewards"},
     {"hikes": ["switchback-ridge-pathway"], "miles": 4.6, "sum": true, "measures": "total", "map": "switchback-ridge", "quote": "1.3 miles 0.3 miles 1.3 miles 1.7 miles"},
     {"hikes": ["tahquamenon-falls-nature-trail"], "miles": 0.5, "measures": "total", "record": "c3e05e20-5961-4526-973c-ecd1688828d9", "quote": "The Nature Trail is a half-mile, forested trail offering an alternative route from the Upper Falls viewing area back to the parking lot"},
@@ -19,7 +20,6 @@
   "left_out": [
     {"hike": "big-knob-and-crow-lake-pathways", "why": "The page gives the two pathways separately."},
     {"hike": "canada-lakes-pathway", "why": "The DNR's description says 8.9 miles. Its map of March 2016 prints 15 stretches with their lengths, which add up to 10.6 miles, and leaves some short ones without. Each one fits the DNR's line there. The text in that PDF cannot be quoted.", "remark": "The DNR's description says 8.9 miles. The stretches on its map of March 2016 add up to 10.6 miles"},
-    {"hike": "pretty-lake-pathway", "why": "The DNR's description says 2.2 miles, as do the stretches on its map of May 2017. Both end the trail at post 5. The DNR's line and OpenStreetMap go on from there for a quarter of a mile.", "remark": "The DNR's description says 2.2 miles, and its map of May 2017 ends the trail at post 5. Its line and OpenStreetMap go on for a quarter of a mile"},
     {"hike": "switchback-ridge-pathway", "why": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles.", "remark": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles"}
   ]
 }

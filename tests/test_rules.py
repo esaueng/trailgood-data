@@ -92,6 +92,8 @@ def test_published_lengths():
     assert claim_issue(claim(1), 1.23) is None  # "1-mile" is rounded
     assert claim_issue(claim(14), 11.6, 6.9) is not None
     assert claim_issue(claim(6.6), 11.6, 6.9) is None  # the page gives the circuit
+    assert claim_issue(claim(6.6) | {"sum": True}, 11.6, 6.9) is not None  # all stretches together are no circuit
+    assert claim_issue(claim(6.6) | {"sum": True}, 6.9, 5) is None
     assert claim_issue(claim(6.3, "longest_loop"), 6.35, 3.5) is not None
     assert claim_issue(claim(6.3, "longest_loop"), 6.35, None) is not None
 
@@ -345,6 +347,7 @@ def test_a_claim_can_add_up_the_stretches_on_a_map():
     # The same length twice counts twice.
     assert claims.check([{**good, "miles": 2.1}], {}, maps, fetch=None) == ["2.1 mi is not the sum of the quote '0.4 mi. 0.7 mi. .4 mi. 1 mi.'"]
     assert claims.check([{**good, "quote": "0.4 mi. 0.7 mi. 1.4 mi."}], {}, maps, fetch=None)
+    assert claims.check([{**good, "miles": 2.504}], {}, maps, fetch=None)
     # What a quote adds up to is not what it says, nor the other way round.
     assert claims.check([{k: v for k, v in good.items() if k != "sum"}], {}, maps, fetch=None)
     assert claims.check([{**good, "miles": 0.7}], {}, maps, fetch=None)

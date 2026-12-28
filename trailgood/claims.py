@@ -33,7 +33,7 @@ def numbers(quote: str) -> set[float]:
 def adds_up(claim: dict) -> bool:
     """Whether the length is one that the quote gives, or with `sum`, what all lengths in it add up to."""
     if claim.get("sum"):
-        return abs(sum(float(n) for n in re.findall(r"\d*\.?\d+", claim["quote"])) - claim["miles"]) < 0.005
+        return abs(sum(float(n) for n in re.findall(r"\d*\.?\d+", claim["quote"])) - claim["miles"]) < 1e-9
     return claim["miles"] in numbers(claim["quote"])
 
 
