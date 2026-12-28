@@ -4,10 +4,10 @@ name: Daily check
 # it. An issue says what changed, and another says when this stops working.
 
 on:
+  # Early morning and early afternoon in Michigan, by cloudflare/starter.js, as GitHub's own schedule is hours late. This one, in
+  # the evening, is for when that job doesn't work.
   schedule:
-    # Twice, as GitHub sometimes drops a scheduled run: early morning and early afternoon in Michigan.
-    - cron: "20 9 * * *"
-    - cron: "20 17 * * *"
+    - cron: "20 1 * * *"
   workflow_dispatch:
     inputs:
       publish_anyway:

@@ -4,6 +4,7 @@ name: Weather
 # an hour, and publishes them as the release `weather`. It shares nothing with the daily check but the key.
 
 on:
+  # cloudflare/starter.js starts it twice an hour, on time. The schedule here is for when that doesn't work.
   schedule:
     # GitHub starts such runs late, by hours when it is busy, or not at all, and most of all at the full hour. So there are four
     # an hour at odd minutes, and one that is late or gone costs little. While what is out is less than 40 minutes old, a run

@@ -1,0 +1,11 @@
+// The job that starts the two jobs on GitHub on time (README.md, "Starting on time"). Apart from the one that copies the files, so
+// that one needs no secret. No account ID here, no route, and no address of its own. The secret GITHUB_KEY is only at Cloudflare.
+{
+  "name": "trailgood-starter",
+  "main": "starter.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["20 9,17 * * *", "7,37 * * * *"] },
+  "observability": { "enabled": true }
+}

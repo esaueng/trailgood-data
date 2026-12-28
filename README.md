@@ -42,7 +42,7 @@ for every region. `--region northeast-michigan` limits a step to one region and 
 
 ## Daily check
 
-Twice a day GitHub reads the closures and descriptions again, runs the tests on the real data, and replaces the files in the
+Twice a day, [on time](#starting-on-time), GitHub reads the closures and descriptions again, runs the tests on the real data, and replaces the files in the
 release of each region, such as `northeast-michigan`, and those [for an app](#files-for-an-app). The base map, elevation and OpenStreetMap are refreshed once a week.
 
 - An issue labelled `data-change` says what changed. A changed route or closure cancels its review.
@@ -167,6 +167,23 @@ It is deployed by hand, by someone who is signed in to the Cloudflare account, w
 another key. `node --test tests/mirror.test.mjs` tests it. The domain is attached to the bucket in Cloudflare, with TLS 1.2 or newer. Keep Bot Fight Mode off
 for it, which would lock phones out.
 
+### Starting on time
+
+GitHub starts scheduled runs when it has room for them: those of this account came 4 to 9 hours late in December 2026, and some not at all. So the Worker `trailgood-starter`,
+in [`cloudflare/starter.js`](cloudflare/starter.js), starts both workflows: the daily check at 9:20 and 17:20 UTC, and the weather at 7 and 37 minutes past every hour. Each workflow
+keeps a schedule of its own for when that doesn't work.
+
+Its secret `GITHUB_KEY` is only at Cloudflare. It is a fine-grained token for this repository alone, with "Actions: read and write" and nothing else. With it one can start and
+stop runs, switch workflows off and delete what they left behind, but not change code or releases, or read secrets. It runs out on December 27, 2027, and GitHub
+sends a mail before that. Then make a new one with the same permission, and in `cloudflare/`:
+
+```sh
+npx wrangler@4 secret put GITHUB_KEY -c starter.jsonc    # asks for the token
+npx wrangler@4 deploy -c starter.jsonc                   # only when starter.js or starter.jsonc changed
+```
+
+`node --test tests/starter.test.mjs` tests it.
+
 ### Trying it, and putting an edition into an app
 
 `python -m trailgood build` of all regions also makes these files, in `out/app`. Then:
@@ -266,8 +283,8 @@ a newer text was due. The place is `outline`, or without one the `zones`, whose 
 An issue labelled `weather-failing` is opened once when something that phones get is hours out of date, and closed when it is well again.
 
 **How old the files may get.** When all goes well, a new edition comes every 45 to 60 minutes. Its forecast is then 1 to 2 hours old, its rain map up to 3, its radar picture
-a few minutes to half an hour, and its alerts a few minutes, and each gets older until the next one is out. But GitHub starts scheduled runs when it has room for them. Those of this account came 4 to 9 hours
-late in December 2026. The workflow is planned four times an hour, so that one that is late or dropped matters little, but expect gaps of several hours. There is no upper limit: while nothing runs
+a few minutes to half an hour, and its alerts a few minutes, and each gets older until the next one is out. The workflow is [started on time](#starting-on-time). When that
+fails, GitHub's own schedule is left, which was hours late in December 2026. There is no upper limit: while nothing runs
 at all, what is out stays out, and only its `made` tells. So an app always shows the age, and warns or leaves a part out when it is too old for its use.
 
 ## Confidence
