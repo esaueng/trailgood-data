@@ -314,9 +314,16 @@ def test_unnamed_paths_along_a_route_for_motor_vehicles(proposed):
     motor = dnr("ORV Trail", (1000, -500), (1000, 1000), (500, 1400), (500, -500))
     found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
     (length,) = drawn(found, osm).values()
-    # Without that side and 25 m of what meets it. The third path does not meet the others any more.
-    assert length == pytest.approx((3000 + 1000 - 3 * 25) / 1609.344, abs=0.02)
-    # Its other half would do alone, but only on foot.
+    assert length == pytest.approx((3000 + 1000 + 700) / 1609.344, abs=0.03)
+    # Nor may a path come back that lies just outside the land.
+    osm = [way(1, (0, 5), (2200, 5)), way(2, (0, -5), (2000, -5))]
+    found = proposed(osm=osm, motor=[dnr("ORV Trail", (0, -25), (2000, -25))], land=[land(-1000, 0, 5000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2200 / 1609.344, abs=0.01)]
+    # A path that crosses the route stays whole, also where another follows it.
+    osm = [way(1, (0, -1000), (0, 0), (0, 1000)), way(2, (-200, 0), (0, 0), (200, 0))]
+    found = proposed(osm=osm, motor=[dnr("ORV Trail", (-200, 0), (200, 0))], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(2000 / 1609.344, abs=0.02)]
+    # What is left is too short.
     osm = [way(1, (0, 0), (0, 1200)), way(2, (0, 0), (900, 0))]
     motor = dnr("ORV Trail", (5, 0), (5, 1200))
     assert not proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]["hikes"]
@@ -328,6 +335,12 @@ def test_most_of_the_unnamed_paths_are_on_the_land(proposed):
     assert not proposed(osm=[beside], land=[land(-1000, 0, 5000)])["west"]["hikes"]
     along = way(1, (0, 5), (1300, 5), (1310, -5), (2400, -5))
     assert sum(drawn(proposed(osm=[along], land=[land(-1000, 0, 5000)])["west"], [along]).values()) > 1.4
+    # One that lies outside comes with a path on the land that it meets.
+    pair = [way(1, (0, 1), (1800, 1)), way(2, (0, -5), (1830, -5))]
+    assert not proposed(osm=pair, land=[land(-1000, 0, 5000)])["west"]["hikes"]
+    # Here an outline with few corners has nothing in it.
+    for y in range(-24, -12):
+        assert not proposed(osm=[way(1, (0, y), (2900, y))], land=[land(-1500, 0, 1500), land(10, 0, 4000)])["west"]["hikes"]
 
 
 def test_two_unnamed_paths_side_by_side(proposed):
@@ -335,7 +348,21 @@ def test_two_unnamed_paths_side_by_side(proposed):
     assert list(drawn(proposed(osm=osm, land=[land(-1000, -1000, 5000)])["west"], osm).values()) == [pytest.approx(2500 / 1609.344, abs=0.01)]
     osm = [way(1, (0, 0), (2500, 0)), way(2, (0, 32), (2400, 32))]
     found = drawn(proposed(osm=osm, land=[land(-1000, -1000, 5000)])["west"], osm)
-    assert sorted(found.values()) in ([pytest.approx(2500 / 1609.344, abs=0.01)], pytest.approx([2400 / 1609.344, 2500 / 1609.344], abs=0.01))
+    assert sorted(found.values()) == pytest.approx([2400 / 1609.344, 2500 / 1609.344], abs=0.01)
+
+
+def test_a_skipped_network_hides_no_other(proposed):
+    osm = [way(1, (-1750, 0), (1250, 0)), way(2, (0, 16), (2700, 16)), way(3, (1150, 32), (3600, 32))]
+    marks = [mark("Dale", -1700, 100), mark("Mill", 2650, -100), mark("Pine", 3650, 32)]
+    owned = [land(-3000, -3000, 9000)]
+    every = proposed(osm=osm, land=owned, marks=marks)["west"]["hikes"]
+    assert len(every) == 2  # the one in the middle has less than a mile of its own
+    osm[0]["tags"]["name"] = "Deer Trail"
+    other = {h["name"] for h in proposed(osm=osm, land=owned, marks=marks)["west"]["hikes"]} - {"Deer Trail"}
+    osm[0]["tags"].pop("name")
+    for name in {h["name"] for h in every} | other:
+        once, again = (proposed(osm=osm, land=owned, marks=marks, skipped={name: "No."}, times=n)["west"] for n in (1, 2))
+        assert once == again
 
 
 def test_the_outline_is_checked_as_it_is_written(proposed):
