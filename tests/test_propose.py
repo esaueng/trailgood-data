@@ -329,6 +329,15 @@ def test_unnamed_paths_along_a_route_for_motor_vehicles(proposed):
     motor = dnr("ORV Trail", (-1000, 0), (1000, 0))
     found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
     assert list(drawn(found, osm).values()) == [pytest.approx(2088 / 1609.344, abs=0.02)]
+    # And a path that turns off there does not make it part of the stretch.
+    osm.append(way(3, (40, 12), (40, 100)))
+    found = proposed(osm=osm, motor=[motor], land=[land(-3000, -3000, 9000)])["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx((2088 + 88) / 1609.344, abs=0.02)]
+    # A route that winds makes a stretch beside it no shorter.
+    osm = [way(1, (0, 1700), (0, 0), (240, 0), (240, 1700))]
+    winding = dnr("ORV Trail", *((20 * n, -23 if n % 2 else -5) for n in range(-10, 23)))
+    found = proposed(osm=osm, motor=[winding], land=[land(-3000, -3000, 9000)])["west"]
+    assert len(drawn(found, osm)) == 2
     # Forks in a stretch along the route do not make it shorter.
     osm = [way(1, (-30, 50), (0, 0), (15, 0), (200, 0), (215, 0), (245, 50))]
     osm += [way(2, (15, 0), (15, -1700)), way(3, (200, 0), (200, -1800))]
@@ -342,21 +351,19 @@ def test_unnamed_paths_along_a_route_for_motor_vehicles(proposed):
 
 
 def test_forks_close_to_a_route_for_motor_vehicles(proposed):
-    # Where a stretch is cut out, specks are left. They do not weigh as much as the path that crosses there.
-    osm = [way(1, (-244, -23), (-204, 7), (-164, -47), (16, -23), (196, -31), (316, -47)), way(2, (-204, 7), (-168, -11))]
-    osm += [way(3, (-244, -23), (-244, 67)), way(4, (-325, -1288), (-204, 7), (-84, 1301))]
-    motor = [dnr("ORV Trail", (-1084, 0), (-607, -30), (-340, -23), (578, -23)), dnr("Snowmobiles", (-1084, 10), (-607, -20))]
-    found = proposed(osm=osm, motor=motor, land=[land(-7000, -7000, 14000)])["west"]
-    assert sum(drawn(found, osm).values()) > 2600 / 1609.344
-    # Nor does a speck part a stretch in two: here the first path follows the route.
-    osm = [way(1, (-289.3, 58.4), (-169.3, 70.4), (-144.3, 46.8)), way(2, (-144.3, 46.8), (-91, 1946.1))]
-    osm += [way(3, (-144.3, 46.8), (-870.2, 734.6)), way(4, (-289.3, 58.4), (1433.6, -742.7))]
-    osm += [way(5, (-169.3, 70.4), (-188.2, 76.9)), way(6, (-289.3, 58.4), (-370.2, 19.2))]
-    osm += [way(7, (1027.9, -436.3), (-169.3, 70.4), (-1366.5, 577.2))]
-    motor = dnr("ORV Trail", (-858.3, -7.3), (-469.1, 62.9), (-35.7, 52.1), (321.2, 64.6), (899, 68.8))
-    found = proposed(osm=osm, motor=[motor], land=[land(-7000, -7000, 14000)])["west"]
-    everything = sum(p.length for p in to_metres(np.array([shapely.LineString(w["line"]) for w in osm], dtype=object)))
-    assert 5000 < sum(drawn(found, osm).values()) * 1609.344 < everything - 200
+    owned = [land(-7000, -7000, 14000)]
+    # Where a stretch is cut out, specks are left. They do not weigh as much as the miles of path on either side.
+    osm = [way(1, (-155, -35), (-116, -17)), way(2, (-116, -17), (-1925, -597)), way(3, (-155, -35), (-166, -18))]
+    osm += [way(4, (-155, -35), (-1486, -1390)), way(5, (-155, -35), (128, 249))]
+    motor = dnr("ORV Trail", *((20 + 40 * n, -41 if n % 2 else -51) for n in range(-50, 10)))
+    found = proposed(osm=osm, motor=[motor], land=owned)["west"]
+    assert len(drawn(found, osm)) == 2
+    # But a stretch hangs together where only a speck joins its parts. Here 160 m of it are cut out.
+    osm = [way(1, (-188, -84), (-68, -135), (-43, -66), (77, -108)), way(2, (77, -108), (417, -317))]
+    osm += [way(3, (-188, -84), (-170, -92)), way(4, (-188, -84), (121, -338)), way(5, (66, -1408), (77, -108), (87, 1192))]
+    motor = dnr("ORV Trail", (-520, -126), (-89, -111), (2, -111), (523, -89), (754, -13))
+    found = proposed(osm=osm, motor=[motor], land=owned)["west"]
+    assert list(drawn(found, osm).values()) == [pytest.approx(3588 / 1609.344, abs=0.02)]
 
 
 @pytest.mark.parametrize(
