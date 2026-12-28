@@ -432,8 +432,9 @@ class Proposals:
 
     @staticmethod
     def _near(middle, reach: float) -> list[float]:
+        """The next tenth of a kilometre beyond `reach`, and at least 10 m, as rounding moves the middle by up to 7 m."""
         at = to_degrees(shapely.Point(middle))
-        return [round(at.x, 4), round(at.y, 4), round(reach / 1000 + 0.05, 1)]
+        return [round(at.x, 4), round(at.y, 4), math.ceil(reach / 100 + 0.1) / 10]
 
     def mapped(self, region: Region) -> list:
         """Adds these trails and parks. Returns the lines that a hike has now."""

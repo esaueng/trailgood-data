@@ -138,7 +138,7 @@
     {"id": "imp-lake-interpretive-trail", "name": "Imp Lake Interpretive Trail", "place": "Ottawa National Forest", "usfs": ["IMP LAKE INTERPRETIVE"]},
     {"id": "inner-core-loop", "name": "Inner Core Loop", "place": "Houghton County", "osm": ["Inner Core Loop"], "near": [-88.5496, 47.1061, 0.1]},
     {"id": "inner-peace-loop", "name": "Inner Peace Loop", "place": "Houghton County", "osm": ["Inner Peace Loop"], "near": [-88.543, 47.1069, 0.1]},
-    {"id": "interior-grouse-management-hunter-trail", "name": "Interior Grouse Management Hunter Trail", "place": "Ottawa National Forest", "usfs": ["INTERIOR GROUSE MGMT HUNTER"]},
+    {"id": "interior-grouse-management-hunter-trail", "name": "Interior Grouse Management Hunter Trail", "place": "Ottawa National Forest", "usfs": ["INTERIOR GROUSE MGMT HUNTER"], "several": true},
     {"id": "iron-belle-trail-western-upper-peninsula", "name": "Iron Belle Trail (Western Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Iron Belle Trail"], "osm": ["Iron Belle Trail"], "whole_route": "dnr_iron_belle", "leave_out": [{"id": "{6B2D010F-D38C-4598-800A-ADCB10358E6B}", "of": "Lily Pond Trail", "why": "10 m that fill a hole in the DNR's line of the Lily Pond Trail, over 6 km from any part of the Iron Belle Trail on the DNR's own map of it."}]},
     {"id": "iron-bowl", "name": "Iron Bowl", "place": "Gogebic County", "osm": ["Iron Bowl"], "near": [-90.1584, 46.4519, 0.1]},
     {"id": "iron-county-heritage-trail", "name": "Iron County Heritage Trail", "place": "Iron County", "osm": ["Iron County Heritage Trail"], "near": [-88.559, 46.0584, 0.1]},
@@ -194,8 +194,8 @@
     {"id": "nicole-bloom-memorial-trail", "name": "Nicole Bloom Memorial Trail", "place": "Keweenaw County", "osm": ["Nicole Bloom Memorial Trail"], "near": [-88.1317, 47.4456, 0.1]},
     {"id": "nonesuch-trail", "name": "Nonesuch Trail", "place": "Porcupine Mountains Wilderness State Park", "dnr": ["Porcupine Mountain Wilderness Nonesuch Trail"]},
     {"id": "nonesuch-trail-porcupine-mountains-wilderness-state-park", "name": "Nonesuch Trail", "place": "Porcupine Mountains Wilderness State Park", "osm": ["Nonesuch Trail"], "near": [-89.6386, 46.815, 0.9], "about": "35bc5b64-1a9a-4fa8-8801-05319332b5a1"},
-    {"id": "north-country-trail", "name": "North Country Trail", "place": "Craig Lake State Park", "dnr": ["Craig Lake North Country Trail"], "osm": ["North Country Trail"], "near": [-88.1443, 46.6238, 3.7], "about": "f3a4ed9a-9636-4edc-9f87-dea50a178ba7"},
-    {"id": "north-country-trail-western-upper-peninsula", "name": "North Country Trail (Western Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail", "Porcupine Mountain Wilderness West River Trail"], "osm": ["NCT", "North Country National Scenic Trail", "North Country National Scenic Trail (MI)", "North Country Trail"]},
+    {"id": "north-country-trail", "name": "North Country Trail", "place": "Craig Lake State Park", "dnr": ["Craig Lake North Country Trail"], "osm": ["North Country Trail"], "near": [-88.15, 46.61, 3.8], "about": "f3a4ed9a-9636-4edc-9f87-dea50a178ba7", "draw": "OpenStreetMap"},
+    {"id": "north-country-trail-western-upper-peninsula", "name": "North Country Trail (Western Upper Peninsula part)", "place": "Long-distance trail", "within_region": true, "dnr": ["North Country Trail", "Porcupine Mountain Wilderness West River Trail"], "osm": ["NCT", "North Country National Scenic Trail", "North Country National Scenic Trail (MI)", "North Country Trail"], "draw": "OpenStreetMap"},
     {"id": "north-mirror-lake-trail", "name": "North Mirror Lake Trail", "place": "Porcupine Mountains Wilderness State Park", "dnr": ["Porcupine Mountain Wilderness North Mirror Lake Trail"], "osm": ["North Mirror Lake Trail"], "near": [-89.7597, 46.7806, 4.3], "about": "d3c5e0af-8f4f-4f09-b24b-fb76e3d8377d"},
     {"id": "northwoods-trail", "name": "Northwoods Trail", "place": "Keweenaw County", "osm": ["Northwoods Trail"], "near": [-88.0159, 47.3942, 0.5]},
     {"id": "norway-lake-trail", "name": "Norway Lake Trail", "place": "Ottawa National Forest", "usfs": ["NORWAY LAKE"]},
@@ -206,7 +206,7 @@
     {"id": "norwich-mule-trail", "name": "Norwich Mule Trail", "place": "Ottawa National Forest", "usfs": ["NORWICH MULE"]},
     {"id": "norwich-south-hunter-trail", "name": "Norwich South Hunter Trail", "place": "Ottawa National Forest", "usfs": ["NORWICH SOUTH HUNTER"]},
     {"id": "oak-loop", "name": "Oak Loop", "place": "Houghton County", "osm": ["Oak Loop"], "near": [-88.5551, 47.1072, 0.1]},
-    {"id": "ontonagon-equestrian-complex-trail", "name": "Ontonagon Equestrian Complex Trail", "place": "Ottawa National Forest", "usfs": ["ONTONAGON EQUESTRIAN COMPLEX"], "osm": ["Ontonagon Equestrian Complex"], "near": [-88.9451, 46.7378, 5.2]},
+    {"id": "ontonagon-equestrian-complex-trail", "name": "Ontonagon Equestrian Complex Trail", "place": "Ottawa National Forest", "usfs": ["ONTONAGON EQUESTRIAN COMPLEX"], "osm": ["Ontonagon Equestrian Complex"], "near": [-88.9451, 46.7378, 5.2], "several": true},
     {"id": "ontonagon-to-rockland-railroad-corridor", "name": "Ontonagon to Rockland Railroad Corridor", "place": "State trail, Ontonagon County", "dnr": ["Ontonagon To Rockland Railroad Corridor"]},
     {"id": "orchard-trail", "name": "Orchard Trail", "place": "Keweenaw County", "osm": ["Orchard Trail"], "near": [-87.9136, 47.4733, 0.1]},
     {"id": "oren-krumm-trail", "name": "Oren Krumm Trail", "place": "Brockway Mountain Drive Sanctuary", "osm": ["Oren Krumm Trail"], "near": [-88.0126, 47.4662, 0.1]},
@@ -283,11 +283,10 @@
     {"id": "summit-peak-trail", "name": "Summit Peak Trail", "place": "Porcupine Mountains Wilderness State Park", "dnr": ["Porcupine Mountain Wilderness Beaver Creek Trail"], "osm": ["Summit Peak Trail"], "near": [-89.7705, 46.747, 1.0], "leave_out": [{"id": ["{15E767A3-E6A2-4073-B408-011A89D4A665}", "{2E0F7BD1-EFF4-4CC6-B33D-D55B4D6BA7E0}", "{71B5FCF7-C39D-4CF4-8654-0F9936AB6A5B}", "{74D7FFA3-2B33-4479-A9E7-A4FCC4929FB6}", "{775A6C00-DF68-47EA-BE51-3D9041825B37}", "{8441F939-8CDA-4D16-803B-5496140323F2}", "{8C1A7DC6-C60C-4510-B5B0-1F87B29EEB6A}", "{8DADCD7A-B6C1-4736-8F3C-B4D2C1838657}", "{B94E6E53-135B-4D00-9E14-FE31E38AA1E0}", "{D86BF052-AE93-4925-ADDC-D49C2220E2D7}", "{DB65CDFF-ED08-43B4-B2D3-768C58638348}", "{E1CEAD28-96B0-4F6E-ADAC-B8D6FE320266}", "{F20D7CAF-124E-4E1E-AB4D-779752C9597E}"], "of": "Beaver Creek Trail", "why": "These lines lead from the parking lot to the Little Carp River."}]},
     {"id": "sunos-revenge", "name": "Suno's Revenge", "place": "Gogebic County", "osm": ["Suno's Revenge"], "near": [-90.1293, 46.3998, 0.1]},
     {"id": "sunset", "name": "Sunset", "place": "Houghton County", "osm": ["Sunset"], "near": [-88.6166, 47.156, 1.2]},
-    {"id": "sunset-trail", "name": "Sunset Trail", "place": "Gogebic County", "osm": ["Sunset Trail"], "near": [-90.1512, 46.4136, 0.5]},
+    {"id": "sunset-trail", "name": "Sunset Trail", "place": "Gogebic County", "osm": ["Sunset Trail"], "near": [-90.1512, 46.4136, 0.6]},
     {"id": "superior-loop", "name": "Superior Loop", "place": "Porcupine Mountains Wilderness State Park", "osm": ["Superior Loop"], "near": [-89.647, 46.8239, 0.1]},
     {"id": "superior-loop-houghton-county", "name": "Superior Loop", "place": "Houghton County", "osm": ["Superior Loop"], "near": [-88.562, 47.1063, 0.1]},
     {"id": "sure-wood-trail", "name": "Sure Wood Trail", "place": "Houghton County", "osm": ["Sure Wood Trail"], "near": [-88.553, 47.1057, 0.1]},
-    {"id": "sylvania-outfitters-ski-trail", "name": "Sylvania Outfitters Ski Trail", "place": "Ottawa National Forest", "usfs": ["SYLVANIA OUTFITTERS SKI TRAIL"]},
     {"id": "tamarack-two-track-loop", "name": "Tamarack Two-Track Loop", "place": "Gogebic County", "osm": ["Tamarack Two-Track Loop"], "near": [-90.1539, 46.4139, 0.6]},
     {"id": "teddy-lake-trail", "name": "Teddy Lake Trail", "place": "Craig Lake State Park", "dnr": ["Craig Lake Teddy Lake Trail"], "osm": ["Teddy Lake Trail"], "near": [-88.2059, 46.6037, 1.7]},
     {"id": "ten-times-trail", "name": "Ten Times Trail", "place": "Houghton County", "osm": ["Ten Times Trail"], "near": [-88.4884, 47.2402, 0.1]},
@@ -332,8 +331,8 @@
   ],
   "skipped": {
     "osm": {
-      "North Country National Scenic Trail (MI)": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
-      "North Country Trail": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line."
+      "North Country National Scenic Trail (MI)": "The North Country Trail is one hike in each region.",
+      "North Country Trail": "The North Country Trail is one hike in each region."
     },
     "dnr": {
       "Copper Harbor Keweenaw Trails": "Shorter than a tenth of a mile.",
@@ -602,6 +601,7 @@
       "PENEGOR LAKE": "Shorter than a tenth of a mile.",
       "PORCUPINE CAMPSITE": "A connector, portage or access path under half a mile.",
       "RAINBOW FALLS": "Shorter than a tenth of a mile.",
+      "SYLVANIA OUTFITTERS SKI TRAIL": "Two scraps of a ski trail, half a mile apart and 0.17 miles together.",
       "WEST BEAR/KERR LAKE PORTAGE": "A connector, portage or access path under half a mile.",
       "WHITEFISH/HAY LAKE PORTAGE": "A connector, portage or access path under half a mile."
     }

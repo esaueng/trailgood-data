@@ -179,6 +179,16 @@ def test_two_trails_of_one_name_are_two_hikes(proposed):
     assert ids(proposed(osm=osm)["west"]) == ["blue-trail", "blue-trail-west-county"]
 
 
+@pytest.mark.parametrize("length", [980, 998, 1000, 1010, 1100])
+def test_the_circle_of_a_trail_reaches_every_part_of_it(proposed, length):
+    ends = [0, 200, length - 200, length]
+    osm = [way(n, (a, 0), (b, 0), name="Heron Trail") for n, (a, b) in enumerate(zip(ends, ends[1:], strict=False), 1)]
+    [hike] = proposed(osm=osm)["west"]["hikes"]
+    lon, lat, km = hike["near"]
+    furthest = max(to_metres(shapely.LineString(w["line"])).distance(to_metres(shapely.Point(lon, lat))) for w in osm)
+    assert furthest < km * 1000 < furthest + 120
+
+
 def test_a_park_with_enough_paths_of_its_own(proposed):
     parks = [
         {"id": f"way/{n}", "tags": {"name": name}, "area": square(0, y, 1000).wkt}

@@ -50,6 +50,24 @@ def test_which_roads_and_sidewalks_are_kept(tmp_path):
     assert [[w["id"] for w in found[k]] for k in ("trails", "crossings", "beside")] == [[1, 4, 9], [2], [3, 5, 11, 12]]
 
 
+def test_roads_beside_the_trail_of_an_agency_are_kept(tmp_path):
+    # OpenStreetMap has none of the trail. The first road begins 90 m from it, and the second one goes on from there.
+    roads = {1: (45.0008, 45.01), 2: (45.01, 45.02), 3: (45.02, 45.03), 4: (45.03, 45.04), 5: (45.002, 45.005)}
+    places = sorted({lat for ends in roads.values() for lat in ends})
+    nodes = "".join(f'<node id="{n}" version="1" lon="-84" lat="{lat}"/>' for n, lat in enumerate(places, 1))
+    lines = "".join(
+        f'<way id="{n}" version="1">{"".join(f"""<nd ref="{places.index(lat) + 1}"/>""" for lat in ends)}<tag k="highway" v="residential"/></way>'
+        for n, ends in roads.items()
+    )
+    path, out = tmp_path / "small.osm", tmp_path / "osm.json"
+    path.write_text(f'<osm version="0.6">{nodes}{lines}</osm>')
+    region = {out: {"bbox": [-84.1, 44.9, -83.9, 45.1], "counties": []}}
+    osm.extract(path, region, [shapely.LineString([(-84.01, 45), (-84, 45)])])
+    assert [w["id"] for w in json.loads(out.read_text())["beside"]] == [1, 2, 3]
+    osm.extract(path, region)
+    assert not json.loads(out.read_text())["beside"]
+
+
 def test_each_region_gets_its_own_trails_from_one_reading(tmp_path):
     nodes = "".join(f'<node id="{n}" version="1" lon="{x}" lat="45"/>' for n, x in enumerate((-86, -85.99, -84.55, -84.54, -83, -82.99), 1))
     ways = "".join(

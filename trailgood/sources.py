@@ -37,7 +37,17 @@ ALSO = {
         "STATE='MI' AND TRUSE LIKE '%Hiker%'",
         "OBJECTID",
     ),
+    # The North Country Trail, from the association that looks after it and from the Forest Service. It goes through eight states.
+    "usgs": (
+        "U.S. Geological Survey",
+        "https://partnerships.nationalmap.gov/arcgis/rest/services/USGSTrails/MapServer/0",
+        "nationaltraildesignation LIKE '%North Country%' AND sourceoriginator IN ('North Country Trail Association','U.S. Forest Service')",
+        "objectid",
+    ),
 }
+
+# A box around Michigan, for layers that have more than that.
+HERE = {"geometry": "-90.5,41.6,-82.3,48.4", "geometryType": "esriGeometryEnvelope", "inSR": 4326, "spatialRel": "esriSpatialRelIntersects"}
 
 # Who owns the land, to tell where paths without a name are open to all: the layer, which land, its fields, and how much at once.
 LAND = {
@@ -181,7 +191,7 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
         jobs += [
             ("dnr_parks", f"{PLACES}/DNRManagementBoundariesOPENDATA/FeatureServer/8", {}, "OBJECTID"),
             *((f"dnr_{name}", f"{DNR}/{n}", {}, "OBJECTID") for name, n in MOTOR.items()),
-            *((f"also_{name}", url, {"where": where}, oid) for name, (_, url, where, oid) in ALSO.items()),
+            *((f"also_{name}", url, {"where": where, **HERE}, oid) for name, (_, url, where, oid) in ALSO.items()),
         ]
 
     def run(job):

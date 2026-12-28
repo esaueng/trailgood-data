@@ -38,7 +38,7 @@ def hike(tmp_path, monkeypatch):
         write("reviews/r.json", {"reviews": []})
         layers = {"dnr_hiking": trails, "dnr_rail": motorized, "dnr_closures": closures, "dnr_reroutes": reroutes, "usfs_trails": ()}
         layers |= {"dnr_biking": biking, "dnr_equestrian": equestrian}
-        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws, "dnr_iron_belle": belle}
+        layers |= {"dnr_partner": partner, "dnr_hunter": hunter, "also_oakland": oakland, "also_ottawa": (), "also_usfws": usfws, "also_usgs": (), "dnr_iron_belle": belle}
         for name, features in layers.items():
             if features is not None:
                 write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})

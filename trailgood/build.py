@@ -403,6 +403,12 @@ def dnr_trails(cache: Path) -> list[dict]:
     return found
 
 
+def official_lines(cache: Path) -> list:
+    """Every line that an agency draws a trail with, in degrees."""
+    layers = [json.loads((cache / f"{name}.json").read_text())["features"] for name in (*DNR_LAYERS, "usfs_trails")]
+    return [shape(f["geometry"]) for features in layers for f in features if _is_drawn(f)]
+
+
 def _numbers(entry: dict) -> list[str]:
     """The lines that an entry of `leave_out` names: one, or several for the same reason."""
     return [entry["id"]] if isinstance(entry["id"], str) else entry["id"]
