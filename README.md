@@ -296,12 +296,17 @@ at all, what is out stays out, and only its `made` tells. So an app always shows
 | Label | Meaning |
 |---|---|
 | `checked` | A person reviewed this exact route and access status. Any change to either cancels the review. |
-| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees, except perhaps the length in the DNR's description, or a stretch where [the agency's map](#maps-that-are-only-a-picture) shows which of them is right. One of them alone must show at least 90% of what the other draws. |
+| `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees, except perhaps the length in the DNR's description, or a stretch where [the agency's map](#maps-that-are-only-a-picture) or a county's own map shows which of them is right. One of them alone must show at least 90% of what the other draws. |
 | `unverified` | Nothing disagrees, but no second source confirms it. |
 | `needs_review` | Something disagrees, or [a map that is only a picture](#maps-that-are-only-a-picture) filled a hole. `issues` says what. |
 
 A printed map counts like any other source, within the same 25 m. One too coarse for that can only add a remark that it
 shows a trail there.
+
+The state's line of a trail can be rougher than that of the county it runs through. A county's own map settles such a
+disagreement in favour of OpenStreetMap when it shows at least 90% of OpenStreetMap's line, and no more than small bits of what
+only the agency has. All that only the agency has must be within 200 m of what the county shows, or it may be another part of the
+trail, or outside of the county.
 
 `sources_agree` is not proof. OpenStreetMap volunteers sometimes trace agency maps, so the two can share a mistake.
 
@@ -312,6 +317,10 @@ shows a trail there.
   - The paths of a park or of a place on a map sheet, and several trails with one name, need not meet.
   - The parts of any other trail may be joined by open paths and roads that are not part of it, at most 3 km at a time. The
     remark says how far it is and along what. A path or road with a listed closure does not count.
+  - Where no such way is known, the remark says so for a gap of up to 100 m, and for a longer one that is in both maps: the
+    agency and OpenStreetMap each show at least 90% of the trail under its own name, and neither joins the parts, not
+    even with a stretch for riders or snowmobiles. Nothing is drawn across, so an app should tell people. With a closure listed
+    there, it stays an issue.
   - The Iron Belle Trail is not finished, and its parts may be any distance apart. The DNR's own map of the whole route has to
     join them. The remark says how much of it here is hiking route, bike route or only proposed.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
@@ -349,7 +358,7 @@ shows a trail there.
   and not tell people there that they have left the trail. It stays here after a person approved the hike.
 - `remarks`: what a source says that is left out on purpose, what only OpenStreetMap shows of an agency's trail, and how the
   separate parts of a trail lie. For a trail that a map tells from others, or where a map settles a disagreement, which map
-  that was, and of when.
+  that was, and of when if it is a picture.
 
 ### Closed and rerouted sections
 
