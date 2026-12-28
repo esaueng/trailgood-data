@@ -68,8 +68,9 @@ def box_of(route) -> list[float]:
 
 def in_catalog(region: str, feature: dict) -> dict:
     p, route = feature["properties"], shapely.from_geojson(json.dumps(feature["geometry"]))
+    loop = {"loop_miles": p["way_back"] and p["way_back"]["loop_miles"]}
     where = {"point": point_on(route, p["parking"]), "bbox": box_of(route), "line": outline(route)}
-    return {"id": p["id"], "region": region} | {k: p[k] for k in FACTS} | where
+    return {"id": p["id"], "region": region} | {k: p[k] for k in FACTS} | loop | where
 
 
 def overview(cache: Path = CACHE) -> None:
