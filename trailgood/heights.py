@@ -199,11 +199,12 @@ def climbs_of(features: list[dict], known: dict[str, list]) -> dict[str, dict]:
     """`climb_ft` of each walk, and `climb_back_ft` of those that are walked back the same way, by the id of the hike.
 
     They come from the heights that `of_lines` found, which are also what an app draws. A walk joins several lines into one, and
-    which of them is on a bridge can only be told line by line. The build has them of the ground alone.
+    which of them is on a bridge can only be told line by line. The build has them of the ground alone, and none of a walk that
+    leaves its region.
     """
     found = {}
     for f in features:
-        if f["properties"]["climb_ft"] is None:
+        if f["properties"]["shape"] in ("network", "disconnected"):  # without one walk
             continue
         lines = _projected(f["geometry"]["coordinates"])
         walk = shape_of(shapely.multilinestrings(list(lines))).walk

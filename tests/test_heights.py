@@ -175,7 +175,7 @@ def test_the_climb_of_a_walk_goes_over_its_bridge():
         return gorge(shapely.get_coordinates(points)[:, 0] - ORIGIN.x, 0) + shapely.get_coordinates(points)[:, 0] / 50 - ORIGIN.x / 50
 
     over, beside = [(-300, 0), (300, 0)], [(-300, 30), (300, 30)]
-    hikes = [feature("over", over, climb_ft=70), feature("beside", beside, climb_ft=70), feature("unknown", over)]
+    hikes = [feature("over", over, climb_ft=70), feature("beside", beside, climb_ft=70), feature("park", over, shape="network")]
     deck = [way(1, (-50, 0), (50, 0), bridge="yes")]
     assert climbs(hikes, deck, valley, {}) == {"over": {"climb_ft": 40}, "beside": {"climb_ft": 100}}  # 12 m, less at the ends
     assert climbs(hikes, [], valley, {}) == {"over": {"climb_ft": 100}, "beside": {"climb_ft": 100}}
@@ -234,6 +234,13 @@ def test_a_trail_that_leaves_its_region_gets_the_heights_of_the_next(maps):
     trail = feature("pine", [(0, 0), (-9000, 0)])
     assert {200, 210} <= set(decoded(heights.of_region("east", [trail], maps, ["east", "west"])[0]["pine"]))
     assert heights.of_region("east", [trail], maps, ["east"]) == ({}, {})
+
+
+def test_a_walk_into_the_next_region_gets_its_climb(maps):
+    # The build has only the model of one region, and so no climb.
+    trail = feature("pine", [(0, 0), (-9000, 0)], shape="one_way")
+    assert heights.of_region("east", [trail], maps, ["east", "west"])[1] == {"pine": {"climb_ft": 30, "climb_back_ft": 0}}
+    assert heights.of_region("east", [trail], maps, ["east"])[1] == {}
 
 
 def test_broken_downloads_leave_heights_unknown(maps, capsys):

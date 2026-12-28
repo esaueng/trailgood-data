@@ -145,7 +145,7 @@ line of a trail can be that far out itself.
   A trail counts as on a bridge only where its line runs within 1 m of it, or within 10 m when the bridge has the name that `hikes/` gives for the
   trail in OpenStreetMap. Beside any other bridge the heights are those of the ground, so a trail that an agency drew a few metres beside its bridge can still seem to dip there.
   `climb_ft` in the files for an app is worked out from these heights, so it goes over bridges in the same way. In the files of a region it counts the ground
-  under them, which on a rail trail with high bridges is up to 210 ft too much. Elsewhere the two are at most 20 ft apart. `low_ft` and `high_ft` are of the ground in both.
+  under them, which on a rail trail with high bridges is up to 210 ft too much. Elsewhere the two are at most 20 ft apart. A walk that leaves its region has one only here. `low_ft` and `high_ft` are of the ground in both.
 - For a `network` there is no walk to add up. Its lowest and highest place can be told, and never the climb of all its lines as that of a hike.
 
 When the downloads for them are broken, the files are made without heights.
