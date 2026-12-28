@@ -57,8 +57,8 @@ def decoded(text):
     return [v / 2 for v in found]
 
 
-def feature(name, *lines):
-    return {"id": name, "geometry": {"type": "MultiLineString", "coordinates": [line(*points) for points in lines]}}
+def feature(name, *lines, climb_ft=None):
+    return {"id": name, "properties": {"climb_ft": climb_ft}, "geometry": {"type": "MultiLineString", "coordinates": [line(*points) for points in lines]}}
 
 
 def on(ground, *lines, ways=(), called=()):
@@ -166,6 +166,16 @@ def test_a_deck_is_never_under_the_ground_and_a_tunnel_never_above_it():
     assert min(on(gorge, trail, ways=tunnel)[0]) == 180
 
 
+def test_the_climb_of_a_walk_goes_over_its_bridge():
+    def valley(points):
+        return gorge(shapely.get_coordinates(points)[:, 0] - ORIGIN.x, 0) + shapely.get_coordinates(points)[:, 0] / 50 - ORIGIN.x / 50
+
+    over, beside = [(-300, 0), (300, 0)], [(-300, 30), (300, 30)]
+    hikes = [feature("over", over, climb_ft=70), feature("beside", beside, climb_ft=70), feature("unknown", over)]
+    assert heights.climbs_of(hikes, [way(1, (-50, 0), (50, 0), bridge="yes")], valley, {}) == {"over": 40}  # 12 m, less at the ends
+    assert heights.climbs_of(hikes, [], valley, {}) == {}
+
+
 def test_unknown_is_not_zero():
     def half(x, y):
         return np.where(x > 1000, np.nan, 200.0)
@@ -186,8 +196,8 @@ def maps(tmp_path):
 
 def test_a_trail_that_leaves_its_region_gets_the_heights_of_the_next(maps):
     trail = feature("pine", [(0, 0), (-9000, 0)])
-    assert {200, 210} <= set(decoded(heights.of_region("east", [trail], maps, ["east", "west"])["pine"]))
-    assert heights.of_region("east", [trail], maps, ["east"]) == {}
+    assert {200, 210} <= set(decoded(heights.of_region("east", [trail], maps, ["east", "west"])[0]["pine"]))
+    assert heights.of_region("east", [trail], maps, ["east"]) == ({}, {})
 
 
 def test_broken_downloads_leave_heights_unknown(maps, capsys):

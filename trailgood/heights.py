@@ -11,8 +11,8 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from .elevation import Terrain
-from .geometry import SNAP, to_degrees, to_metres
+from .elevation import FEET, Terrain, climb
+from .geometry import SNAP, shape_of, to_degrees, to_metres
 from .osm import FORMAT, bridge
 from .steps import ROOT
 
@@ -189,6 +189,35 @@ def of_hikes(features: list[dict], ways: list[dict], ground: Ground, called: dic
     return {owner: " ".join(found) for owner, found in texts.items() if any(found)}
 
 
+def climbs_of(features: list[dict], ways: list[dict], ground: Ground, called: dict[str, set]) -> dict[str, float]:
+    """`climb_ft` of the walks where a bridge or tunnel changes it, by their id. The build counts the ground under a bridge.
+
+    For the rest it is the same as `climb` in the build: the same places along the same walk.
+    """
+    walks, owners = [], []
+    for f in features:
+        if f["properties"]["climb_ft"] is not None:
+            walk = shape_of(shapely.multilinestrings(list(_projected(f["geometry"]["coordinates"])))).walk
+            if walk is not None:
+                walks.append(walk)
+                owners.append(f)
+    if not walks:
+        return {}
+    lines = np.array(walks, dtype=object)
+    at = [np.minimum(np.arange(0, walk.length + STEP, STEP), walk.length) for walk in walks]
+    which, at = np.repeat(np.arange(len(walks)), [len(a) for a in at]), np.concatenate(at)
+    points = shapely.line_interpolate_point(lines[which], at)
+    plain = ground(points)
+    fixed = Decks(ways, lines, ground, [called.get(f["id"], set()) for f in owners]).applied(plain, points, which, at)
+    found = {}
+    for i in np.unique(which[fixed != plain]):  # NaN is never equal, and is left out below
+        if not np.isnan(fixed[which == i]).any():
+            before, after = (round(climb(heights[which == i].tolist()) * FEET, -1) for heights in (plain, fixed))
+            if before != after:  # or else the rounding of its line would change some
+                found[owners[i]["id"]] = after
+    return found
+
+
 def ways_of(mapped: dict) -> list[dict]:
     """All ways of an osm.json, each with its own name and those of the routes along it."""
     routes: dict[int, set] = {}
@@ -205,8 +234,8 @@ def names_of(region: str, root: Path) -> dict[str, set]:
     return {h["id"]: set(h.get("osm", [])) for h in json.loads(path.read_text())["hikes"]} if path.exists() else {}
 
 
-def of_region(region: str, features: list[dict], maps: Path, others: list[str], root: Path = ROOT) -> dict[str, str] | None:
-    """None when there is something wrong with the downloads. An app then says that heights are not known, but it still gets
+def of_region(region: str, features: list[dict], maps: Path, others: list[str], root: Path = ROOT) -> tuple[dict, dict] | None:
+    """What `of_hikes` and `climbs_of` find. None when there is something wrong with the downloads. An app then says that heights are not known, but it still gets
     its closures."""
     terrains = []
     try:
@@ -215,7 +244,8 @@ def of_region(region: str, features: list[dict], maps: Path, others: list[str], 
             raise ValueError("osm.json is of another version")
         for name in (region, *(o for o in others if o != region)):
             terrains.append(Terrain(maps / name / "terrain.pmtiles"))
-        return of_hikes(features, ways_of(mapped), Ground(terrains), names_of(region, root))
+        known = features, ways_of(mapped), Ground(terrains), names_of(region, root)
+        return of_hikes(*known), climbs_of(*known)
     except Exception as error:  # whatever is wrong with them
         print(f"{'::warning::' * ('GITHUB_ACTIONS' in os.environ)}{region}: going on without heights: {error!r}")
         return None

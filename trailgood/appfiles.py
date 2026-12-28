@@ -152,7 +152,6 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
         # Each region says itself when its sources were read, so this is no fault of its data. The app has one date for all.
         if not trails["retrieved"] == sections["retrieved"] == read:
             raise RuntimeError(f"{region} was built from other downloads than the regions before it. Build all of them at once.")
-        catalog += [in_catalog(region, f) for f in trails["features"]]
         closures |= {f["id"]: {"access": f["properties"]["access"], "sections": []} for f in trails["features"]}
         for s in sections["features"]:
             p = s["properties"]
@@ -160,7 +159,10 @@ def make(areas: list[dict], out: Path, maps: Path) -> dict:
             closures[p["hike"]]["sections"].append(about)
         lasting = [f | {"properties": {k: v for k, v in f["properties"].items() if k not in VARIES}} for f in trails["features"]]
         head = {"type": "FeatureCollection", "region": region, "license": trails["license"], "attribution": CREDIT}
-        known = heights.of_region(region, lasting, maps, [other["id"] for other in areas])
+        known, climbs = heights.of_region(region, lasting, maps, [other["id"] for other in areas]) or ({}, {})
+        for f in lasting:
+            f["properties"]["climb_ft"] = climbs.get(f["id"], f["properties"]["climb_ft"])
+        catalog += [in_catalog(region, f) for f in lasting]
         files = {"trails": save(f"trails-{region}", head | {"features": lasting} | ({"heights": known} if known else {}))}
         files |= {kind: map_file(kind, region) for kind in ("basemap", "terrain")}
         if any(files[Path(name).stem]["sha256"] != manifest["files"][name]["sha256"] for name in pack.MAPS):

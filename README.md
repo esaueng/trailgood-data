@@ -142,7 +142,8 @@ line of a trail can be that far out itself.
   same the other way round. The model only has the ground, so a railway bridge over a gorge would look like a climb. Only bridges and tunnels in OpenStreetMap are known.
   A trail counts as on a bridge only where its line runs within 1 m of it, or within 10 m when the bridge has the name that `hikes/` gives for the
   trail in OpenStreetMap. Beside any other bridge the heights are those of the ground, so a trail that an agency drew a few metres beside its bridge can still seem to dip there.
-  **`climb_ft`, `low_ft` and `high_ft` don't do that yet**: on a rail trail with high bridges `climb_ft` can be far too much, by up to 200 ft.
+  `climb_ft` in the files for an app goes over bridges in the same way. In the files of a region it still counts the ground under them, which on a rail trail
+  with high bridges is up to 200 ft too much. `low_ft` and `high_ft` are of the ground in both.
 - For a `network` there is no walk to add up. Its lowest and highest place can be told, and never the climb of all its lines as that of a hike.
 
 When the downloads for them are broken, the files are made without heights.
@@ -205,7 +206,7 @@ shows a trail there.
 - `circuit_miles`: for a `network`, one walk around the outside of its loops, taking links between loops twice.
 - `road_miles`: how much of `trail_miles` follows a road, as the DNR or OpenStreetMap says. `null` when that is not known for
   the whole trail: the Forest Service does not say where its trails follow a road.
-- `climb_ft`: estimated from elevation data, in the direction the line is drawn. A bridge counts as the ground under it.
+- `climb_ft`: estimated from elevation data, in the direction the line is drawn. A bridge counts as the ground under it, except in the [files for an app](#heights-along-the-trails).
 - `access.status`: `no_closure_listed` means the DNR lists no closure. It does not promise the trail is open.
   `unknown` means no source reports closures for this trail. A status we don't recognise counts as closed. So does a
   closure listed for another trail that runs along this one. A detour of another trail does not. When only the DNR's
