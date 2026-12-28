@@ -27,8 +27,8 @@ def through(points: list, lines: list, sealed, shut=()) -> list[tuple[int, shape
     """The shortest way from each point to the next one, all in metres: which of the `lines` it takes, and the stretch of it.
 
     Two lines meet only where they share a point: one may pass over the other on a bridge. Where a line ends within SNAP of
-    another one, and neither is `sealed`, which is a bridge or a tunnel, one can go on there, and the gap is not drawn. A
-    gap that one of the `shut` lines touches, a mapped way that is not open, is no gap in the map but in the way.
+    another one, and neither is `sealed`, which is a bridge or a tunnel, one can go on there, and the gap is not drawn.
+    Where `shut` lines, which are mapped ways that are not open, lead over a gap or lie in it, it is no gap in the map.
     """
     # By distance, not by a buffer: GEOS can leave the start itself out of the buffer around a small closed line.
     near = [int(n) for n in np.flatnonzero(shapely.dwithin(shapely.LineString(points), np.array(lines, dtype=object), REACH))]
@@ -54,7 +54,7 @@ def through(points: list, lines: list, sealed, shut=()) -> list[tuple[int, shape
             if uses[place := corners[n][end][1]] == 1:
                 tip = shapely.Point(lines[n].coords[end])
                 others = [near[i] for i in tree.query(tip, predicate="dwithin", distance=SNAP) if near[i] != n and not sealed[near[i]]]
-                others = [i for i in others if not barred.query(shapely.shortest_line(tip, lines[i]), "dwithin", TOUCH).size]
+                others = [i for i in others if not _barred(shapely.shortest_line(tip, lines[i]), barred)]
                 if others:
                     other = min(others, key=lambda i: lines[i].distance(tip))
                     gaps.append((place, step_onto(other, tip), AVOID * lines[other].distance(tip)))
@@ -77,6 +77,18 @@ def through(points: list, lines: list, sealed, shut=()) -> list[tuple[int, shape
             raise Lost(f"No way leads from point {i + 1} to point {i + 2}")
         taken |= dict.fromkeys(x for x in leg if x)  # what is walked twice counts once
     return [(n, substring(lines[n], a, b)) for n, a, b in taken]
+
+
+def _barred(gap, shut) -> bool:
+    """Whether closed ways lead from one side of a gap to the other, or lie in the middle of it. One that only ends at one side does not matter."""
+    if gap.length <= 2 * TOUCH:  # the two meet, and nothing is between them
+        return False
+    near, inside = shut.geometries[shut.query(gap, "dwithin", SNAP)], min(2 * TOUCH, gap.length / 2)
+    ends, middle = (gap.interpolate(0), gap.interpolate(gap.length)), substring(gap, inside, gap.length - inside)
+    return any(
+        all(part.intersects(end) for end in ends) or part.intersects(middle)
+        for part in shapely.get_parts(shapely.union_all(shapely.buffer(near, TOUCH)))
+    )
 
 
 def _spot(point, tree, near: list[int], cuts: dict, lines: list, step_onto) -> tuple:

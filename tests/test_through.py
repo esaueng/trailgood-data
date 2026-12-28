@@ -83,10 +83,23 @@ def test_a_short_way_that_is_closed_is_no_gap():
     assert taken([(0, 0), (1000, 0)], lines, shut=paths([(500, 40), (506, 40)])) == (994, [0, 1])
     with pytest.raises(Lost, match="No way leads"):
         through([(0, 0), (1000, 0)], lines, [False, False], paths([(500, 0), (506, 0)]))
-    # Nor does a way around it count, or one that only crosses the gap.
-    for closed in ([(500, 0), (503, 4), (506, 0)], [(503, -50), (503, 50)]):
+    # Nor does a way around it count, in one piece or two, or one that crosses the gap.
+    for closed in ([[(500, 0), (503, 4), (506, 0)]], [[(500, 0), (503, 4)], [(503, 4), (506, 0)]], [[(503, -50), (503, 50)]]):
         with pytest.raises(Lost, match="No way leads"):
-            through([(0, 0), (1000, 0)], lines, [False, False], paths(closed))
+            through([(0, 0), (1000, 0)], lines, [False, False], paths(*closed))
+    # A private path that begins at one side of the gap does not lead over it, nor do two that do not meet.
+    for spurs in ([[(500, 0), (500, 80)]], [[(506, 0), (506, -80)]], [[(500, 0), (500, 80)], [(506, 0), (506, 80)]]):
+        assert taken([(0, 0), (1000, 0)], lines, shut=paths(*spurs)) == (994, [0, 1])
+
+
+@pytest.mark.parametrize("gap", [0, 0.8, 1.5, 3, 9])
+def test_a_private_path_at_one_side_of_a_gap_of_any_size_does_not_matter(gap):
+    lines = paths([(0, 0), (500, 0)], [(500 + gap, -300), (500 + gap, 300)])
+    spur = paths([(500, 0), (500, 80)])
+    assert taken([(0, 0), (500 + gap, 300)], lines, shut=spur) == (800, [0, 1])
+    if gap > 1:
+        with pytest.raises(Lost, match="No way leads"):
+            through([(0, 0), (500 + gap, 300)], lines, [False, False], paths([(500, 0), (500 + gap, 0)]))
 
 
 def test_a_point_stays_on_its_own_path_beside_the_junction_of_another():

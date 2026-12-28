@@ -631,6 +631,7 @@ class Build:
         self.roads = shapely.STRtree([g for t, g, _ in every if road(t["tags"])])
         shut = zip([*self.osm, *beside], [*self.osm_lines, *beside_lines], strict=True)
         self.shut = shapely.STRtree([g for t, g in shut if not walkable(t["tags"])])
+        self.barred = shapely.STRtree([*self.shut.geometries, *(g for t, g in zip(crossings, crossing_lines, strict=True) if not walkable(t["tags"]))])
         routes = {}
         for r in osm["routes"]:
             for way in r["ways"]:
@@ -1606,8 +1607,11 @@ class Build:
             return near.length > 0.5 * line.length or beside > 0.5 * whole.length or longest >= BESIDE
 
         if chosen := names is None:
-            along_it = [self.dnr[i] for i in self.dnr_tree.query(whole, predicate="dwithin", distance=NEAR)]
-            names = set().union(*(self._trails(f["p"]) for f in along_it if on_route(f["g"]))) - BLANK
+            strips, followed = [(p, p.buffer(NEAR, cap_style="flat")) for p in shapely.get_parts(whole)], Counter()
+            for f in (self.dnr[i] for i in self.dnr_tree.query(whole, predicate="dwithin", distance=NEAR)):
+                metres = sum(_beside(p, x)[1] for p, near in strips for x in _lines(shapely.intersection(f["g"], near)))
+                followed.update(dict.fromkeys(self._trails(f["p"]) - BLANK, metres))
+            names = {name for name, metres in followed.items() if metres > SNAP}  # one that only crosses does not count
 
             def listed(f) -> bool:
                 return bool(self._trails(f["p"]) & names) and shapely.dwithin(whole, f["g"], NEAR)
@@ -1728,7 +1732,7 @@ class Build:
             mapped = len(ways)
             ways += [({"highway": "path"}, f["g"]) for f in self.surveys[h["drawn"]][1]] if "drawn" in h else []
             wanted = {g.wkb for _, g in asked}
-            near = self.shut.geometries[self.shut.query(shapely.linestrings(shapely.get_coordinates(points)), "dwithin", through.REACH)]
+            near = self.barred.geometries[self.barred.query(shapely.linestrings(shapely.get_coordinates(points)), "dwithin", through.REACH)]
             shut = [g for g in near if g.wkb not in wanted]
             found = through.through(shapely.get_coordinates(points), [g for _, g in ways], [bridge(tags) for tags, _ in ways], shut)
         except through.Lost as e:

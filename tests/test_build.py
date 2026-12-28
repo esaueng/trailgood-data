@@ -1649,10 +1649,11 @@ def test_a_stretch_that_only_a_survey_shows_needs_review(hike, tmp_path):
     (stretch,) = found["from_map"]
     assert (stretch["map"], stretch["url"], stretch["accuracy_m"]) == ("Survey, laser scan, May 2018", "https://example.org/scan", 5)
     assert stretch["miles"] == 0.25 and len(stretch["line"]) == 3 and found["sources"] == ["OpenStreetMap"]
-    # Who approved the same line when it was mapped has not approved this, nor a longer stretch of it.
-    path = way(3, (1000, 0), (1004, 0), (1200, 50), (1395, 0), (1400, 0))
-    mapped = hike(definition, osm=[*osm, path])
-    assert not mapped["issues"] and mapped["digest"] != found["digest"]
+    # Who approved the very same line when it was mapped has not approved this.
+    same = {"through": line((1004, 0), (1200, 50), (1395, 0)), "miles": 0.25}
+    mapped, surveyed = hike(same, osm=[way(3, (1004, 0), (1200, 50), (1395, 0))]), hike({**same, "drawn": "s"}, osm=osm)
+    assert mapped["geometry"].equals(surveyed["geometry"]) and mapped["access"] == surveyed["access"]
+    assert not mapped["issues"] and mapped["digest"] != surveyed["digest"]
     # The points along it do not cut it, and a trail that is all from the survey does not name OpenStreetMap as its source.
     found = hike({"through": line((1004, 0), (1200, 50), (1395, 0)), "miles": 0.25, "drawn": "s"}, osm=osm)
     assert found["sources"] == ["Survey"] and [m["miles"] for m in found["from_map"]] == [0.25]
@@ -1689,12 +1690,28 @@ def test_a_hike_through_given_points_has_the_notices_for_the_trails_it_follows(h
         assert hike(walk, [trail, across], osm, closures=[lost])["access"]["status"] == said
 
 
+def test_a_hike_through_given_points_that_follows_a_long_trail_for_a_little_way(hike):
+    osm = [way(1, (0, 0), (100, 0)), way(2, (100, 0), (100, 900))]
+    walk = {"through": line((0, 0), (100, 900)), "miles": 0.62}
+    trail = dnr("Shore Trail", (-1500, 5), (1500, 5))
+    status = {"OpenClosedStatusNonmotor": "Temporary Reroute", "PublicComments": "Use the road"}
+    lost = {**dnr("Shore Trail", (0, 0), (1, 0), number=4, **CLOSED), "geometry": None}
+    assert hike(walk, [trail], osm, closures=[lost])["access"]["status"] == "partly_closed"
+    moved = dnr("Shore Trail", (-300, 20), (-10, 20), number=3, **status)
+    assert hike(walk, [trail], osm, reroutes=[moved])["access"]["status"] == "rerouted"
+    # A short line that crosses it is not a trail that it follows, however near all of that is.
+    across = dnr("Hill Trail", (80, 500), (120, 500), number=2)
+    lost = {**dnr("Hill Trail", (0, 0), (1, 0), number=4, **CLOSED), "geometry": None}
+    assert hike(walk, [across], osm, closures=[lost])["access"]["status"] == "unknown"
+
+
 def test_a_private_way_is_no_gap_for_a_hike_through_given_points(hike):
     osm = [way(1, (0, 0), (1000, 0)), way(2, (1006, 0), (2000, 0))]
     walk, private = {"through": line((0, 0), (2000, 0)), "miles": 1.24}, way(3, (1000, 0), (1006, 0), access="private")
     assert hike(walk, osm=osm)["trail_miles"] == 1.24
-    with pytest.raises(IndexError):
-        hike(walk, osm=[*osm, private])
+    for more in ({"osm": [*osm, private]}, {"osm": osm, "beside": [private]}, {"osm": osm, "crossings": [private]}):
+        with pytest.raises(IndexError):
+            hike(walk, **more)
     # It is told when the hike names it.
     assert hike({**walk, "also_on": [3]}, osm=[*osm, private], asked=[private])["access"]["barred"]
 
