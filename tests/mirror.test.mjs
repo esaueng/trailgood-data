@@ -67,9 +67,11 @@ async function publish(edition, { closures = `closures ${edition}`, map = "map",
     closures: file("closures", "json.gz", closures),
     overview: file("overview", "pmtiles", "overview"),
     basemap: file("basemap-east-side", "pmtiles", map),
+    // A kind that came later, which nothing here knows.
+    contours: file("contours-east-side", "pmtiles", "lines"),
   };
-  const { closures: c, overview: o, basemap: b } = all;
-  const body = { format: 1, edition, closures: c.about, overview: o.about, regions: [{ id: "east-side", basemap: b.about }], ...more };
+  const { closures: c, overview: o, basemap: b, contours: l } = all;
+  const body = { format: 1, edition, closures: c.about, overview: o.about, regions: [{ id: "east-side", basemap: b.about, contours: l.about }], ...more };
   for (const { about, data } of Object.values(all)) github.set(`app-files/${about.name}`, data);
   github.set("app-files/index-1.json", Buffer.from(await sign(body)));
   return Object.fromEntries(Object.entries(all).map(([kind, { about }]) => [kind, `app-files/${about.name}`]));
@@ -96,7 +98,7 @@ test("the first edition: files first, then the index", async () => {
   const order = [];
   broken = (key) => void order.push(key);
   assert.match(await run(), /edition 1 is out/);
-  assert.deepEqual(new Set(order.slice(0, 3)), new Set(Object.values(names)));
+  assert.deepEqual(new Set(order.slice(0, 4)), new Set(Object.values(names)));
   assert.equal(order.at(-1), "app-files/index-1.json");
   assert.equal(live(), onGitHub());
   assert.deepEqual(storage.get(names.closures).httpMetadata, {
@@ -189,7 +191,7 @@ test("a file stays for 14 days after the last index that named it was replaced",
   await publish(4);
   assert.match(await run(), /1 old files deleted|2 old files deleted/);
   assert.ok(!storage.has(first.closures));
-  assert.ok(storage.has(third.closures) && storage.has(third.basemap) && storage.has(third.overview));
+  assert.ok(storage.has(third.closures) && storage.has(third.basemap) && storage.has(third.contours) && storage.has(third.overview));
   assert.equal(copies().length, 2); // of 2 and 3
 });
 

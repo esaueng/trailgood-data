@@ -171,11 +171,30 @@ def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> lis
     return sorted(n for n in names if (COPY.fullmatch(n) and n not in kept) or (OURS.fullmatch(n) and n not in named))
 
 
+def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
+    """Uploads the files that a region can be without, before all others and apart from them: neither a cache that lost them nor an
+    upload that fails may keep the closures from going out. Gives the names of those that are there now, also from before."""
+    sums = {r[kind]["name"]: (r[kind]["bytes"], r[kind]["sha256"]) for r in draft["regions"] for kind in edition.OPTIONAL if kind in r}
+    if not sums:
+        return set()
+    try:
+        add(release, {name: path for name, path in files.items() if name in sums}, sums)
+    except RuntimeError as error:
+        print(f"::warning title=Not everything was uploaded::{' '.join(str(error).split())}")
+    there = release.assets()
+    arrived = {name for name in sums if whole(there.get(name), *sums[name])}
+    if lost := sorted(sums.keys() - arrived):
+        print(f"::warning title=Published without some files::{', '.join(lost)}")
+    return arrived
+
+
 def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float) -> None:
     indexes = past(release)
-    body = edition.payload(draft, areas, now)
+    last = next(iter(indexes.values()), None)
+    if last and last["edition"] == draft["edition"]:  # the same job once more, of an edition that went out without some of these
+        draft = edition.without_lost(draft, {f["name"] for f in edition.files(last)})
     try:
-        new = edition.is_new(json.loads(body), next(iter(indexes.values()), None))
+        new = edition.is_new(json.loads(edition.payload(draft, areas, now)), last)
     except ValueError as error:
         print(f"::error title=Nothing was published for the app::{error}")
         raise SystemExit(1) from None
@@ -184,8 +203,10 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
     if not new:
         print(f"Edition {draft['edition']} is out already.")
         return
+    draft = edition.without_lost(draft, add_optional(release, draft, files))
+    body = edition.payload(draft, areas, now)
     sums = {f["name"]: (f["bytes"], f["sha256"]) for f in edition.files(draft)}
-    add(release, files, sums)
+    add(release, {name: path for name, path in files.items() if name in sums}, sums)
     if key:
         key_id, seed, public = key
         if aside := replace_index(release, edition.index(body, key_id, seed, public)):
@@ -195,7 +216,7 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
     else:
         print("::error title=No index for the app::INDEX_SIGNING_KEY is not set, so the index was not replaced. Phones keep the edition they have.")
     there = release.assets()
-    gone = unused(there, indexes, set(files), now)
+    gone = unused(there, indexes, set(sums), now)
     try:
         for name in gone:
             release.delete(there[name])
