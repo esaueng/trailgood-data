@@ -23,7 +23,7 @@ def proposed(tmp_path):
         (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
         (tmp_path / name).write_text(json.dumps(body))
 
-    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, times=1):
+    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1):
         for region, x in (("west", -9000), ("east", 9000)):
             write(f"regions/{region}.json", {"id": region, "name": region.title(), "bbox": [-84, 44, -83, 46]})
             county = {region.title(): square(x, -9000, 18000).wkt}
@@ -33,6 +33,8 @@ def proposed(tmp_path):
         (tmp_path / "hikes").mkdir()
         if hikes or skipped:
             write("hikes/west.json", {"hikes": list(hikes), "skipped": {"osm": skipped or {}, "dnr": {}, "usfs": {}}})
+        if east:
+            write("hikes/east.json", east)
         empty = ("dnr_partner", "dnr_hunter", "dnr_rail", "usfs_trails", "dnr_parks", *(f"dnr_{m}" for m in MOTOR))
         for name, features in {"dnr_hiking": trails, **dict.fromkeys(empty, ()), "dnr_orv_trails": motor}.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
@@ -137,11 +139,14 @@ def test_a_trail_that_two_official_names_share_is_proposed_only_once(proposed):
     found = proposed(trails, hikes=[mine], times=2)
     assert ids(found["west"]) == ["long"] and ids(found["east"]) == ["pine-long-trail-east"]
     assert found["east"]["hikes"][0]["within_region"]
-    # A few steps over the border are no part.
-    trails = [dnr("Pine Long Trail", (0, 0), (9200, 0)), dnr("Oak Long Trail", (-3000, 0), (0, 0))]
-    found = proposed(trails, hikes=[mine])
+    # A few steps over the border are no part, until the trail gets longer there.
+    short = [dnr("Pine Long Trail", (0, 0), (9200, 0)), dnr("Oak Long Trail", (-3000, 0), (0, 0))]
+    found = proposed(short, hikes=[mine], times=2)
     assert ids(found["west"]) == ["long"] and not found["east"]["hikes"]
     assert list(found["east"]["skipped"]["dnr"]) == ["Pine Long Trail"]
+    found = proposed(trails, hikes=[mine], east=found["east"])
+    assert ids(found["west"]) == ["long"] and ids(found["east"]) == ["pine-long-trail-east"]
+    assert not found["east"]["skipped"]["dnr"]
 
 
 def test_a_skipped_name_is_not_proposed_again(proposed):

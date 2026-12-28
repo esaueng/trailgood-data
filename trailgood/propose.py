@@ -36,6 +36,7 @@ PATHS = 0.75 * MILE  # fewest paths for a park to get an entry, where side by si
 PARK = (10e4, 25e6)  # m2: smaller is a playground, larger is not one walk
 LONG = 15 * MILE  # a trail this long is cut where it leaves the region
 SAME = 1500.0  # m: ways of one name this close together are one trail
+CROSSES = "Only crosses the edge of this region."  # why a name is skipped, for as long as that is so
 COVERED = 0.6  # share of a trail that another hike must have for it to be the same ground
 MOTORS = re.compile(
     r"\b(orv|atv|ohv|utv|mccct|mcct|motorcycle|motor|motorsport|snowmobile|jeep|hill climb|cycle trail|gap return loop)\b",
@@ -203,7 +204,7 @@ class Proposals:
     def official(self, key: str) -> None:
         """One hike for every official name that no hike uses and nobody chose to skip."""
         used = {n for r in self.regions for h in r.body["hikes"] if not h.get("within_region") for n in h.get(key, [])}
-        used |= {n for r in self.regions for n in r.body["skipped"].get(key, {})}
+        used |= {n for r in self.regions for n, why in r.body["skipped"].get(key, {}).items() if why != CROSSES}
         split = {(r.id, n) for r in self.regions for h in r.body["hikes"] if h.get("within_region") for n in h.get(key, [])}
         groups = defaultdict(lambda: ([], set()))
         for f in self.dnr if key == "dnr" else self.usfs:
@@ -243,8 +244,10 @@ class Proposals:
                 if r in has_part:
                     continue
                 if r not in parts:
-                    r.body["skipped"][key] |= dict.fromkeys(names, "Only crosses the edge of this region.")
+                    r.body["skipped"][key] |= dict.fromkeys(names, CROSSES)
                     continue
+                for n in names:  # it may have been shorter here before
+                    r.body["skipped"][key].pop(n, None)
                 title = titled(name) if key == "usfs" else readable(name)
                 hike = self.add(
                     r, f"{title} ({r.name.split(' (')[0]} part)", "Long-distance trail", within_region=True, **{key: names}
