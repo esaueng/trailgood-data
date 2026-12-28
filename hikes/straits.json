@@ -4,6 +4,7 @@
     {"id": "allan-and-virginia-mccune-nature-preserve-trails", "name": "Allan and Virginia McCune Nature Preserve trails", "place": "Emmet County", "park": "way/704736148"},
     {"id": "antrim-creek-natural-area-trails", "name": "Antrim Creek Natural Area trails", "place": "Antrim County", "park": "way/702105901"},
     {"id": "aspen-park-trails", "name": "Aspen Park trails", "place": "Otsego County", "park": "way/713848659"},
+    {"id": "aspen-single-track", "name": "Aspen Single Track", "place": "Aspen Park", "osm": ["Aspen Single Track"], "near": [-84.665, 45.0096, 0.2]},
     {"id": "avalanche-hiking-trails", "name": "Avalanche Hiking Trails", "place": "Avalanche Preserve Recreation Area", "osm": ["Avalanche Hiking Trails"], "near": [-85.0068, 45.1974, 0.7]},
     {"id": "back-too", "name": "Back Too", "place": "Charlevoix County", "osm": ["Back Too"], "near": [-84.9409, 45.1588, 0.1]},
     {"id": "barnes-county-park-trails", "name": "Barnes County Park trails", "place": "Antrim County", "park": "way/818957772"},

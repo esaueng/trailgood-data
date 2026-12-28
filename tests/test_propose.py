@@ -85,6 +85,53 @@ def test_which_mapped_trails_become_hikes(proposed):
     assert west["hikes"][1]["osm"] == ["Pine Loop"]
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Platt Road Greenway",
+        "Pettis Avenue Non-Motorized Trail",
+        "Lane Cove Trail",
+        "St. Urho's Loop",
+        "M-5 Metro Trail",
+        "Vasa Single Track - Redline",
+        "Keweenaw Point Trail (East Bluff - Camp Manitou Road)",
+        "The Dragon Trail - Segment #7",
+        "MTB Loop #1",
+        "Heron Trail",
+    ],
+)
+def test_a_trail_named_after_a_road_or_with_a_number_is_a_trail(proposed, name):
+    assert [h["name"] for h in proposed(osm=[way(1, (0, 0), (2000, 0), name=name)])["west"]["hikes"]] == [name]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Mill Road",
+        "Heron Trail Road",
+        "Horse Track",
+        "Old Two-Track Trail",
+        "Forest Trail 123",
+        "Pine Pass #9",
+        "Sand Road - Trail",
+        "Pine Trail #3 (winter only)",
+        "ORV Trail #3",
+        "LP 37",
+        "UP 12 (East - West)",
+        "123",
+    ],
+)
+def test_a_road_or_a_number_is_no_trail(proposed, name):
+    assert not proposed(osm=[way(1, (0, 0), (2000, 0), name=name)])["west"]["hikes"]
+
+
+def test_a_trail_that_two_official_names_share_is_proposed_only_once(proposed):
+    """A person put both into one hike. Each name alone is a short trail that does not leave the region."""
+    trails = [dnr("Pine Long Trail", (0, 0), (3000, 0)), dnr("Oak Long Trail", (3000, 0), (6000, 0))]
+    mine = {"id": "long", "name": "Long Trail", "place": "Here", "within_region": True, "dnr": ["Pine Long Trail", "Oak Long Trail"]}
+    assert ids(proposed(trails, hikes=[mine])["west"]) == ["long"]
+
+
 def test_a_skipped_name_is_not_proposed_again(proposed):
     osm = [way(1, (0, 0), (2000, 0), name="Heron Trail"), way(2, (0, 6000), (2000, 6000), name="Blue Trail")]
     assert ids(proposed(osm=osm, skipped={"Blue Trail": "Not open to visitors."})["west"]) == ["heron-trail"]

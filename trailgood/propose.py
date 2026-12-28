@@ -47,6 +47,9 @@ ROAD = re.compile(
     re.IGNORECASE,
 )
 CODE = re.compile(r"#\s?\d|winter only|^(UP|LP|SPTR|ORV) ?\d+\b|^ORV \w+ Route$", re.IGNORECASE)
+# "Platt Road Greenway" and "Dragon Trail - Segment #7" are trails, whatever they follow and however their parts are told apart.
+OWN = re.compile(r"\b(trail|path|pathway|loop|greenway|single.?track)s?( connector)?$", re.IGNORECASE)
+NEVER = re.compile(r"\btwo.?track|winter only", re.IGNORECASE)
 SMALL = re.compile(
     r"\b(connect\w*|spur|access|cut.?off|cut.?across|short.?cut|bypass|by.pass|unnamed|parking|campsite|portage|boat|beach walk)\b",
     re.IGNORECASE,
@@ -74,6 +77,13 @@ def slug(text: str) -> str:
 def core(name: str) -> frozenset[str]:
     """What sets a trail's name apart: "Weary Legs" and "Weary Legs Trail" are one."""
     return frozenset(words(name)) - {"trail", "trails", "pathway", "path", "loop", "the"} or frozenset(words(name))
+
+
+def no_trail(name: str) -> bool:
+    """Whether a name on the map is that of a road or a route for motor vehicles, or only a number."""
+    if MOTORS.search(name) or NEVER.search(name) or not re.search(r"[A-Za-z]{2}", name):
+        return True
+    return bool(ROAD.search(name) or CODE.search(name)) and not OWN.search(re.split(r" ?\(| [-–] | ?#", name)[0])
 
 
 def without_park(name: str, park: str | None) -> str:
@@ -227,6 +237,8 @@ class Proposals:
             return
         away = whole.length - shares[home]
         parts = [r for r, length in shares.items() if length > 0.25 * MILE] if whole.length > LONG and away > MILE else []
+        if not parts and any((home.id, n) in split for n in names):
+            return  # it has a part here already, together with another name
         if parts:
             for r in shares:
                 if (r.id, names[0]) in split:
@@ -401,7 +413,7 @@ class Proposals:
             if name in listed and ways:
                 kept[name] = sorted(ways)
                 continue
-            if MOTORS.search(name) or ROAD.search(name) or not re.search(r"[A-Za-z]{2}", name) or CODE.search(name):
+            if no_trail(name):
                 continue
             # In much of the north, "Trail" is what a forest road is called.
             tags = {i: region.osm[i]["tags"] for i in ways}
