@@ -227,12 +227,17 @@ def for_walkers(properties: dict) -> bool:
     return properties.get("Hiking", "Hiking") in ("Hiking", "Hiking Permissible")
 
 
+def names_walkers(properties: dict) -> bool:
+    """Whether a closure or reroute is of a trail for people on foot. While one is closed, the DNR can list it for nobody. It keeps its name."""
+    return for_walkers(properties) or properties.get("HikingName") not in BLANK
+
+
 def undrawn(features: list[dict]) -> list[dict]:
     """Closures and reroutes on foot that are listed without a line. They still say that some of the trail is closed."""
     found = [
         _named(f["properties"])
         for f in features
-        if for_walkers(f["properties"])
+        if names_walkers(f["properties"])
         and not _is_drawn(f)
         and closure_kind(f["properties"].get("OpenClosedStatusNonmotor"))
     ]
@@ -453,7 +458,7 @@ class Build:
         self.reviews = {(r["hike"], r["digest"]) for r in read("reviews")["reviews"]}
         self.dnr = dnr_trails(self.cache)
         self.closures, self.reroutes = (
-            [{"p": _named(f["p"]), "g": f["g"]} for f in _load(self.cache / f"{layer}.json") if for_walkers(f["p"])]
+            [{"p": _named(f["p"]), "g": f["g"]} for f in _load(self.cache / f"{layer}.json") if names_walkers(f["p"])]
             for layer in ("dnr_closures", "dnr_reroutes")
         )
         stray = {i for h in self.hikes for x in h.get("leave_out", []) if "of" not in x for i in _numbers(x)}
