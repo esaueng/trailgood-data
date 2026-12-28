@@ -87,7 +87,6 @@
     {"id": "musketawa-trail-west-michigan", "name": "Musketawa Trail (West Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Musketawa Trail"]},
     {"id": "nature-center-trail", "name": "Nature Center Trail", "place": "P.J. Hoffmaster State Park", "dnr": ["Hoffmaster Nature Center Trail"]},
     {"id": "newaygo-state-park-trails", "name": "Newaygo State Park trails", "place": "Newaygo County", "park": "relation/16664552"},
-    {"id": "nordhouse-dunes-loop", "name": "Nordhouse Dunes Loop", "place": "Nordhouse Dunes Wilderness", "through": [[-86.428145, 44.119554], [-86.453481, 44.100949], [-86.452387, 44.096703], [-86.451007, 44.089801], [-86.450441, 44.086876], [-86.441497, 44.089851], [-86.440776, 44.091959], [-86.428124, 44.117265], [-86.428145, 44.119554]], "miles": 5.94, "note": "From the Lake Michigan Recreation Area along the shore, and back through the forest by the Nurnberg Road trailhead, as the page in claims/ describes it."},
     {"id": "nordhouse-dunes-trails", "name": "Nordhouse Dunes Trails", "place": "Nordhouse Dunes Wilderness", "usfs": ["NORDHOUSE *"]},
     {"id": "norman-f-kruse-park-trails", "name": "Norman F. Kruse Park trails", "place": "Muskegon County", "park": "way/402781205"},
     {"id": "north-country-trail-spur", "name": "North Country Trail Spur", "place": "Newaygo County", "osm": ["North Country Trail Spur"], "near": [-85.8007, 43.5501, 0.8]},

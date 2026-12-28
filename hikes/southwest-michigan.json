@@ -461,7 +461,6 @@
     {"id": "warren-dunes-beach-trail", "name": "Warren Dunes Beach Trail", "place": "Warren Dunes State Park", "dnr": ["Warren Dunes Beach Trail"]},
     {"id": "warren-dunes-blue-jay-trail", "name": "Warren Dunes Blue Jay Trail", "place": "Warren Dunes State Park", "dnr": ["Warren Dunes Blue Jay Trail"], "about": "04b9cb08-f71d-42d5-a5eb-21b5ceaabfdf"},
     {"id": "warren-dunes-foot-trail", "name": "Warren Dunes Foot Trail", "place": "Warren Dunes State Park", "dnr": ["Warren Dunes Foot Trail"]},
-    {"id": "warren-dunes-loop", "name": "Mt. Randal Loop", "place": "Warren Dunes State Park", "through": [[-86.591981, 41.906949], [-86.584136, 41.921667], [-86.603469, 41.910602], [-86.598847, 41.910988], [-86.593093, 41.909846], [-86.592146, 41.907], [-86.591981, 41.906949]], "miles": 3.61, "note": "OpenStreetMap has no path along the beach, so the way back is by the trails behind the first dunes where the described hike walks on the shore."},
     {"id": "warren-dunes-nature-trail", "name": "Warren Dunes Nature Trail", "place": "Warren Dunes State Park", "dnr": ["Warren Dunes Nature Trail"], "about": "9b5d753f-93be-475d-a20f-ff6ee0e31a70"},
     {"id": "warren-townsend-park-trails", "name": "Warren Townsend Park trails", "place": "Kent County", "park": "way/490240067"},
     {"id": "warren-woods-hiking-trail", "name": "Warren Woods Hiking Trail", "place": "Warren Woods State Park", "dnr": ["Warren Woods Hiking Trail"]},

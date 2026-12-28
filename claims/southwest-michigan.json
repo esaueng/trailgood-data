@@ -32,7 +32,6 @@
     {"hikes": ["yellow-trail-fort-custer-recreation-area"], "miles": 5, "measures": "total", "record": "a5393cce-5cbb-44ba-92ea-2455af689583", "quote": "The 5-mile Yellow Trail is for beginner mountain bikers"},
     {"hikes": ["rosy-mound-beach-trail"], "miles": 0.7, "measures": "total", "url": "https://miottawa.org/park-locations/rosy-mound-natural-area/", "quote": "A 0.7 mile hiking trail from the parking area to the Lake Michigan shoreline"},
     {"hikes": ["saugatuck-dunes-beach-loop"], "miles": 1.2, "measures": "total", "url": "https://saugatuck.com/wp-content/uploads/2025/06/SDCVB_TrailsDay_Map_Foldout_2025_28April.pdf", "quote": "Access from the south side of the State Park parking area. 1.2 mile loop"},
-    {"hikes": ["warren-dunes-loop"], "miles": 4, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/warren-dunes-state-park-mt-randal-loop/", "quote": "a combination of three trails and a shoreline walk that makes for a 4-mile trek"},
     {"hikes": ["pickerel-lake-loop"], "miles": 2, "measures": "total", "url": "https://grkids.com/pickerel-lake-park-fred-meijer-nature-preserve/", "quote": "The trail at Pickerel Lake is a 2 mile loop"}
   ],
   "left_out": [

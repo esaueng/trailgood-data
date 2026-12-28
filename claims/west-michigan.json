@@ -19,8 +19,7 @@
     {"hikes": ["silver-creek-pathway"], "miles": 4.5, "measures": "total", "record": "720870c9-8199-4139-94db-3d6a9d1f0873", "quote": "This 4.5-mile loop connects Silver Creek and Lincoln Bridge campgrounds, picturesque views of both sides of the river"},
     {"hikes": ["skyline-trail"], "miles": 0.5, "measures": "total", "record": "a45a1e16-a2b5-4fde-ae3b-a2514c71b6df", "quote": "The .5-mile Skyline Trail is an elevated boardwalk that follows"},
     {"hikes": ["walk-a-mile-trail"], "miles": 1.6, "measures": "total", "record": "c703f797-4e2c-431e-a010-cbe169c68ce6", "quote": "The Walk-a-Mile trail is a 1.6-mile loop that climbs through areas of sassafras, oak"},
-    {"hikes": ["william-field-memorial-hart-montague-trail-state-park"], "miles": 22, "measures": "total", "record": "e6c915f3-605e-49b1-9a5e-3715653ef66f", "quote": "This 22-mile trail, converted from an old railroad line by"},
-    {"hikes": ["nordhouse-dunes-loop"], "miles": 6.5, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/nordhouse-dunes-wilderness-manistee-national-forest/", "quote": "You then complete this 6.5-mile loop by following a trail to the Nurnberg Road trailhead"}
+    {"hikes": ["william-field-memorial-hart-montague-trail-state-park"], "miles": 22, "measures": "total", "record": "e6c915f3-605e-49b1-9a5e-3715653ef66f", "quote": "This 22-mile trail, converted from an old railroad line by"}
   ],
   "left_out": [
     {"hike": "dune-overlook-trail", "why": "The page gives a round trip with no word on whether it is a loop."}
