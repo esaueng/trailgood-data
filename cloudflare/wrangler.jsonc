@@ -1,0 +1,12 @@
+// The job behind data.trailgood.app (README.md, "The app's own server"). No account ID here, no route, and no address of its own.
+{
+  "name": "trailgood-mirror",
+  "main": "mirror.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "trailgood-data" }],
+  // Only what the job itself says. It never sees a request of anybody.
+  "observability": { "enabled": true }
+}

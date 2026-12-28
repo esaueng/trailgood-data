@@ -116,7 +116,7 @@ jobs:
     needs: [build, publish]
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
@@ -138,5 +138,21 @@ jobs:
               --body "Trails and closures are not affected. Out of date: $late. Run in which this was noticed: $RUN"
             echo "::error::Out of date: $late" && exit 1
           elif [ -z "$late" ]; then
+            for number in $open; do gh issue close "$number" --comment "Working again: $RUN"; done
+          fi
+      # Trails, closures, maps and weather: whether the server has them, and all their files.
+      - name: Say once when phones do not get what is published
+        if: always()
+        run: |
+          wrong=$(python3 -m trailgood.served)
+          # GitHub did not say what is published. The next run looks again, and until then nothing is opened or closed.
+          if [ "$wrong" = unknown ]; then exit 0; fi
+          open=$(gh issue list --label server-failing --state open --json number --jq '.[].number')
+          if [ -n "$wrong" ] && [ -z "$open" ]; then
+            gh label create server-failing --description "data.trailgood.app does not have what is published" --color B60205 --force
+            gh issue create --title "Phones do not get the newest trails" --label server-failing \
+              --body "The releases here are not affected. At data.trailgood.app: ${wrong:0:2000}. Run in which this was noticed: $RUN"
+            echo "::error::${wrong:0:2000}" && exit 1
+          elif [ -z "$wrong" ]; then
             for number in $open; do gh issue close "$number" --comment "Working again: $RUN"; done
           fi

@@ -150,6 +150,23 @@ line of a trail can be that far out itself.
 
 When the downloads for them are broken, the files are made without heights.
 
+### The app's own server
+
+The TrailGood app gets all of this from `https://data.trailgood.app/`, and not from here: `app-files/index-1.json` and
+[`weather/weather-1.json`](#weather-for-an-app), with the files they name next to them. They are the same files as in the releases. Other apps should use the
+releases, or their own copy, as that address can change with the app.
+
+It is storage at Cloudflare (R2, the bucket `trailgood-data`) that anyone can read, and only one job writes to: the Worker `trailgood-mirror`, in
+[`cloudflare/`](cloudflare/mirror.js). Every five minutes it reads both indexes here. When one is newer, it checks the signature, copies the files that are missing, each checked against
+its size and SHA-256, and then replaces the index in one step. So when GitHub, or a source like OpenStreetMap, is down or gone, phones still get everything up to
+the last edition. A file is deleted 14 days after the last index that named it was replaced, or a day for the weather. The job has no address and no secret.
+
+An issue labelled `server-failing` is opened when phones have not got an edition an hour after it came out, or a file is missing there, and closed when all is well again.
+
+It is deployed by hand, by someone who is signed in to the Cloudflare account, with `npx wrangler@4 deploy` in `cloudflare/`. That is needed when `cloudflare/` changes, or when `keys/` gets
+another key. `node --test tests/mirror.test.mjs` tests it. The domain is attached to the bucket in Cloudflare, with TLS 1.2 or newer. Keep Bot Fight Mode off
+for it, which would lock phones out.
+
 ### Trying it, and putting an edition into an app
 
 `python -m trailgood build` of all regions also makes these files, in `out/app`. Then:
@@ -246,7 +263,7 @@ Protocol](https://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2-os.html). An a
 a newer text was due. The place is `outline`, or without one the `zones`, whose lines are in `zones` of the file: encoded polylines as in the
 [catalog](#files-for-an-app), a few hundred metres outside the real border and with lakes and small bays filled. When `placed` is `false`, a place is not known: treat it as in effect everywhere.
 
-An issue labelled `weather-failing` is opened once when something is hours out of date, and closed when it is well again.
+An issue labelled `weather-failing` is opened once when something that phones get is hours out of date, and closed when it is well again.
 
 **How old the files may get.** When all goes well, a new edition comes every 45 to 60 minutes. Its forecast is then 1 to 2 hours old, its rain map up to 3, its radar picture
 a few minutes to half an hour, and its alerts a few minutes, and each gets older until the next one is out. But GitHub starts scheduled runs when it has room for them. Those of this account came 4 to 9 hours
@@ -331,6 +348,7 @@ shows a trail there.
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
 | `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. `left_out` says which were not used, and why, and may have a `remark` for the hike |
 | `keys/` | The public keys that the indexes for the app can be signed with |
+| `cloudflare/` | The job that copies every edition to [the app's own server](#the-apps-own-server) |
 | `weather/` | The outlines of the zones and counties that weather alerts name, made by `python -m trailgood.areas` |
 | `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md` |
 | `trailgood/` | The code |
