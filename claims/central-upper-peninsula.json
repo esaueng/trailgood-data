@@ -21,7 +21,7 @@
     {"hikes": ["thunder-valley-equestrian-trail"], "miles": 13.3, "measures": "total", "record": "2b62c241-68a2-4ae9-ab5d-9b5d432af029", "quote": "boasts 13.3 miles (one way) of a stacked looped system for horseback riding"},
     {"hikes": ["timber-trail"], "miles": 1.5, "measures": "total", "map": "wells", "quote": "TIMBER TRAIL RIDGEWOOD TRAIL CEDAR RIVER TRAIL EVERGREEN LOOP 1.50 MILES 0.75 MILES 1.40 MILES 1.00 MILES"},
     {"hikes": ["travelling-riverside-blues-trail"], "miles": 2.5, "measures": "total", "record": "bd94b4d7-cd5a-4163-b36b-66168bc36c9f", "quote": "This 2.5-mile spur trail branches off the Piers Gorge Scenic Hiking Trail, offering stunning views of rock formations"},
-    {"hikes": ["tyoga-pathway"], "miles": 1.6, "measures": "total", "record": "37e5df05-7cea-4aa8-8be8-990d2aa75f42", "quote": "Explore history on this easy-to-navigate 1.6-mile trail following the Laughing Whitefish River in the Escanaba River State Forest"},
+    {"hikes": ["tyoga-pathway"], "miles": 1.26, "sum": true, "measures": "total", "map": "tyoga", "quote": "0.02 1.24"},
     {"hikes": ["van-riper-main-trail"], "miles": 0.5, "measures": "total", "record": "5d180c7c-cbc8-449a-930b-553b1ccedfb5", "quote": "The half-mile Main Trail is a shorter route along rugged wooded terrain rich in old mining history"},
     {"hikes": ["van-riper-river-trail"], "miles": 1.5, "measures": "total", "record": "cb09bd1f-8b8f-405b-9ff2-1e30593b6933", "quote": "The 1.5-mile River Trail can easily be combined with the Old Wagon Road Trail to create a longer loop"}
   ],
@@ -29,6 +29,7 @@
     {"hike": "cedar-river-pathway", "why": "The DNR's description says four loops of 2 to 9 miles. The stretches on its map of April 2019 add up to 7.8 miles for all of them.", "remark": "The DNR's description says that the longest loop is 9 miles. The stretches on its map of April 2019 add up to 7.8 miles for all loops together"},
     {"hike": "cedar-river-trail", "why": "The DNR's description says 7 miles for all trails of J.W. Wells State Park together. The table on its map of May 2025 gives each one a length, 4.65 miles in all."},
     {"hike": "fox-river-pathway", "why": "The DNR's description says 27.5 miles and ends the trail at Kingston Lake. Its line goes on to Pictured Rocks, as its map of April 2017 does. The stretches that the map prints as far as Kingston Lake add up to 27.1 miles.", "remark": "The DNR's description ends this trail at Kingston Lake, after 27.5 miles. Its line and its map of April 2017 go on to Pictured Rocks"},
-    {"hike": "laughing-whitefish-falls-trails", "why": "The page gives the two trails separately."}
+    {"hike": "laughing-whitefish-falls-trails", "why": "The page gives the two trails separately."},
+    {"hike": "tyoga-pathway", "why": "The DNR's description says 1.6 miles. The two stretches on its map of August 2026 add up to 1.26 miles, and so do its lines.", "remark": "The DNR's description says 1.6 miles. The stretches on its map of August 2026 add up to 1.26 miles"}
   ]
 }

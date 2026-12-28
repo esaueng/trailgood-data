@@ -1,0 +1,15 @@
+{
+ "type": "FeatureCollection",
+ "owner": "Michigan DNR",
+ "title": "Tyoga Historical Pathway",
+ "dated": "August 2026",
+ "source": "https://www.michigan.gov/recsearch/-/media/Project/Websites/recsearch/documents/MapsT-Z/TyogaHistoricalPathway_08072026.pdf",
+ "terms": "This information is a public record and, as more fully described below, there are no restrictions on the use, reproduction, or distribution of this information.",
+ "quotes": [
+  "0.02 1.24"
+ ],
+ "retrieved": "2026-12-28T15:04:37+00:00",
+ "sha256": "4853e8c17b59edc7ee5bd2f80fd4d59ec1d38ccfef1362e5d2178882df98e937",
+ "features": [
+
+]}

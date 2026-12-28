@@ -22,6 +22,7 @@
     {"hikes": ["shingle-mill-pathway"], "miles": 11, "measures": "total", "record": "1b371e2f-001d-41f4-9319-decb4119ede1", "quote": "Located in Otsego County, the 11-mile Shingle Mill Pathway is a multiuse trail following"},
     {"hikes": ["spring-brook-pathway"], "miles": 3.4, "sum": true, "measures": "total", "map": "spring-brook", "quote": "0.03 0.12 0.34 0.37 0.38 1.02 1.14"},
     {"hikes": ["spruce-trail"], "miles": 2, "measures": "total", "record": "767cd8a0-4ddb-4d89-bf09-b9e1fb8c2d1c", "quote": "This 2-mile single loop trail runs along Boyne City Road"},
+    {"hikes": ["spruce-trail"], "miles": 2.1, "measures": "total", "map": "young", "quote": "ROSCOE HOWARD MEMORIAL TRAIL 2.1 MILES"},
     {"hikes": ["towermans-watch-pathway"], "miles": 3, "measures": "total", "record": "380a25e8-eded-49c6-9da5-7741c3d52366", "quote": "The Towerman's Watch Pathway, a scenic 3-mile loop hike, winds through towering pines and offering"},
     {"hikes": ["warner-creek-pathway"], "miles": 3.8, "measures": "total", "record": "be3d9b2e-e36c-4fe6-bbf0-8e41774ba402", "quote": "The 3.8-mile Warner Creek Pathway, a one- loop trail, meanders through the rugged terrain of Hardwood Hills in the Mackinaw State Forest"},
     {"hikes": ["white-birch-trail"], "miles": 1.5, "measures": "total", "record": "bd7a3a38-7fe8-465c-962c-8182141d8456", "quote": "The short, 1.5-mile trail winds past Lake Charlevoix, providing easy access to the water"},
