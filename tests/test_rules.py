@@ -5,6 +5,8 @@ import sys
 import time
 import zipfile
 from http.client import IncompleteRead
+from threading import Event
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import shapely
@@ -211,6 +213,51 @@ def test_a_busy_server_is_asked_again(monkeypatch):
     assert waited == [sources.BUSY] * 3 and "outFields=ID&" in asked[-1]
     with pytest.raises(sources.SourceError):  # but not for ever
         sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda _: busy)
+
+
+def test_an_answer_that_breaks_off_is_asked_for_in_halves():
+    asked, everything = [], [{"properties": {"ID": i, "name": "Trail – é" * 5}} for i in range(4300)]
+
+    def server(most):
+        def fake(url):
+            query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+            if "returnCountOnly" in query:
+                return json.dumps({"count": len(everything)}).encode()
+            offset, size = int(query["resultOffset"]), int(query["resultRecordCount"])
+            asked.append((offset, size))
+            found = everything[offset : offset + size]
+            answer = json.dumps({"features": found}, ensure_ascii=False).encode()
+            return answer if len(found) <= most else answer[: len(answer) * 3 // 4]
+
+        return fake
+
+    for most in (2000, 1100, 700, 130):
+        asked.clear()
+        assert sources.arcgis_features("https://example.org/0", {}, "ID", fetch=server(most)) == everything
+        assert min(size for _, size in asked) >= max(most // 3, sources.FEWEST)
+    with pytest.raises(sources.SourceError, match="no whole answer"):  # but not for ever
+        sources.arcgis_features("https://example.org/0", {}, "ID", fetch=server(20))
+    asked.clear()
+    answers = iter([b'{"count": 9}', b'{"error": {}}'])
+    with pytest.raises(sources.SourceError):  # an error is no answer that breaks off
+        sources.arcgis_features("https://example.org/0", {}, "ID", fetch=lambda url: asked.append(url) or next(answers))
+    assert len(asked) == 2
+
+
+def test_a_server_that_sends_only_rubbish_is_left_alone_soon():
+    asked, held = [], Event()
+
+    def fake(url):
+        if "returnCountOnly" in url:
+            return b'{"count": 200000}'
+        asked.append(url)
+        if "resultOffset=0&resultRecordCount=2000&" in url:
+            held.wait(0.3)  # the first page, whose error is seen first, takes longest
+        return b"<html>"
+
+    with pytest.raises(sources.SourceError, match="no whole answer"):
+        sources.arcgis_features("https://example.org/0", {}, "ID", fetch=fake)
+    assert any("resultOffset=0&" in url for url in asked) and len(asked) <= 4 * 5  # and not some for each of the 100 pages
 
 
 @pytest.mark.parametrize("quick", [True, False])
