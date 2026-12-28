@@ -1,0 +1,17 @@
+{
+ "type": "FeatureCollection",
+ "owner": "Michigan DNR",
+ "title": "Ionia Recreation Area",
+ "dated": "April 2026",
+ "source": "https://www.michigan.gov/recsearch/-/media/Project/Websites/recsearch/documents/MapsI-N/ionia_map.pdf",
+ "terms": "This information is a public record and, as more fully described below, there are no restrictions on the use, reproduction, or distribution of this information.",
+ "quotes": [
+  "Total trail is 3.45 miles when not starting from campground.",
+  "WEST LOOPS 5.8 MILES TOTAL",
+  "2.5 MILE LOOP"
+ ],
+ "retrieved": "2026-12-28T08:39:23+00:00",
+ "sha256": "18a2c545e2903c1c8504873e612ff14eaf214e35a56500e5251dfb359a4bfdeb",
+ "features": [
+
+]}

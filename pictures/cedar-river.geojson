@@ -1,0 +1,15 @@
+{
+ "type": "FeatureCollection",
+ "owner": "Michigan DNR",
+ "title": "Cedar River Pathway",
+ "dated": "April 2019",
+ "source": "https://www.michigan.gov/recsearch/-/media/Project/Websites/recsearch/documents/MapsA-D/CedarRiverPathway.pdf",
+ "terms": "This information is a public record and, as more fully described below, there are no restrictions on the use, reproduction, or distribution of this information.",
+ "quotes": [
+  "0.6 mi. 1.0 mi. 0.5 mi. 0.4 mi. 0.7 mi. 0.3 mi. 0.5 mi. 1.0 mi. 1.8 mi. 0.8 mi. 0.2 mi."
+ ],
+ "retrieved": "2026-12-28T08:22:31+00:00",
+ "sha256": "f6f21b6a5aab9f404ebe4aab2ac630f443d6d6c463c90bedbbcc47bfed475592",
+ "features": [
+
+]}

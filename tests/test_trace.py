@@ -350,8 +350,19 @@ def test_a_map_without_a_picture_is_drawn_first(tmp_path):
     assert shapely.hausdorff_distance(to_metres(line), shapely.LineString([ground(*p) for p in TRAIL])) < 2 * METRES
 
 
+def test_words_that_one_program_does_not_find_are_read_by_another(tmp_path, monkeypatch):
+    pypdf = pytest.importorskip("pypdf")
+    pytest.importorskip("pypdfium2")
+    drawn_pdf(tmp_path / "map.pdf", "0.4 mi. 0.7 mi.")
+    monkeypatch.setattr(pypdf.PageObject, "extract_text", lambda self: "")  # as it does when a page has too much drawn on it
+    assert trace.said(tmp_path / "map.pdf", ["0.4 mi. 0.7 mi."]) == ["0.4 mi. 0.7 mi."]
+    with pytest.raises(ValueError, match="map.pdf does not say '0.8 mi.'"):
+        trace.said(tmp_path / "map.pdf", ["0.7 mi.", "0.8 mi."])
+
+
 def test_a_map_can_be_good_for_its_words_only(tmp_path, monkeypatch):
     pytest.importorskip("pypdf")
+    pytest.importorskip("pypdfium2")
     saved = tmp_path / ".cache" / "pictures" / "p"
     saved.parent.mkdir(parents=True)
     drawn_pdf(saved, "GREEN TRAIL - 2.5  MILES")

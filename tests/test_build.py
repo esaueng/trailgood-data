@@ -2419,3 +2419,5 @@ def test_a_length_on_a_map_is_a_check(hike):
     # Unlike an old description, it is not outvoted by the two sources.
     wrong = hike(definition, [dnr("A", (0, 0), (3000, 0))], osm, claims=[claim | {"miles": 3, "quote": "A - 3 MILES"}])
     assert wrong["issues"] == ["Published length is 3 mi but we measure 1.9 mi (the Michigan DNR's map of August 2002)"]
+    added = hike(definition, [dnr("A", (0, 0), (3000, 0))], osm, claims=[claim | {"miles": 3, "quote": "1 mi 2 mi", "sum": True}])
+    assert added["issues"] == ["Published length is 3 mi but we measure 1.9 mi (the stretches on the Michigan DNR's map of August 2002 together)"]

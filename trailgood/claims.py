@@ -30,10 +30,18 @@ def numbers(quote: str) -> set[float]:
     return said | {float(i or 0.5) for i, word in enumerate(WORDS) if re.search(rf"\b{word}\b", quote, re.IGNORECASE)}
 
 
+def adds_up(claim: dict) -> bool:
+    """Whether the length is one that the quote gives, or with `sum`, what all lengths in it add up to."""
+    if claim.get("sum"):
+        return abs(sum(float(n) for n in re.findall(r"\d*\.?\d+", claim["quote"])) - claim["miles"]) < 1e-9
+    return claim["miles"] in numbers(claim["quote"])
+
+
 def check(claims: list[dict], places: dict[str, dict], maps: dict[str, dict], fetch=get) -> list[str]:
     """`places` are the DNR's place records, and `maps` the pictures of maps.
 
     A claim cites a place by `record`, a map by `map`, or a page by `url`. What a map says is known since it was traced.
+    Some maps print a length at each stretch of a trail. The claim quotes all of them then, and says that it is their `sum`.
     """
     urls = sorted({c["url"] for c in claims if "url" in c})
 
@@ -47,8 +55,8 @@ def check(claims: list[dict], places: dict[str, dict], maps: dict[str, dict], fe
         pages = dict(zip(urls, pool.map(load, urls), strict=True))
     problems = []
     for c in claims:
-        if c["miles"] not in numbers(c["quote"]):
-            problems.append(f"{c['miles']:g} mi is not in the quote {c['quote']!r}")
+        if not adds_up(c):
+            problems.append(f"{c['miles']:g} mi is not {'the sum of' if c.get('sum') else 'in'} the quote {c['quote']!r}")
         if "record" in c:
             where, text = record_url(c["record"]), description(places[c["record"]]) if c["record"] in places else None
         elif "map" in c:

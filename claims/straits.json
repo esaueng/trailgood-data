@@ -20,7 +20,7 @@
     {"hikes": ["pondside-trail"], "miles": 0.35, "measures": "total", "record": "cbeb7f58-3e30-4704-afb8-553e9f5af928", "quote": "The accessible Pondside Trail is a short, .35-mile trail that encircles Goose Pond"},
     {"hikes": ["red-trail-cheboygan-state-park"], "miles": 0.75, "measures": "total", "record": "7e00bdaf-1e0b-43ea-b9c3-056e32825abf", "quote": "The Red Trail is 0.75 miles long and is easily accessed via the Blue Trail"},
     {"hikes": ["shingle-mill-pathway"], "miles": 11, "measures": "total", "record": "1b371e2f-001d-41f4-9319-decb4119ede1", "quote": "Located in Otsego County, the 11-mile Shingle Mill Pathway is a multiuse trail following"},
-    {"hikes": ["spring-brook-pathway"], "miles": 2, "measures": "total", "record": "d1fdfa89-b474-4b41-87a0-5666027acc6d", "quote": "Embark on a 2-mile adventure through the Mackinaw State Forest near the Charlevoix-Cheboygan-Otsego counties border"},
+    {"hikes": ["spring-brook-pathway"], "miles": 3.4, "sum": true, "measures": "total", "map": "spring-brook", "quote": "0.03 0.12 0.34 0.37 0.38 1.02 1.14"},
     {"hikes": ["spruce-trail"], "miles": 2, "measures": "total", "record": "767cd8a0-4ddb-4d89-bf09-b9e1fb8c2d1c", "quote": "This 2-mile single loop trail runs along Boyne City Road"},
     {"hikes": ["towermans-watch-pathway"], "miles": 3, "measures": "total", "record": "380a25e8-eded-49c6-9da5-7741c3d52366", "quote": "The Towerman's Watch Pathway, a scenic 3-mile loop hike, winds through towering pines and offering"},
     {"hikes": ["warner-creek-pathway"], "miles": 3.8, "measures": "total", "record": "be3d9b2e-e36c-4fe6-bbf0-8e41774ba402", "quote": "The 3.8-mile Warner Creek Pathway, a one- loop trail, meanders through the rugged terrain of Hardwood Hills in the Mackinaw State Forest"},
@@ -31,6 +31,7 @@
     {"hike": "nebo-trail", "why": "The page gives distances to other trails and routes that include them."},
     {"hike": "north-central-state-trail", "why": "The page contradicts itself: 75 miles in the text, 61.9 when its own sections are added up."},
     {"hike": "red-pine-trail", "why": "The page gives the length of a loop that includes another trail."},
+    {"hike": "spring-brook-pathway", "why": "The DNR's description says 2 miles. The stretches on its map of August 2026 add up to 3.4 miles.", "remark": "The DNR's description says 2 miles. The stretches on its map of August 2026 add up to 3.4 miles"},
     {"hike": "swamp-line-trail", "why": "The page gives the length of trips that include other trails."},
     {"hike": "wiikenhs-trail", "why": "The page gives routes that include other trails."}
   ]

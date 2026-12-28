@@ -297,11 +297,19 @@ def picture_of(path: Path, page: int = 0, wide: int = 0):
 
 
 def said(path: Path, quotes: list[str], page: int = 0) -> list[str]:
-    """The quotes, which must all be in the text of a page of a PDF."""
-    from pypdf import PdfReader
+    """The quotes, which must all be in the text of a page of a PDF.
 
-    text = " ".join(PdfReader(path).pages[page].extract_text().split())
-    if missing := [q for q in quotes if q not in text]:
+    Two programs read it. The first gives up on a page with too much drawn on it, and finds no text there.
+    """
+    from pypdf import PdfReader
+    from pypdfium2 import PdfDocument
+
+    missing = quotes
+    for text in (lambda: PdfReader(path).pages[page].extract_text(), lambda: PdfDocument(path)[page].get_textpage().get_text_bounded()):
+        if missing:
+            words = " ".join(text().split())
+            missing = [q for q in missing if q not in words]
+    if missing:
         raise ValueError(f"{path.name} does not say {missing[0]!r}")
     return quotes
 

@@ -156,8 +156,9 @@ def claim_issue(claim: dict, total: float, loop: float | None = None, ridden: fl
         if abs(loop - said) <= slack:
             return None
         return f"Published longest loop is {said:g} mi but we measure {loop:.1f} mi ({where})"
-    # A page may give the main circuit rather than every mile of trail, or count what only horses may use.
-    if any(abs(ours - said) <= slack for ours in (total, loop, ridden) if ours is not None):
+    # A page may give the main circuit rather than every mile of trail, or count what only horses may use. What all
+    # stretches on a map add up to is not the circuit.
+    if any(abs(ours - said) <= slack for ours in (total, None if claim.get("sum") else loop, ridden) if ours is not None):
         return None
     whole = "together these trails are" if len(claim["hikes"]) > 1 else "we measure"
     return f"Published length is {said:g} mi but {whole} {total:.1f} mi ({where})"
@@ -636,7 +637,8 @@ class Build:
             return {"url": record_url(claim["record"]), "cite": "the DNR's own description", **claim}
         if "map" in claim:
             picture, _ = self.pictures[claim["map"]]
-            return {"url": picture["source"], "cite": printed_by(picture), **claim}
+            cite = f"the stretches on {printed_by(picture)} together" if claim.get("sum") else printed_by(picture)
+            return {"url": picture["source"], "cite": cite, **claim}
         return claim
 
     def unassigned(self) -> list[str]:

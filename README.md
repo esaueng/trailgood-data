@@ -355,11 +355,11 @@ Such a line is held to the same checks as any other, and its closures count.
 - `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
   open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `about`: the DNR's own description of the trail, or `null`.
-- `published`: lengths other people state, and whether ours agrees. A length in the DNR's own description may count stretches
-  that the DNR lists for bikes or horses only. When it fits only with them, `agrees` is `true` and `remarks` tells how long
-  they are. When two maps agree on the route and only that description gives another length, `agrees` is `false`, but it is
-  a remark and no issue. It stays an issue when even a walk there and back is shorter than the description says, as the maps
-  then show only a scrap of the trail.
+- `published`: lengths other people state, or what the stretches on their map add up to, and whether ours agrees. A length in
+  the DNR's own description may count stretches that the DNR lists for bikes or horses only. When it fits only with them,
+  `agrees` is `true` and `remarks` tells how long they are. When two maps agree on the route and only that description gives
+  another length, `agrees` is `false`, but it is a remark and no issue. It stays an issue when even a walk there and back is
+  shorter than the description says, as the maps then show only a scrap of the trail.
 - `dogs`: `unknown` until there is a source to cite.
 - `links`: small gaps in the trail that were closed along another mapped path, at most 100 m each, and whose path it was.
   `road` is `true` where only a road, or the sidewalk beside one, leads across. Such a road counts towards `road_miles`, unless that is `null`.
@@ -387,10 +387,10 @@ Such a line is held to the same checks as any other, and its closures count.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines that are a part `of` another trail and carry the wrong name. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `paths` for the paths without a name in this outline that hang together, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines with the right name that are a part `of` another trail only. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `paths` for the paths without a name in this outline that hang together, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
-| `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. `left_out` says which were not used, and why, and may have a `remark` for the hike |
+| `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. Where a map prints a length at each stretch of a trail, the quote has all of them and `miles` is their `sum`. `left_out` says which were not used, and why, and may have a `remark` for the hike |
 | `keys/` | The public keys that the indexes for the app can be signed with |
 | `cloudflare/` | The job that copies every edition to [the app's own server](#the-apps-own-server) |
 | `weather/` | The outlines of the zones and counties that weather alerts name, made by `python -m trailgood.areas` |
