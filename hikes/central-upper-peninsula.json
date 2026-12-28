@@ -42,7 +42,7 @@
     {"id": "chapel-rock-trail", "name": "Chapel Rock Trail", "place": "Pictured Rocks National Lakeshore (Federal Unit)", "osm": ["Chapel Rock Trail"], "near": [-86.4439, 46.5296, 0.2]},
     {"id": "chiwaji", "name": "Chiwaji", "place": "Marquette County", "osm": ["Chiwaji"], "near": [-87.5055, 46.599, 0.6]},
     {"id": "clear-lake-interpretive-trail", "name": "Clear Lake Interpretive Trail", "place": "Hiawatha National Forest", "usfs": ["CLEAR LAKE INTERPRETIVE TRAIL"]},
-    {"id": "coalwood-trail", "name": "Coalwood Trail", "place": "State trail, Alger County", "dnr": ["Coalwood Trail"], "osm": ["Coalwood Trail"], "near": [-86.866, 46.3345, 10.7]},
+    {"id": "coalwood-trail", "name": "Coalwood Trail", "place": "State trail, Alger County", "dnr": ["Coalwood Trail"], "osm": ["Coalwood Trail"], "near": [-86.866, 46.3345, 10.7], "draw": "both"},
     {"id": "collinsville", "name": "Collinsville", "place": "Marquette County", "osm": ["Collinsville"], "near": [-87.4467, 46.5655, 0.2]},
     {"id": "colwell-lake-trail", "name": "Colwell Lake Trail", "place": "Hiawatha National Forest", "usfs": ["COLWELL LAKE TRAIL"], "osm": ["Colwell Lake Trail"], "near": [-86.4461, 46.223, 2.4]},
     {"id": "cool-runnings", "name": "Cool Runnings", "place": "Dickinson County", "osm": ["Cool Runnings"], "near": [-88.0864, 45.8358, 0.1]},

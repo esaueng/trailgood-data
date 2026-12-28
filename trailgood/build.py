@@ -403,6 +403,12 @@ def dnr_trails(cache: Path) -> list[dict]:
     return found
 
 
+def official_lines(cache: Path) -> list:
+    """Every line that an agency draws a trail with, in degrees."""
+    layers = [json.loads((cache / f"{name}.json").read_text())["features"] for name in (*DNR_LAYERS, "usfs_trails")]
+    return [shape(f["geometry"]) for features in layers for f in features if _is_drawn(f)]
+
+
 def _numbers(entry: dict) -> list[str]:
     """The lines that an entry of `leave_out` names: one, or several for the same reason."""
     return [entry["id"]] if isinstance(entry["id"], str) else entry["id"]
@@ -958,7 +964,8 @@ class Build:
 
         A line that is a part `of` another trail has its closures there. They are here too where this trail runs along such
         lines for more than SNAP, all together: how the DNR cuts its lines into pieces must not hide a closure. That goes only
-        for the very line that somebody looked at. One that the DNR has drawn anew since may be on this trail.
+        for the very line that somebody looked at. One that the DNR has drawn anew since may be on this trail, unless all of
+        it runs along those lines, more than APART from this trail, such as on a trail with the same name in another county.
         """
         names, numbers = set(h.get("dnr", [])), {i for x in h.get("leave_out", []) if "of" in x for i in _numbers(x)}
         misnamed = {_drawn(f) for f in self.dnr if f["p"].get("GlobalID") in numbers} if numbers else set()
@@ -970,7 +977,14 @@ class Build:
         strips = [(p, p.buffer(NEAR, cap_style="flat")) for p in shapely.get_parts(whole)] if shut else []
         along = {k: sum(_beside(p, x)[0] for p, near in strips for x in _lines(shapely.intersection(g, near))) for k, g in shut.items()}
         elsewhere = misnamed - ({k for k, metres in along.items() if metres} if sum(along.values()) > SNAP else set())
-        return lambda f: bool(self._trails(f["p"]) & names) and _drawn(f) not in elsewhere
+        theirs = shapely.union_all([f["g"].buffer(NEAR) for f in self.dnr if f["p"].get("GlobalID") in numbers] if numbers else [])
+
+        def listed(f) -> bool:
+            if not self._trails(f["p"]) & names or _drawn(f) in elsewhere:
+                return False
+            return shapely.dwithin(whole, f["g"], APART) or not shapely.covered_by(f["g"], theirs)
+
+        return listed
 
     def _settled(self, around, mapped, other) -> bool:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.

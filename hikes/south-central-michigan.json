@@ -33,7 +33,7 @@
     {"id": "ella-sharp-park-trails", "name": "Ella Sharp Park trails", "place": "Jackson County", "park": "relation/14599324"},
     {"id": "endor", "name": "Endor", "place": "Hillsdale County", "osm": ["Endor"], "near": [-84.6158, 41.9407, 0.1]},
     {"id": "engle-trail", "name": "Engle Trail", "place": "Lenawee County", "osm": ["Engle Trail"], "near": [-84.336, 41.8589, 0.1]},
-    {"id": "falling-waters-trail", "name": "Falling Waters Trail", "place": "State trail, Jackson County", "dnr": ["Falling Waters Trail"], "osm": ["Falling Waters Trail"], "near": [-84.5596, 42.1863, 9.8], "draw": "OpenStreetMap"},
+    {"id": "falling-waters-trail", "name": "Falling Waters Trail", "place": "State trail, Jackson County", "dnr": ["Falling Waters Trail"], "osm": ["Falling Waters Trail"], "near": [-84.5596, 42.1863, 9.8], "draw": "both"},
     {"id": "fell-park-trails", "name": "Fell Park trails", "place": "Calhoun County", "park": "way/659147377"},
     {"id": "fenner-nature-center-trails", "name": "Fenner Nature Center trails", "place": "Ingham County", "park": "way/40171898"},
     {"id": "fenner-pathway", "name": "Fenner Pathway", "place": "Ingham County", "osm": ["Fenner Pathway"], "near": [-84.5113, 42.7048, 0.1]},

@@ -14,7 +14,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 from . import osm, output, pack, sources
-from .build import Build
+from .build import Build, official_lines
 from .files import CACHE, OUT, ROOT
 
 REGIONS = sorted(p.stem for p in (ROOT / "regions").glob("*.json"))
@@ -46,7 +46,7 @@ def fetch(names: list[str]) -> None:
         jobs = [pool.submit(sources.fetch_all, CACHE), *(pool.submit(cut, n, kind) for n in names for kind in maps)]
         for job in jobs:
             job.result()
-    osm.extract(CACHE / "osm.pbf", {CACHE / name / "osm.new.json": region(name) for name in names})
+    osm.extract(CACHE / "osm.pbf", {CACHE / name / "osm.new.json": region(name) for name in names}, official_lines(CACHE))
     # Only when all of it has arrived. A mix of old and new would not match the maps that are published.
     for name in names:
         for new in (*(f"{kind}.new.pmtiles" for kind in maps), "osm.new.json"):

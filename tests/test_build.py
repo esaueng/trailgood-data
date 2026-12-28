@@ -979,6 +979,25 @@ def test_a_closure_of_a_line_with_the_wrong_name_is_on_its_own_trail_only(hike):
     assert access(definition=ours | {"leave_out": [{"id": "{A (1000, 0)}", "why": "far off"}]})[0] == "partly_closed"
 
 
+@pytest.mark.parametrize(
+    ("away", "closed", "counts"),
+    [
+        (4000, ((4000, 0), (4000, 500)), False),  # a part of their line, under a new number
+        (4000, ((4000, 0), (4000, 1000), (4000, 1500)), True),  # it goes on where nobody has looked
+        (4000, ((4000, 0), (4000, 1040)), True),
+        (4000, ((4008, 500), (4041, 500)), True),  # only the first half of 33 m is along their line
+        (2000, ((2000, 0), (2000, 500)), True),  # near enough to be on a way to this one
+    ],
+)
+def test_a_new_closure_of_a_trail_far_away_with_the_same_name(hike, away, closed, counts):
+    """This trail is 1 km long, and the other begins `away` metres from where this one begins."""
+    trails = [dnr("A", (0, 0), (0, 1000), number=1), dnr("A", (away, 0), (away, 1000), number=2)]
+    shut = [dnr("A", *closed, number=9, OpenClosedStatusNonmotor="Closed")]
+    ours, theirs = ({"dnr": ["A"], "leave_out": [{"id": trails[k]["properties"]["GlobalID"], "of": "B", "why": "Not here"}]} for k in (1, 0))
+    assert (hike(ours, trails, closures=shut)["access"]["status"] == "no_closure_listed") != counts
+    assert hike(theirs, trails, closures=shut)["access"]["status"] != "no_closure_listed"
+
+
 @pytest.mark.parametrize(("shared", "off", "counts"), [(500, 0, True), (100, 0, True), (12, 0, True), (100, 20, True), (8, 0, False), (100, 30, False)])
 def test_a_closed_line_of_another_trail_counts_where_this_one_follows_it(hike, shared, off, counts):
     """The other trail is 1 km long, and this one goes along with it for a bit before it turns off."""

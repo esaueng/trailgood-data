@@ -21,7 +21,8 @@ def cache(tmp_path, monkeypatch):
     monkeypatch.setattr(steps.shutil, "which", lambda *_, **__: "pmtiles")
     monkeypatch.setattr(sources, "get", lambda _: b'[{"key": "1.pmtiles"}]')
     monkeypatch.setattr(sources, "fetch_all", lambda _: None)
-    monkeypatch.setattr(steps.osm, "extract", lambda _, regions: [out.write_text("new") for out in regions])
+    monkeypatch.setattr(steps.osm, "extract", lambda _, regions, official: [out.write_text("new" if official == ["line"] else "?") for out in regions])
+    monkeypatch.setattr(steps, "official_lines", lambda cache: ["line"] if cache == tmp_path else [])
     (tmp_path / "r").mkdir()
     for name in FILES:
         (tmp_path / "r" / name).write_text("old")

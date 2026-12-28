@@ -10,7 +10,7 @@
     {"id": "big-rapids-river-trail", "name": "Big Rapids River Trail", "place": "River Street Park", "osm": ["Big Rapids River Trail"], "near": [-85.4751, 43.697, 0.7]},
     {"id": "big-rapids-river-walk", "name": "Big Rapids River Walk", "place": "NorthEnd Park", "osm": ["Big Rapids River Walk"], "near": [-85.4849, 43.7126, 1.1]},
     {"id": "bike-path", "name": "Bike Path", "place": "Ludington State Park", "dnr": ["Ludington Bike Path"], "osm": ["Bike Path"], "near": [-86.4971, 44.0365, 2.0], "draw": "OpenStreetMap"},
-    {"id": "birch-grove-trail", "name": "Birch Grove Trail", "place": "Manistee National Forest", "usfs": ["BIRCH GROVE TR*"], "osm": ["Birch Grove Trail"], "near": [-85.8285, 43.6264, 4.2]},
+    {"id": "birch-grove-trail", "name": "Birch Grove Trail", "place": "Manistee National Forest", "usfs": ["BIRCH GROVE TR*"], "osm": ["Birch Grove Trail"], "near": [-85.8285, 43.6264, 4.2], "draw": "both"},
     {"id": "black-creek-trail", "name": "Black Creek Trail", "place": "P.J. Hoffmaster State Park", "dnr": ["Hoffmaster Black Creek Trail"]},
     {"id": "black-lake-park-trails", "name": "Black Lake Park trails", "place": "Muskegon County", "park": "way/397792931"},
     {"id": "blockhouse-trail", "name": "Blockhouse Trail", "place": "Muskegon State Park", "dnr": ["Muskegon Blockhouse Trail"], "osm": ["Blockhouse Trail"], "near": [-86.3496, 43.2555, 1.7]},
@@ -46,7 +46,7 @@
     {"id": "fred-meijer-white-pine-trail-state-park-west-michigan", "name": "Fred Meijer White Pine Trail State Park (West Michigan part)", "place": "Long-distance trail", "within_region": true, "dnr": ["Fred Meijer White Pine Trail State Park"]},
     {"id": "gerber-blue-trail", "name": "Gerber Blue Trail", "place": "Muskegon County", "osm": ["Gerber Blue Trail"], "near": [-86.1972, 43.436, 1.3]},
     {"id": "gerber-foundation-kids-trail", "name": "Gerber Foundation Kids Trail", "place": "Muskegon County", "osm": ["Gerber Foundation Kids Trail"], "near": [-86.0452, 43.2912, 0.2]},
-    {"id": "gerber-yellow-trail", "name": "Gerber Yellow Trail", "place": "Muskegon County", "osm": ["Gerber Yellow Trail"], "near": [-86.1925, 43.4378, 0.8]},
+    {"id": "gerber-yellow-trail", "name": "Gerber Yellow Trail", "place": "Muskegon County", "osm": ["Gerber Yellow Trail"], "near": [-86.1925, 43.4378, 0.9]},
     {"id": "green-loop-muskegon-county", "name": "Green Loop", "place": "Muskegon County", "osm": ["Green Loop"], "near": [-86.248, 43.3886, 0.3]},
     {"id": "hammer-time", "name": "Hammer Time", "place": "Alan G. Davis Park", "osm": ["Hammer Time"], "near": [-85.2374, 43.182, 0.2]},
     {"id": "hearty-hiker-trail", "name": "Hearty Hiker Trail", "place": "Muskegon State Park", "dnr": ["Muskegon Hearty Hiker Trail"], "osm": ["Hearty Hiker Trail"], "near": [-86.3435, 43.2505, 2.3], "about": "f8bfa595-22b6-4c71-bf32-45f16dc8aca4"},
@@ -55,7 +55,6 @@
     {"id": "hungerford-bike-trail", "name": "Hungerford Bike Trail", "place": "Manistee National Forest", "usfs": ["HUNGERFORD BIKE TRAIL"], "osm": ["Hungerford Lake Mountain Bike Trail"], "near": [-85.6225, 43.7111, 2.2], "draw": "OpenStreetMap"},
     {"id": "hungerford-horse-trails", "name": "Hungerford Horse Trails", "place": "Manistee National Forest", "usfs": ["HUNGERFORD HORSE *", "HUNGERFORD TRAIL 24"]},
     {"id": "infinity", "name": "Infinity", "place": "Muskegon County", "osm": ["Infinity"], "near": [-86.0183, 43.2922, 0.3]},
-    {"id": "intermediate-bike-loop-blue", "name": "Intermediate Bike Loop (Blue)", "place": "Muskegon County", "osm": ["Intermediate Bike Loop (Blue)"], "near": [-86.216, 43.4377, 1.4]},
     {"id": "island-trail", "name": "Island Trail", "place": "Ludington State Park", "dnr": ["Ludington Island Trail"], "osm": ["Island Trail"], "near": [-86.491, 44.0466, 2.8], "about": "2a40a7f0-8d6f-439d-970c-37d659c6cb0a"},
     {"id": "juniper-trail", "name": "Juniper Trail", "place": "Ludington State Park", "dnr": ["Ludington Juniper Trail"], "osm": ["Juniper Trail"], "near": [-86.4925, 44.0262, 2.1]},
     {"id": "lake-harbor-park-trails", "name": "Lake Harbor Park trails", "place": "Muskegon County", "park": "way/396429628"},
@@ -164,6 +163,7 @@
   ],
   "skipped": {
     "osm": {
+      "Intermediate Bike Loop (Blue)": "A loop for mountain bikes. OpenStreetMap says that most of it is closed to walkers.",
       "North Country National Scenic Trail (MI)": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
       "North Country Trail": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line."
     },

@@ -14,7 +14,8 @@ ROADS = {"road", "service", "living_street", "residential", "unclassified", "ter
 DRIVES = {"driveway", "drive-through", "emergency_access"}
 LANDMARKS = {"city", "town", "village", "hamlet", "peak", "cape"}
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
-FORMAT = 6  # raise this whenever what extract() writes changes, so that an old file is not misread
+CLOSE = 0.0014  # degrees: a little more than 100 m each way, the longest link that the build makes to a road
+FORMAT = 7  # raise this whenever what extract() writes changes, so that an old file is not misread
 KEEP = (
     *("highway", "name", "surface", "access", "foot", "bridge", "tunnel", "bicycle", "horse", "dog", "informal", "service"),
     *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator", "footway"),
@@ -106,21 +107,28 @@ def landmarks(pbf: Path) -> list[dict]:
     return found
 
 
-def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict]) -> list[dict]:
+def _meeting(ways: list[dict], crossings: list[dict], trails: list[dict], official) -> list[dict]:
     """The roads and sidewalks that meet a trail, maybe over a crossing, and the next two from there.
 
     They are enough to tell how to get from one part of a trail to the next. All of them would be ten times as many.
+    What OpenStreetMap has where an agency draws a trail often has no name or is not there at all. So a road that
+    comes CLOSE to one of the `official` lines meets it too.
     """
+    lines = shapely.STRtree([shapely.linestrings(w["line"]) for w in ways])
+    beside = {int(i) for i in lines.query(official, predicate="dwithin", distance=CLOSE)[1]} if len(official) else set()
     met, found = {point for t in trails for point in t["line"]}, []
     for _ in range(3):
         met.update(*(c["line"] for c in crossings if not met.isdisjoint(c["line"])))
-        found = [w for w in ways if not met.isdisjoint(w["line"])]
+        found = [w for i, w in enumerate(ways) if i in beside or not met.isdisjoint(w["line"])]
         met.update(*(w["line"] for w in found))
     return found
 
 
-def extract(pbf: Path, regions: dict[Path, dict]) -> None:
-    """Writes a file for each region. Reading the extract takes far longer than sorting it, so it is read for all at once."""
+def extract(pbf: Path, regions: dict[Path, dict], official=()) -> None:
+    """Writes a file for each region. Reading the extract takes far longer than sorting it, so it is read for all at once.
+
+    `official` are the lines of the agencies' trails, in degrees.
+    """
     boxes = [(w - MARGIN, s - MARGIN, e + MARGIN, n + MARGIN) for w, s, e, n in (r["bbox"] for r in regions.values())]
 
     def near(lon: float, lat: float) -> list[int]:
@@ -187,7 +195,8 @@ def extract(pbf: Path, regions: dict[Path, dict]) -> None:
 
     for (out, region), got in zip(regions.items(), found, strict=True):
         trails = got["trails"]
-        beside = _meeting(got["beside"], got["crossings"], [t for t in trails if "name" in t["tags"] or t["id"] in route_ways])
+        named = [t for t in trails if "name" in t["tags"] or t["id"] in route_ways]
+        beside = _meeting(got["beside"], got["crossings"], named, official)
         counties = {}
         for county in region["counties"]:
             rings = shapely.polygonize([shapely.linestrings(lines[w]) for w in borders.get(county, []) if w in lines])
