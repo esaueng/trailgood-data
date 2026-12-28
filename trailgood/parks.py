@@ -36,13 +36,16 @@ DAY = rf"\b{MONTH} (\d{{1,2}}){YEAR}"
 SPAN = re.compile(rf"(\bbetween )?(?:\bfrom )?{DAY}(?(1) and |(?: ?[-\u2013\u2014] ?| (?:to|through|thru|until) ))(?:{MONTH} )?(\d{{1,2}}){YEAR}", re.IGNORECASE)
 START = re.compile(rf"\b(?:begin\w*|start\w*|effective|commenc\w*|as of)((?: \w+){{0,3}}?) {DAY}", re.IGNORECASE)
 END = re.compile(rf"\b(?:until|till|through|thru|since|by|before|re-?open\w*|end\w*|expire\w*|lifted|finish\w*|complet\w*)((?: \w+){{0,2}}?):? {DAY}", re.IGNORECASE)
-LAST = re.compile(rf"\b(?:until|till|through|thru|re-?open(?:s|ing)?|end(?:s|ing)?|expir\w+|lifted|finish\w*|complet\w*)(?: \w+){{0,2}}?:? {DAY}", re.IGNORECASE)
+REOPEN = r"re-?open(?:s|ing)?|end(?:s|ing)?|expir\w+|lifted|finish\w*|complet\w*"
+LAST = re.compile(rf"\b(?:until|till|through|thru|{REOPEN})(?: \w+){{0,2}}?:? {DAY}", re.IGNORECASE)
 PLAIN = r"(?: (?:on|or|about|around|approximately|at least|by|the|be|again|to))*"  # what can be before a day and says nothing more
-SEASONS = {"spring": 3, "summer": 6, "fall": 9, "autumn": 9}  # each with its first month
-SEASON = rf"(?:{'|'.join(SEASONS)}|winter|week|month|year)\b"
+SEASONS = {"spring": (3, 5), "summer": (6, 8), "fall": (9, 11), "autumn": (9, 11), "winter": (12, 2), "year": (1, 12)}  # the first month and the last
+SEASON = rf"(?:{'|'.join(SEASONS)})\b"
 A_MONTH = rf"(?-i:\b(?:{'|'.join(x for m in [*month_name[1:], *month_abbr[1:], 'Sept'] for x in (m, m.upper()))})\b)"  # and not the word "may"
-LONG = re.compile(  # "until late May", "through spring 2027"
-    rf"\b(until|till|through|thru|since)(?: (?:at least|the|early|mid|late|later|next|this|end|beginning|of|sometime|in))*[ -](?:({A_MONTH}|{SEASON})\.?(?:,? (?:of )?(20\d\d))?|(20\d\d))\b",
+EARLY = r"\b(?:early|mid|middle|beginning|start|sometime)\b"
+LONG = re.compile(  # "until late May", "through the end of spring 2027". What "next spring" is, nobody knows without the day of the alert
+    rf"\b(until|till|through|thru|since|{REOPEN})((?: (?:at least|the|early|mid|middle|late|later|end|beginning|start|of|sometime|in|by|before|again))*)"
+    rf"[ -](?:({A_MONTH}|{SEASON})\.?(?:,? (?:of )?(20\d\d))?|(20\d\d))\b",
     re.IGNORECASE,
 )
 
@@ -93,7 +96,11 @@ FACILITY = (
     r"|docks?|ramps?|launch(?:es)?|overlooks?|access|roads?|drives?|highways?|streets?)\b"
 )
 # Times that nobody reads here, in the sentence of a closure without its days.
-UNREAD = rf"\d|{A_MONTH}|\b(?:this|next|every|each|in|in the|over the) (?:\w+ )?{SEASON}|\bfor (?:the )?(?:\w+ )?(?:{'|'.join(SEASONS)})\b"
+UNREAD = (
+    rf"\d|{A_MONTH}|\b(?:this|next|every|each|in|in the|over the) (?:\w+ )?(?:{SEASON}|week|month)|\bfor (?:the )?(?:\w+ )?(?:spring|summer|fall|autumn)\b"
+    rf"|\b(?:until|till|through|thru)\b.*\b(?:{SEASON}|seasons?|week|month)\b|\b(?:days?|weeks|months|years)\b"
+    r"|\b(?:christmas|thanksgiving|easter|new year)"
+)
 # Wherever an alert says it: days and hours that nobody reads here, or work that may not have begun.
 UNSURE = (
     rf"\b\d{{1,2}}/\d{{1,2}}\b|\b\d{{1,2}}([-.])\d{{1,2}}\1\d{{2,4}}\b|\b\d{{4}}-\d\d-\d\d\b|\b\d{{1,2}} {A_MONTH}|\d ?[ap]\.?m\b"
@@ -217,18 +224,17 @@ def ended(text: str, now: datetime) -> list[bool]:
     """
     text, found = START.sub(" ", SPAN.sub(" ", text)), []
     months = [m.casefold() for m in month_abbr]
-    ends = [(months.index(month[:3].casefold()), int(number), year) for month, number, year in LAST.findall(text)]
-    for word, month, year, alone in LONG.findall(LAST.sub(" ", text)):
-        named = re.fullmatch(A_MONTH, month)
-        first = months.index(month[:3].casefold()) if named else SEASONS.get(month.casefold(), 1 if alone else 12)
-        length = 1 if named else 12 if alone else 3
-        if word.casefold() in ("until", "till") and (named or year or alone):  # over from the first day of that time
-            ends.append((first, 0, year or alone))
-        elif word.casefold() != "since" and (named or year or alone):
-            ends.append((min(first + length - 1, 12), 31, year or alone))
-    for month, number, year in ends:
+    ends = [(months.index(month[:3].casefold()), int(number), year, 0) for month, number, year in LAST.findall(text)]
+    for word, part, name, year, alone in LONG.findall(LAST.sub(" ", text)):
+        first, last = SEASONS.get(name.casefold() or "year") or [months.index(name[:3].casefold())] * 2
+        if word.casefold() == "since":
+            continue
+        # Over from its first day, unless its end is meant. Nobody can tell when "early May" is over.
+        to_the_end = re.search(r"\b(?:late|later|end)\b", part, re.IGNORECASE) or word.casefold() in ("through", "thru") and not re.search(EARLY, part, re.IGNORECASE)
+        ends.append((last, 31, year or alone, 0) if to_the_end else (first, 0, year or alone, (last - first) % 12))
+    for month, number, year, more in ends:
         ago = (now.year - int(year) if year else int((month, number) > (now.month, now.day))) * 12 + now.month - month
-        found.append((ago, now.day) > (0, number) and (bool(year) or ago <= 3))
+        found.append((ago, now.day) > (0, number) and (bool(year) or ago <= 3 + more))
     return found
 
 

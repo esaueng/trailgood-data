@@ -200,6 +200,10 @@ TIMES = [
     ("Starting December 1, {} is closed until December 20.", False),
     ("{} is closed until spring 2026.", False),
     ("{} is closed until 2026.", False),
+    ("{} is closed through early 2026.", False),
+    ("{} is closed through mid-December 2026.", False),
+    ("{} is closed until the beginning of December.", False),
+    ("{} is closed for repairs. It is expected to reopen in November 2026.", False),
     ("{} is closed through November.", False),
     ("{} is closed for repairs. It is expected to reopen December 20.", False),
     ("{} is closed for repairs. Expected reopening: December 20.", False),
@@ -223,6 +227,12 @@ TIMES = [
     ("{} is closed until noon on December 29.", False),
     ("{} is closed until December 29 at noon.", False),
     ("{} is closed 5 days a week.", False),
+    # Nobody can tell, without the day of the alert.
+    ("{} is closed until next spring.", False),
+    ("{} is closed through the end of the week.", False),
+    ("{} is closed until the end of the season.", False),
+    ("{} is closed for repairs for two weeks.", False),
+    ("{} is closed until New Year's Day.", False),
     ("{} is closed. Hours: 8 am - 4 pm.", False),
     # Now.
     ("{} is closed until January 4.", True),
@@ -232,7 +242,11 @@ TIMES = [
     ("{} is closed until May 1.", True),
     ("{} is closed until late May.", True),
     ("{} is closed until spring 2027.", True),
-    ("{} is closed until next spring.", True),
+    ("{} is closed until early 2027.", True),
+    ("{} is closed through mid-January.", True),
+    ("{} is closed until the end of December.", True),
+    ("{} is closed through the end of the year.", True),
+    ("{} is closed for repairs. It is expected to reopen in early May.", True),
     ("{} is closed until 2027.", True),
     ("{} is closed for the winter.", True),
     ("{} has been closed since December.", True),
@@ -251,6 +265,19 @@ def test_a_time_that_is_over_or_not_yet_or_not_understood_closes_nothing_for_sur
 def test_an_end_without_a_year_is_over_for_three_months():
     for day, shut in ((datetime(2026, 11, 1), True), (datetime(2027, 5, 1), True), (datetime(2027, 5, 2), False), (datetime(2027, 8, 1), False)):
         assert read("The park is closed until May 1.", now=day.replace(tzinfo=parks.MICHIGAN)).whole is shut
+
+
+@pytest.mark.parametrize("part", ["", "early ", "mid-", "late ", "the end of ", "the beginning of "])
+@pytest.mark.parametrize("text", ["The park is closed until {}.", "The park is closed through {}.", "The park is closed for repairs. It will reopen in {}."])
+def test_a_closure_lasts_at_most_until_its_end_on_any_day(text, part):
+    for name, first, last in (("May", (5, 1), (5, 31)), ("spring", (3, 1), (6, 21)), ("December", (12, 1), (12, 31)), ("", (1, 1), (12, 31))):
+        for months in range(24):
+            now = datetime(2026 + months // 12, months % 12 + 1, 28, tzinfo=parks.MICHIGAN)
+            dated = read(text.format(part + f"{name} 2027".strip()), now=now)
+            begins, ends = datetime(2027, *first, tzinfo=parks.MICHIGAN), datetime(2027, *last, 23, tzinfo=parks.MICHIGAN)
+            assert dated.whole or now >= begins, (name, now)
+            assert not dated.whole or now <= ends, (name, now)
+            assert dated.whole or dated.everyone
 
 
 def test_a_park_is_only_closed_when_the_alert_says():
