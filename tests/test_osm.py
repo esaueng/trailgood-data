@@ -90,6 +90,8 @@ def test_grounds(tmp_path):
         {"building": "yes", "amenity": "school"},
         {"leisure": "park"},
         {"tourism": "camp_site", "name": "Pine Camp"},
+        {"tourism": "camp_site", "access": "private"},
+        {"landuse": "military"},
     ]
     nodes = refs = ways = ""
     for i, tags in enumerate(areas):
@@ -100,7 +102,8 @@ def test_grounds(tmp_path):
         ways += f'<way id="{i + 1}" version="1">{refs}{"".join(f"""<tag k="{k}" v="{v}"/>""" for k, v in tags.items())}</way>'
     path = tmp_path / "small.osm"
     path.write_text(f'<osm version="0.6">{nodes}{ways}</osm>')
-    assert sorted(round((shapely.from_wkt(g).bounds[0] + 84) * 10) for g in osm.grounds(path)) == [0, 1, 5]
+    found = {round((shapely.from_wkt(g["shape"]).bounds[0] + 84) * 10): g["shared"] for g in osm.grounds(path)}
+    assert found == {0: False, 1: False, 5: True, 6: False, 7: True}
 
 
 def test_landmarks(tmp_path):

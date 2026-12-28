@@ -19,6 +19,7 @@ GROUNDS = (
     *(("amenity", "grave_yard"), ("landuse", "cemetery"), ("landuse", "military"), ("landuse", "industrial"), ("landuse", "quarry")),
     *(("tourism", "camp_site"), ("tourism", "caravan_site"), ("tourism", "zoo"), ("tourism", "theme_park")),
 )
+SHARED = (("landuse", "military"), ("tourism", "camp_site"))  # that a state forest can have in it and still be open
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
 CLOSE = 0.0014  # degrees: a little more than 100 m each way, the longest link that the build makes to a road
 FORMAT = 7  # raise this whenever what extract() writes changes, so that an old file is not misread
@@ -113,8 +114,8 @@ def landmarks(pbf: Path) -> list[dict]:
     return found
 
 
-def grounds(pbf: Path) -> list[str]:
-    """Outlines of the GROUNDS, and of other land that is marked as private."""
+def grounds(pbf: Path) -> list[dict]:
+    """Outlines of the GROUNDS, and of other land that is marked as private. `shared` is whether it is one of the SHARED."""
     wkt, found = osmium.geom.WKTFactory(), []
     wanted = TagFilter(*GROUNDS, ("access", "private"), ("access", "no"))
     for a in osmium.FileProcessor(str(pbf)).with_areas(wanted).with_filter(EntityFilter(AREA)).with_filter(wanted):
@@ -124,7 +125,8 @@ def grounds(pbf: Path) -> list[str]:
             shape = shapely.from_wkt(wkt.create_multipolygon(a))
         except RuntimeError:  # the outline is broken in the source
             continue
-        found.append(shapely.to_wkt(shapely.simplify(shape, 0.00005), rounding_precision=5))
+        shared = any(a.tags.get(k) == v for k, v in SHARED) and walkable(a.tags)
+        found.append({"shape": shapely.to_wkt(shapely.simplify(shape, 0.00005), rounding_precision=5), "shared": shared})
     return found
 
 
