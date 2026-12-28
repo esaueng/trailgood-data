@@ -2,7 +2,7 @@
 
 import json
 import math
-from itertools import pairwise
+from itertools import pairwise, permutations, product
 
 import pytest
 import shapely
@@ -2150,6 +2150,24 @@ def test_each_end_of_a_way_is_as_good_as_its_own_page(hike, off, good, goes_on):
         path = way(1, (1000, 0), (1000 + beside, 20), (1000 + beside, 200), (1250, 300), (1400, 120), (1500, 0))
         found = hike(OVER, BROKEN, [path], picture=[*over()[:2], *pages])
         assert bool(found["links"]) is (goes_on and beside < good)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        ((1000, 0), (1000, 300), (1200, 300)),
+        ((1000, 0), (1000, 340), (1290, 340)),  # 40 m off, and still there where the third page begins
+    ],
+)
+def test_the_order_of_the_pages_does_not_matter(hike, first):
+    """The first is good to 60 m. The two others show the same 40 m, which is enough for them, as they are good to 25 m."""
+    pages = [(first, 60), (((1110, 300), (1300, 300)), 25), (((1260, 300), (1500, 300), (1500, 0)), 25)]
+    for order in permutations(pages):
+        for turn in product((1, -1), repeat=3):
+            shown = [(OVER["fill"], line(*w[::t]), {"accuracy": good}) for (w, good), t in zip(order, turn, strict=True)]
+            found = hike(OVER, BROKEN, picture=[*over()[:2], *shown])
+            assert found["shape"] == "one_way" and found["issues"][0].endswith("fit to within 60 m")
+            assert drawn_as(found, (0, 0), (1000, 0), (1000, 300), (1500, 300), (1500, 0), (3000, 0)) < 45
 
 
 @pytest.mark.parametrize(("end", "start"), [(1502, 1518), (1540, 1500)])
