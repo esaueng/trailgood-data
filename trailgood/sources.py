@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from http.client import HTTPException
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 
 DNR = "https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer"
 USFS = "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_TrailNFSPublish_01/MapServer/0"
@@ -65,6 +65,7 @@ NPS = "https://www.nps.gov/{0}/park-alerts-{0}.json"  # what a park says on its 
 MOST = 1_000_000  # bytes of that. The longest so far has 5,000
 
 BUSY = 61  # seconds to wait when a server has had enough requests for this minute
+FEWEST = 100  # features to ask for at once, at least, however often an answer breaks off
 MOTOR = {"orv_routes": 11, "orv_trails": 12, "motorcycle": 13, "cycle_trail": 14, "snowmobile": 15}
 
 
@@ -122,21 +123,31 @@ def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=
 
     count = query({"returnCountOnly": "true", "f": "json"})["count"]
 
-    def one(offset: int) -> list[dict]:
-        return query(
-            {
-                "outFields": "*",
-                "outSR": 4326,
-                "geometryPrecision": 6,
-                "orderByFields": oid,
-                "resultOffset": offset,
-                "resultRecordCount": page,
-                "f": "geojson",
-            }
-        )["features"]
+    lost = Event()
+
+    def some(offset: int, size: int) -> list[dict]:
+        if lost.is_set():  # the others need not find out by themselves
+            raise SourceError(f"{layer}: no whole answer")
+        wanted = {
+            "outFields": "*",
+            "outSR": 4326,
+            "geometryPrecision": 6,
+            "orderByFields": oid,
+            "resultOffset": offset,
+            "resultRecordCount": size,
+            "f": "geojson",
+        }
+        try:
+            return query(wanted)["features"]
+        except ValueError as error:  # a server with too much to send may stop anywhere, and not say so
+            if size < 2 * FEWEST:
+                lost.set()
+                raise SourceError(f"{layer}: no whole answer for {size} features") from error
+        half = size // 2
+        return some(offset, half) + some(offset + half, size - half)
 
     with ThreadPoolExecutor(4) as pool:
-        features = [f for part in pool.map(one, range(0, count, page)) for f in part]
+        features = [f for part in pool.map(lambda offset: some(offset, page), range(0, count, page)) for f in part]
     if len({f["properties"][oid] for f in features}) != count or len(features) != count:
         raise SourceError(f"{layer}: expected {count} features, got {len(features)}")
     return features
