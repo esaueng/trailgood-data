@@ -306,6 +306,24 @@ def test_an_answer_that_breaks_off_is_asked_for_again(monkeypatch):
     assert sources.get("https://example.org") == b"all"
 
 
+def test_a_claim_can_cite_a_pdf():
+    pytest.importorskip("pypdf")
+    text = b"BT /F 12 Tf 9 9 Td (#10 - Point Loop = 1.9 miles) Tj ET"
+    page = b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 50]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>"
+    font = b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", page]
+    parts += [b"<</Length %d>>stream\n%s\nendstream" % (len(text), text), font]
+    body, places = b"%PDF-1.4\n", []
+    for i, part in enumerate(parts, 1):
+        places.append(len(body))
+        body += b"%d 0 obj%s endobj\n" % (i, part)
+    table = b"".join(b"%010d 00000 n \n" % at for at in places)
+    body += b"xref\n0 6\n0000000000 65535 f \n%strailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (table, len(body))
+    good = {"url": "u", "miles": 1.9, "quote": "Point Loop = 1.9 miles"}
+    assert claims.check([good], {}, {}, fetch=lambda _: body) == []
+    assert claims.check([{**good, "quote": "Point Loop is 1.9 miles"}], {}, {}, fetch=lambda _: body)
+
+
 def test_claims_need_their_exact_quote():
     page = b"<script>10 miles</script><p>has 10&nbsp;miles of <b>trail</b></p>"
     good = {"miles": 10, "url": "u", "quote": "has 10 miles of trail"}
