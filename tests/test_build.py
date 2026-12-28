@@ -1004,6 +1004,30 @@ def test_a_closure_beside_a_gap_counts(hike, off, told):
     assert bool(found["remarks"]) is told and bool(found["issues"]) is not told
 
 
+@pytest.mark.parametrize("mapped", [True, False])
+@pytest.mark.parametrize("reach", [55, 400])
+def test_a_closed_way_round_a_gap_counts(hike, reach, mapped):
+    """A path leads around the gap, and only its middle, far from the gap, is closed. It may be on the DNR's map alone."""
+    trails = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1100, 0), (2000, 0), number=2)]
+    around = [(900, 0), (900, reach), (1200, reach), (1200, 0)]
+    osm = [way(1, *around, name="Elm")] if mapped else []
+    closed = dnr("Elm", *(around[1:3] if mapped else around), **CLOSED)
+    assert not hike({"dnr": ["A"]}, trails, osm)["issues"]
+    found = hike({"dnr": ["A"]}, trails, osm, closures=[closed])
+    assert "2 separate pieces" in found["issues"][0] and not found["remarks"]
+    # Another way is open.
+    road = way(2, (1000, 0), (1000, -200), (1100, -200), (1100, 0), highway="residential", name="Main Street")
+    assert hike({"dnr": ["A"]}, trails, osm, beside=[road], closures=[closed])["remarks"][0].endswith("500 m along roads")
+
+
+@pytest.mark.parametrize(("metres", "told"), [(5, False), (9, True)])
+def test_a_short_part_has_to_be_shown_as_well(hike, metres, told):
+    """OpenStreetMap has only the first metres of a part of 36 m. It counts for 25 m more."""
+    trails = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4600, 0), (4636, 0), number=2)]
+    osm = [way(1, (0, 0), (4000, 0), name="Oak"), way(2, (4600, 0), (4600 + metres, 0), name="Oak")]
+    assert bool(hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm)["issues"]) is not told
+
+
 def test_both_maps_have_to_show_every_part(hike):
     """OpenStreetMap leaves out a short part. All in all it still shows more than 90%."""
     trails = [dnr("A", (0, 0), (4000, 0)), dnr("A", (4600, 0), (4800, 0), number=2)]
@@ -1561,11 +1585,11 @@ def test_a_county_map_says_nothing_about_what_lies_outside(hike):
     assert "The agency shows 0.6 mi" in hike(named, [rough], osm, oakland=county(3700))["issues"][0]
 
 
-@pytest.mark.parametrize("y", [0, 60])
-def test_a_county_map_does_not_dismiss_a_branch(hike, y):
-    """The agency has a dead end 100 m beside its line of the trail, whether that line is rough or not."""
+@pytest.mark.parametrize(("y", "off"), [(0, 100), (60, 100), (60, 20), (60, 10)])
+def test_a_county_map_does_not_dismiss_a_branch(hike, y, off):
+    """The agency has a dead end beside its line of the trail, whether that line is rough or not."""
     osm = [way(1, (0, 0), (4000, 0), name="A")]
-    main, branch = dnr("A", (0, y), (4000, y)), dnr("A", (1000, y), (1000, y + 100), (1700, y + 100), number=2)
+    main, branch = dnr("A", (0, y), (4000, y)), dnr("A", (1000, y), (1000, y + off), (1700, y + off), number=2)
     named = {"dnr": ["A"], "osm": ["A"], "draw": "OpenStreetMap"}
     assert not hike(named, [main], osm, oakland=county(4000))["issues"]
     assert "The agency shows" in hike(named, [main, branch], osm, oakland=county(4000))["issues"][0]

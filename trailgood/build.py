@@ -846,6 +846,12 @@ class Build:
                 along[self.known_as[np.concatenate(close)[k]]] += metres
             return shortest[0].length, along
 
+        def closed_way(i: int, j: int) -> bool:
+            """Whether there would be a way if nothing was closed."""
+            listed, close = (np.intersect1d(*(t.query(parts[k], predicate="dwithin", distance=APART) for k in (i, j))) for t in (self.listed_shut, tree))
+            paths = [*tree.geometries[close[~sealed[close]]], *self.listed_shut.geometries[listed]]
+            return len(listed) > 0 and route(parts[i], parts[j], paths, tree.geometries[close[sealed[close]]], APART, (), decks) is not None
+
         near = shapely.STRtree(parts).query(parts, predicate="dwithin", distance=APART).T
         # The shortest ways first, so that none leads along a third part. Until one is found, `length` is what it exceeds.
         queue = [(parts[i].distance(parts[j]), i, j, None) for i, j in near if i < j]
@@ -866,6 +872,8 @@ class Build:
             found.append(f"{length:.0f} m along {', '.join(names)}")
         if len(set(group)) == 1:
             return found
+        if any(closed_way(i, j) for i, j in near if i < j and group[i] != group[j]):
+            return []  # a closure must not go unnoticed
         joined = []
         for lines in maps:
             both = [*parts, *pieces(shapely.union_all(lines))]
@@ -875,7 +883,7 @@ class Build:
         for length, i, j in gaps:
             if group[i] == group[j]:
                 continue
-            # What is closed there must not go unnoticed, nor be passed by over a longer gap to a third part.
+            # A closure can also be where no path is mapped. A longer gap to a third part does not pass it by.
             shut = self.listed_shut.query(shapely.shortest_line(parts[i], parts[j]), predicate="dwithin", distance=max(NEAR, length / 2))
             here, there = ([k for k, g in enumerate(group) if g == group[x]] for x in (i, j))
             if len(shut):
@@ -1021,8 +1029,10 @@ class Build:
         What is not for walkers or left out of the hike counts too: where a map has that, it does not have a gap.
         """
         agency, walked = [f["g"] for f in official], [self.osm_lines[i] for i in named if on_foot(self.osm[i]["tags"])]
-        for lines in ([p for g in lines for p in shapely.get_parts(g)] for lines in (agency, walked)):
-            if any(covered(part, lines, NEAR) < AGREE for part in pieces(whole)):
+        parts = pieces(whole)
+        for lines in (agency, walked):
+            around = shapely.union_all(shapely.buffer(lines, NEAR)) if lines else shapely.Point()
+            if any(shapely.intersection(part, around).length < AGREE * part.length for part in parts):
                 return []
         others = self.others_tree.geometries[self.others_tree.query(whole, predicate="dwithin", distance=APART)]
         return [[*agency, *others, *(self.dnr[i]["g"] for i in _found(self.dnr_named, wanted))], [self.osm_lines[i] for i in named]]
@@ -1037,7 +1047,7 @@ class Build:
         rough = shapely.difference(other, mapped.buffer(NEAR))
         along = [shapely.line_interpolate_point(p, np.arange(0, p.length, STEP)) for p in shapely.get_parts(mapped)]
         nearest = shapely.get_point(shapely.shortest_line(other, np.concatenate(along)), 0)
-        branches = shapely.difference(rough, shapely.union_all(shapely.buffer(nearest, NEAR))).buffer(TOUCH)
+        branches = shapely.difference(rough, shapely.union_all(shapely.buffer(nearest, STEP))).buffer(TOUCH)
         for name in COUNTIES:
             if tree := self.agencies.get(name):
                 near = tree.geometries[np.unique(tree.query(mapped, predicate="dwithin", distance=ROUGH + NEAR))]

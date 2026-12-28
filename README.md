@@ -321,7 +321,7 @@ not settled.
   - Where no such way is known, the remark says so for a gap of up to 100 m, and for a longer one that is in both maps: the
     agency and OpenStreetMap each show at least 90% of every part under the trail's own name, and neither joins the parts, not
     even with a stretch for riders or snowmobiles. Nothing is drawn across, so an app should tell people. With a closure listed
-    there, it stays an issue.
+    near the gap, or on a path that would lead around it, it stays an issue.
   - The Iron Belle Trail is not finished, and its parts may be any distance apart. The DNR's own map of the whole route has to
     join them. The remark says how much of it here is hiking route, bike route or only proposed.
 - `trail_miles`: every mile of trail, counted once. For a network this is **not** the length of a hike.
