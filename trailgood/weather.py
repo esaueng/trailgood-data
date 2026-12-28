@@ -62,7 +62,7 @@ def make(folder: Path, now: datetime) -> dict:
 
 
 def lay_out(to: Path, folder: Path, cache: Path) -> int:
-    """The files of the last build with an index, as in the release."""
+    """The files of the last build with an index, as in the release at the time of the build."""
     draft = json.loads((folder / weather_publish.DRAFT).read_text())
     files = weather_publish.gather(draft, folder)
     seed = throwaway(cache)
@@ -74,7 +74,7 @@ def lay_out(to: Path, folder: Path, cache: Path) -> int:
         place(path, to / name)
     (to / f"{TEST_KEY}.pub").write_text(base64.b64encode(public).decode() + "\n")
     part = to / "index.part"
-    part.write_bytes(edition.index(weather_publish.payload(draft, last, time.time()), TEST_KEY, seed, public))
+    part.write_bytes(edition.index(weather_publish.payload(draft, last, draft["edition"]), TEST_KEY, seed, public))
     part.replace(index)
     return draft["edition"]
 

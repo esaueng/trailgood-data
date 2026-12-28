@@ -20,7 +20,7 @@ FINER = 2  # so many times as many for the radar
 HOURS = 18
 OLDEST = timedelta(minutes=30)  # a radar picture older than this is left out: then the radar has a problem
 NAMES = ["none", "light rain", "moderate rain", "heavy rain", "light mix", "moderate mix", "heavy mix", "light snow", "moderate snow", "heavy snow"]
-UNSEEN = 255  # out of reach of every radar
+UNSEEN = 255  # not known: out of reach of every radar, or missing in the source
 # Water in mm an hour from which it is light, moderate and heavy: for rain as the Weather Service defines it (0.1 and 0.3 inches),
 # and for snow, a tenth as heavy for its depth, about where one sees less than a half and a quarter of a mile.
 RAIN, SNOW = (0.1, 2.5, 7.6), (0.1, 1.0, 2.5)
@@ -60,11 +60,11 @@ def nearest(grid, width: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def steps(rate: np.ndarray, rain: np.ndarray, snow: np.ndarray, ice: np.ndarray) -> np.ndarray:
-    """The number for each point, as in NAMES. `rate` is water in mm an hour. What falls without a type counts as rain."""
+    """The number for each point, as in NAMES. `rate` is water in mm an hour, NaN where it is missing. What falls without a type counts as rain."""
     only_snow = snow & ~rain & ~ice
     how = np.where(only_snow, np.digitize(rate, SNOW), np.digitize(rate, RAIN))
     first = np.select([only_snow, ice | (rain & snow)], [6, 3], 0)
-    return np.where(how > 0, first + how, 0).astype(np.uint8)
+    return np.where(np.isnan(rate), UNSEEN, np.where(how > 0, first + how, 0)).astype(np.uint8)
 
 
 def newest_run(now: datetime, workers: int, back: int = 6) -> tuple[datetime, list[dict[str, noaa.Message]]]:
@@ -104,7 +104,9 @@ def expected(now: datetime, workers: int = 16) -> tuple[datetime, list[tuple[dat
     pictures = []
     for h in sorted({h for h, _ in got}):
         rain, freezing, sleet, snow = (got[h, key] > 0.5 for key in ("rain", "freezing", "sleet", "snow"))
-        pictures.append((run + timedelta(hours=h), steps(got[h, "rate"] * 3600, rain, snow, freezing | sleet)))
+        # Without one of the types nobody knows what falls there.
+        missing = np.any([np.isnan(got[h, key]) for key in MODEL], axis=0)
+        pictures.append((run + timedelta(hours=h), steps(np.where(missing, np.nan, got[h, "rate"] * 3600), rain, snow, freezing | sleet)))
     return run, pictures
 
 
@@ -130,8 +132,8 @@ def seen(now: datetime) -> tuple[datetime, np.ndarray] | None:
         x, y = nearest(field.grid, WIDTH * FINER)
         fields.append(field.values[y, x])
     rate, flag = fields
-    picture = steps(np.maximum(rate, 0), np.isin(flag, RAIN_FLAGS), np.isin(flag, SNOW_FLAGS), np.zeros(rate.shape, bool))
-    return at, np.where((rate < 0) | (flag < 0), UNSEEN, picture).astype(np.uint8)
+    rate = np.where((rate >= 0) & (flag >= 0), rate, np.nan)  # below 0 are its own signs for "missing" and "not reached"
+    return at, steps(rate, np.isin(flag, RAIN_FLAGS), np.isin(flag, SNOW_FLAGS), np.zeros(rate.shape, bool))
 
 
 def encode(run: datetime, pictures: list[tuple[datetime, np.ndarray]], radar: tuple[datetime, np.ndarray] | None) -> bytes:

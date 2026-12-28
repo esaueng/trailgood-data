@@ -223,6 +223,11 @@ def rounded(name: str, values: np.ndarray) -> np.ndarray:
 
 def layers(what: Plan, fields: dict) -> dict[str, tuple[list[tuple[int, int]], np.ndarray]]:
     """The fields of the file: the hours each is for, and its rounded numbers by time, row and column."""
+    # Looked at before anything is made of them: what falls and whether there is fog come out as something even without a value.
+    for (name, a, b), values in fields.items():
+        if name != "seen" and not np.isfinite(values).all():
+            raise ValueError(f"{name}, hours {a} to {b}: the Blend has no value for a part of Michigan")
+    seen = [h for h in what.seen if np.isfinite(fields["seen", h, h]).all()]
     at = [(h, h) for h in what.hours]
     made = {name: (at, np.stack([fields[name, h, h] for h in what.hours])) for name in ("temperature", "feels", "wind", "gust", "clouds")}
     if what.highs:
@@ -236,11 +241,8 @@ def layers(what: Plan, fields: dict) -> dict[str, tuple[list[tuple[int, int]], n
         kinds.append(kind_of(types, mean("temperature"), fields["chance", a, b], fields["snow", a, b]))
     made["kind"] = what.spans, np.stack(kinds)
     made["thunder"] = what.thunder, np.stack([fields["thunder", a, b] for a, b in what.thunder])
-    if what.seen:
-        made["fog"] = [(h, h) for h in what.seen], np.stack([fields["seen", h, h] < FOG for h in what.seen])
-    for name, (_, values) in made.items():
-        if not np.isfinite(values).all():
-            raise ValueError(f"{name}: the Blend has no value for a part of Michigan")
+    if seen:
+        made["fog"] = [(h, h) for h in seen], np.stack([fields["seen", h, h] < FOG for h in seen])
     return {name: (times, rounded(name, made[name][1])) for name in SCALES if name in made for times in [made[name][0]]}
 
 

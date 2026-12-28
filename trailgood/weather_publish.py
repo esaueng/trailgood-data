@@ -32,6 +32,7 @@ OURS = re.compile(r"(forecast|rain)-[0-9a-f]{16}\.grid|alerts-[0-9a-f]{16}\.json
 HOUR = 3600
 KEPT = 6 * HOUR  # how long a file stays after the last index that named it, at least
 # What could not be made anew goes out once more, until it is this old: a forecast is still good then, a rain map is not.
+# Nothing older than this goes out at all.
 USABLE = {"forecast": 24 * HOUR, "rain": 6 * HOUR, "alerts": 6 * HOUR}
 LATE = {"forecast": 7 * HOUR, "rain": 6 * HOUR, "alerts": 4 * HOUR}  # from when on someone has to look
 FRESH = 40 * 60
@@ -46,10 +47,10 @@ def payload(draft: dict, last: dict | None, now: float) -> bytes:
     """What gets signed. `made` of each part is when its model ran, or when the alerts were read."""
     body = {"format": FORMAT, "kind": KIND, "edition": draft["edition"], "published": datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
     for name in ENDINGS:
-        body[name] = draft[name]
-        before = last and last.get(name)
-        if body[name] is None and before and now - before["made"] < USABLE[name]:
-            body[name] = before
+        # NOAA can answer with something older than the last time. Of two with the same time, the new one.
+        parts = [part for part in (draft[name], last and last.get(name)) if part]
+        newest = max(parts, key=lambda part: (part["made"], part.get("radar") or 0), default=None)
+        body[name] = newest if newest and now - newest["made"] < USABLE[name] else None
     return json.dumps(body, separators=(",", ":")).encode()
 
 
@@ -103,7 +104,7 @@ def repair(release) -> None:
 
 
 def send(release, draft: dict, files: dict[str, Path], key: tuple[str, bytes, bytes], now: float) -> bool:
-    """Publishes an edition, unless a newer one is out."""
+    """Publishes an edition, unless a newer one is out. A part of it that is older than what is out stays behind."""
     repair(release)
     live = release.assets().get(INDEX)
     last = edition.read(release.read(live)) if live else None
@@ -111,7 +112,11 @@ def send(release, draft: dict, files: dict[str, Path], key: tuple[str, bytes, by
         print(f"Edition {last['edition']} is out already, so {draft['edition']} is not published.")
         return False
     body = payload(draft, last, now)
-    publish.add(release, files, {part["file"]["name"]: (part["file"]["bytes"], part["file"]["sha256"]) for name in ENDINGS if (part := draft[name])})
+    used = [part["file"] for name in ENDINGS if (part := draft[name]) and json.loads(body)[name] == part]
+    if not used:
+        print("Everything that is out is newer than what the build got, so nothing is published.")
+        return False
+    publish.add(release, {file["name"]: files[file["name"]] for file in used}, {file["name"]: (file["bytes"], file["sha256"]) for file in used})
     key_id, seed, public = key
     replace_index(release, edition.index(body, key_id, seed, public))
     print(f"Edition {draft['edition']} is out, signed with {key_id}.")

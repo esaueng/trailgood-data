@@ -1,7 +1,8 @@
 """The weather for the app: forecast, rain map, alerts, and how they are published. Nothing here needs a connection."""
 
+import gzip
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ from trailgood import alerts, areas, edition, forecast, grib, grids, noaa, rain,
 
 RUN = datetime(2026, 12, 27, 22, tzinfo=UTC)
 NOW = datetime(2026, 12, 25, 15, 2, tzinfo=UTC)
+DURING = datetime(2026, 12, 25, 2, tzinfo=UTC)  # the storm of ALERTS
 ALERTS = json.loads((Path(__file__).parent / "alerts.json").read_text())
 LAND = shapely.union_all([shapely.box(-86, 43, -84, 45), shapely.box(-89.2, 47.9, -88.5, 48.1)])
 
@@ -120,6 +122,25 @@ def test_a_value_that_is_missing_stops_the_forecast(made):
         forecast.layers(plan, broken)
 
 
+@pytest.mark.parametrize("name", ["rainy", "freezing", "snowy", "sleet"])
+def test_a_type_that_is_missing_is_not_made_up(made, name):
+    plan, fields, _, _ = made
+    values = fields[name, 5, 5].copy()
+    values[70, 60] = np.nan
+    with pytest.raises(ValueError, match=name):
+        forecast.layers(plan, fields | {(name, 5, 5): values})
+
+
+def test_an_hour_without_all_of_its_sight_says_nothing_about_fog(made):
+    plan, fields, _, _ = made
+    values = fields["seen", 5, 5].copy()
+    values[70, 60] = np.nan
+    times, fog = forecast.layers(plan, fields | {("seen", 5, 5): values})["fog"]
+    assert times == [(h, h) for h in plan.seen if h != 5] and len(fog) == len(times)
+    blind = {key: np.full_like(v, np.nan) for key, v in fields.items() if key[0] == "seen"}
+    assert "fog" not in forecast.layers(plan, fields | blind)
+
+
 def test_rounding_at_its_ends():
     assert forecast.rounded("temperature", np.array([-90.0, -60, 0, 0.24, 0.26, 65, 90])).tolist() == [0, 0, 120, 120, 121, 250, 250]
     assert forecast.rounded("chance", np.array([0.0, 2, 3, 97, 98, 100])).tolist() == [0, 0, 1, 19, 20, 20]
@@ -183,6 +204,42 @@ def test_steps_of_rain_snow_and_mix():
     assert rain.steps(np.array([3.0]), *[np.array([False])] * 3).tolist() == [2]  # without a type it counts as rain
 
 
+def test_a_rate_that_is_missing_is_not_rain():
+    rate, wet = np.array([np.nan, 0.0, 9.0]), np.array([True, True, True])
+    assert rain.steps(rate, wet, ~wet, ~wet).tolist() == [rain.UNSEEN, 0, 3]
+
+
+def field(value, grid, about, valid=None, run=None):
+    return grib.Field(about, run or valid, valid, grid, value)
+
+
+def test_what_the_radar_does_not_know_is_not_rain(monkeypatch):
+    now = datetime(2026, 12, 28, 0, 20, tzinfo=UTC)
+    at = now - timedelta(minutes=4)
+    radar_of(monkeypatch, at)
+    monkeypatch.setattr(rain.noaa, "get", lambda url: gzip.compress(url.encode()))
+    monkeypatch.setattr(rain, "nearest", lambda grid, width: (np.arange(6)[None], np.zeros((1, 6), int)))
+    rate, flag = np.array([[np.nan, 5.0, -3, 5.0, 0.0, 5.0]]), np.array([[1, np.nan, 1, -3, 0, 1]])
+    monkeypatch.setattr(rain.grib, "read", lambda data: field(rate, None, (209, 6, 1), at) if b"Rate" in data else field(flag, None, (209, 6, 0), at))
+    assert rain.seen(now)[1].tolist() == [[rain.UNSEEN] * 4 + [0, 2]]
+
+
+@pytest.mark.parametrize("gone", list(rain.MODEL))
+def test_what_the_model_does_not_know_is_not_rain(monkeypatch, gone):
+    hour = {key: noaa.Message("f", key, 0, 1) for key in rain.MODEL}
+    monkeypatch.setattr(rain, "newest_run", lambda now, workers: (RUN, [hour]))
+    monkeypatch.setattr(rain, "nearest", lambda grid, width: (np.arange(2)[None], np.zeros((1, 2), int)))
+    monkeypatch.setattr(rain.noaa, "load", lambda message: message.what)
+    known = {"rate": 5 / 3600, "rain": 1.0, "freezing": 0.0, "sleet": 0.0, "snow": 0.0}
+
+    def read(key, rows=None):
+        return field(np.array([[np.nan if key == gone else known[key], known[key]]]), None, rain.MODEL[key][1], RUN + timedelta(hours=1), RUN)
+
+    monkeypatch.setattr(rain.grib, "read", read)
+    [(_, picture)] = rain.expected(RUN + timedelta(minutes=80), 2)[1]
+    assert picture.tolist() == [[rain.UNSEEN, 2]]
+
+
 def test_the_rain_map_is_laid_out_in_web_mercator():
     lon, lat = rain.places(rain.WIDTH)
     rows = len(lat)
@@ -238,10 +295,101 @@ def test_the_newest_radar_picture_is_used_also_right_after_midnight(monkeypatch)
 # --- alerts ---
 
 
+EST = timezone(timedelta(hours=-5))
+STORM = next(f for f in ALERTS["features"] if f["properties"]["event"] == "Winter Storm Warning" and f["properties"]["messageType"] == "Alert")
+
+
+def answered(at, features=ALERTS["features"]):
+    """The alerts that come out of an answer from this time, with all that had been sent by then."""
+    there = [f for f in features if datetime.fromisoformat(f["properties"]["sent"]) <= at]
+    return alerts.collect(ALERTS | {"features": there}, areas.kept(), at)["alerts"]
+
+
+def later(kind, zones, action=None, number=1, minutes=60, old="references", geometry=None, **more):
+    """A message about the storm warning that came after it, for so many of its zones. In `expired` it names it as one that had expired."""
+    p, sent = STORM["properties"], datetime.fromisoformat(STORM["properties"]["sent"])
+    words = {"VTEC": [f"/O.{action}.KGRR.WS.W.0004.000000T0000Z-261225T1500Z/"]} if action else {}
+    if old == "expired":
+        words["expiredReferences"] = [f"nws,urn:oid:2.49.0.1.840.0.1.001.1,2026-12-23T14:00:00-05:00 nws,{p['id']},{p['sent']}"]
+    names = {"references": [{"identifier": p["id"], "sent": p["sent"]}] if old == "references" else None, "parameters": words}
+    new = {"id": f"urn:oid:2.49.0.1.840.0.9.00{number}.1", "messageType": kind, "sent": (sent + timedelta(minutes=minutes)).isoformat()}
+    return {"geometry": geometry, "properties": p | new | {"affectedZones": zones} | names | more}
+
+
+def test_a_cancelled_warning_is_gone():
+    before, after = datetime(2026, 12, 25, 3, 41, tzinfo=EST), datetime(2026, 12, 25, 4, tzinfo=EST)
+    assert [a["event"] for a in answered(before)] == ["Winter Storm Warning"]
+    assert answered(after) == []
+
+
+@pytest.mark.parametrize("old", ["references", "expired"])
+def test_a_warning_goes_where_it_was_cancelled_and_stays_elsewhere(old):
+    zones, at = STORM["properties"]["affectedZones"], datetime(2026, 12, 24, 20, tzinfo=EST)
+    names = [areas.name_of(z) for z in zones]
+    [rest] = answered(at, [STORM, later("Cancel", zones[:4], "CAN", old=old)])
+    assert rest["zones"] == names[4:] and rest["placed"] and rest["text"] == STORM["properties"]["description"]
+    # Usually the rest goes on in a message of its own.
+    [rest] = answered(at, [STORM, later("Cancel", zones[:4], "CAN", old=old), later("Update", zones[4:], "CON", 2, old=old)])
+    assert rest["id"].endswith(".002.1") and rest["zones"] == names[4:]
+    # In two steps, and what is left is only in another state.
+    assert answered(at, [STORM, later("Cancel", zones[:4], "CAN", old=old), later("Cancel", zones[4:], "CAN", 2, 90, old=old)]) == []
+    abroad = STORM | {"properties": STORM["properties"] | {"affectedZones": [*zones, "https://api.weather.gov/zones/forecast/INZ001"]}}
+    assert answered(at, [abroad, later("Cancel", zones, "CAN", old=old)]) == []
+    # A message without zones is about all of it.
+    assert answered(at, [STORM, later("Cancel", [], "CAN", old=old)]) == []
+
+
+def test_an_update_takes_the_place_of_what_it_names():
+    zones, at = STORM["properties"]["affectedZones"], datetime(2026, 12, 24, 20, tzinfo=EST)
+    [one] = answered(at, [STORM, later("Update", zones, "EXT", ends="2026-12-25T13:00:00-05:00")])
+    assert one["id"].endswith(".001.1") and one["to"] == datetime(2026, 12, 25, 13, tzinfo=EST).timestamp()
+    # Another message about the same places that names nothing leaves it alone.
+    assert len(answered(at, [STORM, later("Alert", zones, "NEW", old=None)])) == 2
+
+
+def test_what_was_withdrawn_is_no_alert_whatever_its_message_is_called():
+    zones, at = STORM["properties"]["affectedZones"], datetime(2026, 12, 24, 20, tzinfo=EST)
+    # As the Weather Service sent it when a warning took the place of a watch that had expired as a message: of the type Alert.
+    for action in ("UPG", "CAN"):
+        assert answered(at, [STORM, later("Alert", zones, action, old="expired")]) == []
+    assert [a["event"] for a in answered(at, [STORM, later("Alert", zones, "CON", old="expired")])] == ["Winter Storm Warning"]
+
+
+def test_only_a_real_message_can_cancel():
+    zones, at = STORM["properties"]["affectedZones"], datetime(2026, 12, 24, 20, tzinfo=EST)
+    for wrong in ({"status": "Test"}, {"status": "Exercise"}, {"messageType": "Error"}, {"messageType": "Ack"}):
+        assert [a["id"] for a in answered(at, [STORM, later("Cancel", zones, "CAN", **wrong)])] == [STORM["properties"]["id"]]
+
+
+def test_a_storm_on_its_way_stays_until_all_of_it_is_cancelled():
+    zones, at = STORM["properties"]["affectedZones"], datetime(2026, 12, 24, 20, tzinfo=EST)
+    area = {"type": "Polygon", "coordinates": [[[-86, 43], [-85, 43], [-85, 44], [-86, 44], [-86, 43]]]}
+    storm = STORM | {"geometry": area}
+    [found] = answered(at, [storm, later("Cancel", zones[:4], "CAN")])
+    assert found["outline"] and found["zones"] == []
+    assert answered(at, [storm, later("Cancel", zones, "CAN")]) == []
+    smaller = {"type": "Polygon", "coordinates": [[[-85.5, 43], [-85, 43], [-85, 44], [-85.5, 44], [-85.5, 43]]]}
+    [found] = answered(at, [storm, later("Cancel", zones[:4], "CAN"), later("Update", zones[4:], "CON", 2, geometry=smaller)])
+    assert found["id"].endswith(".002.1")
+
+
+def test_what_is_over_is_left_out():
+    [note] = answered(datetime(2026, 12, 24, 2, 59, tzinfo=EST))
+    assert note["to"] is None and answered(datetime(2026, 12, 24, 3, 0, tzinfo=EST)) == []
+    # A newer text is due, but the danger goes on.
+    longer = STORM | {"properties": STORM["properties"] | {"expires": "2026-12-24T22:00:00-05:00"}}
+    assert len(answered(datetime(2026, 12, 24, 23, tzinfo=EST), [longer])) == 1
+
+
 def test_the_words_of_an_alert_are_not_touched():
-    found = alerts.collect(ALERTS, areas.kept(), NOW)
+    found = {"alerts": [], "zones": {}}
+    for at in (datetime(2026, 12, 24, 2, 30, tzinfo=EST), datetime(2026, 12, 24, 15, tzinfo=EST), datetime(2026, 12, 25, 10, tzinfo=EST)):
+        there = [f for f in ALERTS["features"] if datetime.fromisoformat(f["properties"]["sent"]) <= at]
+        now = alerts.collect(ALERTS | {"features": there}, areas.kept(), at)
+        assert now["read"] == at.timestamp()
+        found = {"alerts": found["alerts"] + now["alerts"], "zones": found["zones"] | now["zones"]}
     real = {f["properties"]["id"]: f["properties"] for f in ALERTS["features"]}
-    assert len(found["alerts"]) == 3 and found["read"] == NOW.timestamp()
+    assert len(found["alerts"]) == 3
     for a in found["alerts"]:
         p = real[a["id"]]
         assert (a["text"], a["advice"], a["headline"], a["area"]) == (p["description"], p["instruction"], p["headline"], p["areaDesc"])
@@ -256,7 +404,7 @@ def test_withdrawn_alerts_and_tests_are_left_out():
     warning = next(f for f in ALERTS["features"] if f["properties"]["messageType"] == "Alert")
     test = warning | {"properties": warning["properties"] | {"status": "Test"}}
     answer = ALERTS | {"features": [f for f in ALERTS["features"] if f["properties"]["messageType"] == "Cancel"] + [test]}
-    assert alerts.collect(answer, areas.kept(), NOW)["alerts"] == []
+    assert alerts.collect(answer, areas.kept(), DURING)["alerts"] == []
 
 
 def test_an_alert_without_a_known_place_says_so():
@@ -267,9 +415,9 @@ def test_an_alert_without_a_known_place_says_so():
 
     for url in ("https://api.weather.gov/zones/forecast/MIZ999", "https://example.com/zones/forecast/MIZ001"):
         changed = warning | {"properties": warning["properties"] | {"affectedZones": [*warning["properties"]["affectedZones"], url]}}
-        [found] = alerts.collect(ALERTS | {"features": [changed]}, areas.kept(), NOW, offline)["alerts"]
+        [found] = alerts.collect(ALERTS | {"features": [changed]}, areas.kept(), DURING, offline)["alerts"]
         assert not found["placed"] and len(found["zones"]) == len(warning["properties"]["affectedZones"])
-    [found] = alerts.collect(ALERTS | {"features": [warning | {"properties": warning["properties"] | {"affectedZones": []}}]}, {}, NOW)["alerts"]
+    [found] = alerts.collect(ALERTS | {"features": [warning | {"properties": warning["properties"] | {"affectedZones": []}}]}, {}, DURING)["alerts"]
     assert not found["placed"]
 
 
@@ -359,6 +507,56 @@ def test_nothing_older_is_published(tmp_path):
     assert not send(github, tmp_path, Dated.now)
     assert not send(github, tmp_path, Dated.now - 100)
     assert github.files == before
+
+
+def dated(folder, number, made, radar=None, **content):
+    """A build whose parts are from these times."""
+    draft, files = build(folder, number, **content)
+    for name, at in made.items():
+        draft[name]["made"] = at
+    if draft["rain"]:
+        draft["rain"]["radar"] = radar
+    return draft, files
+
+
+@pytest.mark.parametrize("name", list(weather_publish.ENDINGS))
+def test_no_part_goes_back_to_an_older_one(tmp_path, name):
+    github, start = Dated(), int(Dated.now)
+    send(github, tmp_path, start)
+    first = out(github)[name]
+    old = first["made"] - 3600
+    github.now = start + 1800
+    assert weather_publish.send(github, *dated(tmp_path, start + 1800, {name: old}), KEY, github.now)
+    body = out(github)
+    assert body[name] == first and body["edition"] == start + 1800
+    assert all(body[other]["made"] == start - 1800 for other in weather_publish.ENDINGS if other != name)
+    # What nobody will be told of isn't uploaded either.
+    assert len(github.files) == 1 + 3 + 2
+    # Too old to go out again, and the build has only an older one: then there is none.
+    late = first["made"] + weather_publish.USABLE[name]
+    assert weather_publish.send(github, *dated(tmp_path, late, {name: old}), KEY, late)
+    assert out(github)[name] is None
+
+
+def test_a_build_with_nothing_newer_is_not_published(tmp_path):
+    github, start = Dated(), int(Dated.now)
+    send(github, tmp_path, start)
+    before = dict(github.files)
+    old = dict.fromkeys(weather_publish.ENDINGS, start - 7200)
+    assert not weather_publish.send(github, *dated(tmp_path, start + 1800, old), KEY, start + 1800)
+    assert github.files == before
+
+
+def test_the_radar_does_not_go_back_either(tmp_path):
+    github, start = Dated(), int(Dated.now)
+    made = {"rain": start - 3600}
+    weather_publish.send(github, *dated(tmp_path, start, made, radar=start - 300), KEY, start)
+    first = out(github)["rain"]
+    for number, radar in ((start + 600, None), (start + 1200, start - 900)):  # the same run of the model
+        weather_publish.send(github, *dated(tmp_path, number, made, radar=radar), KEY, number)
+        assert out(github)["rain"] == first
+    weather_publish.send(github, *dated(tmp_path, start + 1800, made, radar=start + 1500), KEY, start + 1800)
+    assert out(github)["rain"]["radar"] == start + 1500
 
 
 def test_a_part_that_failed_stays_the_last_one_until_it_is_too_old(tmp_path):

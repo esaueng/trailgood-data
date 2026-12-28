@@ -101,7 +101,8 @@
      "NWSheadline": [
       "A LINE OF SHOWERS WILL IMPACT SANILAC...TUSCOLA...ST. CLAIR... HURON...LAPEER AND NORTHEASTERN GENESEE COUNTIES UNTIL 3 AM EST"
      ]
-    }
+    },
+    "references": null
    }
   },
   {
@@ -140,8 +141,12 @@
     "parameters": {
      "NWSheadline": [
       "WINTER STORM WARNING REMAINS IN EFFECT UNTIL 10 AM EST FRIDAY"
+     ],
+     "VTEC": [
+      "/O.CON.KGRR.WS.W.0004.000000T0000Z-261225T1500Z/"
      ]
-    }
+    },
+    "references": null
    }
   },
   {
@@ -180,8 +185,21 @@
     "parameters": {
      "NWSheadline": [
       "WINTER STORM WARNING IS CANCELLED"
+     ],
+     "VTEC": [
+      "/O.CAN.KGRR.WS.W.0004.000000T0000Z-261225T1500Z/"
      ]
-    }
+    },
+    "references": [
+     {
+      "identifier": "urn:oid:2.49.0.1.840.0.3cf5807d7c509200fd048e392558222050b11154.001.1",
+      "sent": "2026-12-24T14:17:00-05:00"
+     },
+     {
+      "identifier": "urn:oid:2.49.0.1.840.0.440fca8250325afea3f806458290fd99b962454a.002.1",
+      "sent": "2026-12-24T19:38:00-05:00"
+     }
+    ]
    }
   },
   {
@@ -226,7 +244,8 @@
      "NWSheadline": [
       "Occasional Reduced Visibility through this Evening"
      ]
-    }
+    },
+    "references": null
    }
   }
  ]

@@ -56,15 +56,56 @@ def one(feature: dict, known: dict[str, list[str]], used: dict[str, list[str]], 
     return found | {"outline": None, "zones": zones, "placed": placed}
 
 
+def _names(p: dict) -> set[str]:
+    """The earlier messages that this one takes the place of. The Weather Service names those that have expired apart from the others."""
+    expired = (p.get("parameters") or {}).get("expiredReferences") or []
+    return {r["identifier"] for r in p.get("references") or []} | {name.split(",")[1] for text in expired for name in text.split() if name.count(",") == 2}
+
+
+def _is_withdrawal(p: dict) -> bool:
+    """It says that something is not in effect any more: cancelled, or replaced by another kind of alert.
+
+    When the message it withdraws has expired, it is of the type Alert, and only its code (VTEC, "/O.UPG.KGRR.WS.A.0003...") tells.
+    """
+    actions = {code.split(".")[1] for code in (p.get("parameters") or {}).get("VTEC") or []}
+    return p["messageType"] == "Cancel" or bool(actions) and actions <= {"CAN", "UPG"}
+
+
+def _left(p: dict, newer: list[dict]) -> list[str] | None:
+    """The zones in which an alert still holds after newer messages about it. None when it is gone.
+
+    In CAP a message takes the place of all of an earlier one. The Weather Service splits an alert: it cancels some zones in one message
+    and goes on with the others in a second. If that second one is missing here, the zones that nobody spoke of still count.
+    """
+    zones = p["affectedZones"]
+    if not newer:
+        return zones
+    if any(not n["affectedZones"] for n in newer):
+        return None
+    told = {zone for n in newer for zone in n["affectedZones"]}
+    left = [zone for zone in zones if zone not in told]
+    # What goes on elsewhere comes in messages that nobody gets who asks for Michigan.
+    ours = [zone for zone in left if (name := areas.name_of(zone)) is None or name.split("/")[1].startswith("MI")]
+    return left if ours else None
+
+
 def collect(answer: dict, known: dict[str, list[str]], now: datetime, load=areas.load) -> dict:
-    """Everything that is in effect or will be. Tests and withdrawn alerts are none."""
+    """Everything that is in effect or will be. Tests, withdrawn and replaced alerts and those that are over are none."""
     if answer.get("type") != "FeatureCollection" or answer.get("pagination"):
         raise ValueError("Not all alerts, or no alerts at all")
+    real = [f for f in answer["features"] if f["properties"]["status"] == "Actual" and f["properties"]["messageType"] in ("Alert", "Update", "Cancel")]
+    newer = {}
+    for feature in real:
+        for name in _names(feature["properties"]) - {feature["properties"]["id"]}:
+            newer.setdefault(name, []).append(feature["properties"])
     used, found = {}, []
-    for feature in answer["features"]:
+    for feature in real:
         p = feature["properties"]
-        if p["status"] == "Actual" and p["messageType"] != "Cancel":
-            found.append(one(feature, known, used, load))
+        zones = _left(p, newer.get(p["id"], []))
+        if zones is None or _is_withdrawal(p) or _time(p.get("ends") or p["expires"]) <= now.timestamp():
+            continue
+        # A storm on its way has an outline instead, which stays whole until all of its counties are done.
+        found.append(one(feature | {"properties": p | {"affectedZones": zones}}, known, used, load))
     found.sort(key=lambda a: (a["from"], a["id"]))
     return {"format": 1, "read": int(now.timestamp()), "alerts": found, "zones": used}
 
