@@ -164,16 +164,27 @@ def test_a_closure_that_is_over_closes_nothing(title, text):
         ("Notice", "The Oak Trail will be closed starting January 4, 2027; the Elm Trail will be closed starting December 20, 2026.", {"elm trail": False}),
         ("Notice", "The Oak Trail will be closed starting January 4 and the Elm Trail will be closed starting December 20.", {}),
         ("Notice", "Starting January 4, the Oak Trail will be closed; the Elm Trail will be closed too.", {}),
+        ("Oak Trail Closed", "The trail will be closed starting January 4 due to repairs on Slide Road.", {}),
+        ("Oak Trail Closed", "The trail will be closed January 4.", {}),
         # Not always, or nobody can tell.
+        ("Notice", "Starting at 9 pm December 28, 2026, the Oak Trail will be closed for repairs.", {"oak trail": True}),
+        ("Oak Trail Closed", "Dates: 1/4/27 to 1/9/27.", {"oak trail": True}),
+        ("Oak Trail Closed", "Hours: 8 am to 3 pm.", {"oak trail": True}),
+        ("Oak Trail Closed", "Work is scheduled for next spring.", {"oak trail": True}),
         ("Notice", "Beginning December 20, 2026, the Oak Trail will be closed if crews are working.", {"oak trail": True}),
         ("Oak Trail Closed", "The trail is closed during the deer season.", {"oak trail": True}),
         ("Notice", "The Oak Trail is closed in a manner that nobody has thought of.", {"oak trail": True}),
+        ("Notice", "The Oak Trail is closed to visitors with dogs.", {"oak trail": True}),
+        ("Notice", "The Oak Trail is closed for bikes.", {"oak trail": True}),
+        ("Notice", "The Oak Trail is closed after heavy rain.", {"oak trail": True}),
         # Now, and all of it.
         ("Oak Trail Closed", "The storm of December 1 - 3 washed out the stairs.", {"oak trail": False}),
         ("Oak Trail Closed", "Visitor center hours change starting January 4.", {"oak trail": False}),
         ("Oak Trail Closure Extended", "The closure of the Oak Trail has been extended through January.", {"oak trail": False}),
         ("Notice", "Please note that the Oak Trail within Sleeping Bear Dunes National Lakeshore is closed until further notice.", {"oak trail": False}),
         ("Notice", "The Oak Trail is closed December 20 through January 9 for repairs.", {"oak trail": False}),
+        ("Oak Trail Closed", "The Oak Trail is closed and will reopen on January 4.", {"oak trail": False}),
+        ("Oak Trail Closed", "The storm damaged the stairs. Slide Road has reopened.", {"oak trail": False}),
     ],
 )
 def test_a_trail_is_only_closed_when_and_as_far_as_the_alert_says(title, text, closed):
@@ -182,7 +193,9 @@ def test_a_trail_is_only_closed_when_and_as_far_as_the_alert_says(title, text, c
 
 
 def test_a_park_is_only_closed_when_the_alert_says():
-    for text in ("The park will be closed starting January 4.", "The park is closed at night.", "The park is closed during storms.", "The park is closed December 1 - 3."):
+    for text in ("The park will be closed starting January 4.", "The park will be closed starting January 4, 2027, due to repairs on Slide Road.",
+                 "Starting at 9 pm December 28, the park will be closed.", "The park will be closed January 4.",  "The park is closed at night.", "The park is closed during storms.", "The park is closed December 1 - 3.",
+                 "The park is closed to visitors with dogs.", "The park is closed for camping.", "The park is closed after dark."):
         assert not read("Park Closed", text).whole and read("Park Closed", text).everyone
     assert read("Park Closed", "The park will be closed starting December 20.").whole
 
