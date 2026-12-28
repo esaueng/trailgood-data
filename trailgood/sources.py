@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from http.client import HTTPException
 from pathlib import Path
+from threading import Thread
 
 DNR = "https://gisagoegle.state.mi.us/arcgis/rest/services/DNR/DNRTrailsOPENDATA/MapServer"
 USFS = "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_TrailNFSPublish_01/MapServer/0"
@@ -61,6 +62,7 @@ LAND = {
 }
 
 NPS = "https://www.nps.gov/{0}/park-alerts-{0}.json"  # what a park says on its own pages
+MOST = 1_000_000  # bytes of that. The longest so far has 5,000
 
 BUSY = 61  # seconds to wait when a server has had enough requests for this minute
 MOTOR = {"orv_routes": 11, "orv_trails": 12, "motorcycle": 13, "cycle_trail": 14, "snowmobile": 15}
@@ -70,11 +72,12 @@ class SourceError(RuntimeError):
     """A source answered with an error or with less data than it says it has."""
 
 
-def get(url: str, timeout: float = 90, tries: int = 3) -> bytes:
+def get(url: str, timeout: float = 90, tries: int = 3, most: int | None = None) -> bytes:
+    """What a server answers, or no more than `most` bytes of it. `timeout` is for each wait, not for all of the answer."""
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=timeout) as r:
-                return r.read()
+                return r.read() if most is None else r.read(most)
         except (OSError, HTTPException):  # the second when an answer breaks off
             if attempt == tries - 1:
                 raise
@@ -160,10 +163,11 @@ def fetch_land(cache: Path) -> None:
         save(cache / f"{name}.json", url, arcgis_features(url, {"where": where, "outFields": fields}, fields.split(",")[0], page))
 
 
-def fetch_alerts(cache: Path) -> None:
+def fetch_alerts(cache: Path, seconds: float = 60) -> None:
     """What each national park says about closures, with its own date, as one can fail while the others answer.
 
-    Then its last copy is kept, or it is left out when there is none. The DNR's closures never wait for this.
+    Then its last copy is kept, or it is left out when there is none. The DNR's closures never wait for this: whoever has not
+    sent everything after so many `seconds` has failed, also when some of it still comes in.
     """
     from .parks import PARKS, check  # which needs this module
 
@@ -172,22 +176,33 @@ def fetch_alerts(cache: Path) -> None:
         before = json.loads(path.read_text())["parks"]
     except (OSError, ValueError, KeyError):
         before = {}
+    answers = {}
 
-    def one(code: str) -> dict | None:
+    def ask(code: str) -> None:
         url = NPS.format(code)
         try:
-            alerts = json.loads(get(url, timeout=20, tries=2))
+            alerts = json.loads(get(url, timeout=20, tries=2, most=MOST))
             check(code, alerts)
+            answers[code] = {"source": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), "alerts": alerts}
         except Exception as error:  # whatever is wrong with that page
-            kept = before.get(code)
-            print(f"Keeping the alerts of {code} of {kept['retrieved']}: {error!r}" if kept else f"Going on without the alerts of {code}: {error!r}")
-            return kept
-        return {"source": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), "alerts": alerts}
+            answers[code] = repr(error)
 
-    with ThreadPoolExecutor(len(PARKS)) as pool:
-        found = dict(zip(PARKS, pool.map(one, PARKS), strict=True))
+    # Nobody can stop a thread that waits for a server, but nothing has to wait for one like these.
+    waiting, until = [Thread(target=ask, args=(code,), daemon=True) for code in PARKS], time.monotonic() + seconds
+    for thread in waiting:
+        thread.start()
+    for thread in waiting:
+        thread.join(max(until - time.monotonic(), 0))
+    found = {}
+    for code in PARKS:
+        answer, kept = answers.get(code, f"no answer in {seconds} s"), before.get(code)
+        if isinstance(answer, str):
+            print(f"Keeping the alerts of {code} of {kept['retrieved']}: {answer}" if kept else f"Going on without the alerts of {code}: {answer}")
+            answer = kept
+        if answer:
+            found[code] = answer
     part = path.with_suffix(".part")
-    part.write_text(json.dumps({"parks": {code: said for code, said in found.items() if said}}))
+    part.write_text(json.dumps({"parks": found}))
     part.replace(path)
 
 

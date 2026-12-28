@@ -740,12 +740,15 @@ class Build:
         if inside is None:
             return shut, lost, notes
         name, called = parks.key(h["name"]), {parks.key(n) for n in h.get("osm", [])}
-        tree = shapely.STRtree(shapely.get_parts(inside))
+        tree, near = shapely.STRtree(shapely.get_parts(inside)), inside.buffer(reach)
 
-        def followed(trail: str) -> list:
-            """The paths with this name that the hike takes, and does not only meet."""
-            paths = [g for g in self.park_paths.get(trail, []) if covered(g, tree, reach) > 0.5]
-            return [g for g in paths if self._follows(g, tree, reach, careful=True)]
+        def beside(trail: str) -> list:
+            """The paths with this name that go along the hike somewhere, and do not only cross it."""
+            return [g for g in self.park_paths.get(trail, []) if self._follows(g, tree, reach, careful=True)]
+
+        def taken(trail: str) -> list:
+            """Those of them that the hike takes, for LINK or most of the path. One that leaves the hike at a slant is beside it for less."""
+            return [g for g in beside(trail) if reach == TOUCH or shapely.intersection(g, near).length > min(LINK, g.length / 2)]
 
         for a in self.alerts:
             p = {"OBJECTID": 0, "OpenClosedStatusNonmotor": a.status, "PublicComments": a.note}
@@ -753,15 +756,17 @@ class Build:
                 shut.append({"p": p, "g": inside, "placed": True})
                 continue
             for trail, partly in a.trails.items():
-                own, lines = trail == name or called == {trail}, followed(trail)
+                own, lines = trail == name or called == {trail}, taken(trail)
                 on = _stretches(shapely.intersection(inside, shapely.union_all(shapely.buffer(lines, reach, cap_style="flat"))))
                 if on and not partly:
                     shut.append({"p": p, "g": shapely.multilinestrings(on), "placed": True})
                 # Nobody can tell where it is. Or the hike has this name, and paths that have another one or none.
                 if (on or own or trail in called) and (partly or not on or own and sum(x.length for x in on) < AGREE * inside.length):
                     lost.append(p)
-            near = any(inside.dwithin(g, NEAR) for n in a.about for g in self.park_roads.get(n, []))
-            if a.everyone or near or a.about & {name, *called} or any(map(followed, a.about)):
+                elif not on and beside(trail):
+                    notes.append(a.note)
+            on_road = any(inside.dwithin(g, NEAR) for n in a.about for g in self.park_roads.get(n, []))
+            if a.everyone or on_road or a.about & {name, *called} or any(map(beside, a.about)):
                 notes.append(a.note)
         return shut, lost, notes
 

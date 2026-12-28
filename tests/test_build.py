@@ -2708,7 +2708,23 @@ def test_a_closed_road_is_a_note_for_the_hikes_that_touch_it(in_park):
         assert (near["status"], near["sections_placed"], near["closed_miles"]) == ("unknown", None, 0)
         assert near["notes"] == ["National Park Service: Slide Road Closed. Slide Road is closed to vehicles."] and near["as_of"] == "2025-12-30"
         assert not access(4000, **more)["notes"]
-    assert not access(2000, category="Information")["notes"]
+    assert access(2000, category="Information")["notes"] == near["notes"]  # it is closed under any heading
+
+
+def test_a_long_closed_path_closes_the_hikes_along_a_part_of_it(in_park):
+    trail = [dnr("A", (200, 0), (1200, 0))]
+    for far in (-3800, -1000):
+        found = in_park({"dnr": ["A"]}, [way(1, (1200, 5), (far, 5), name="Oak Trail")], "The Oak Trail is closed.", trails=trail)["access"]
+        assert (found["status"], found["sections_placed"], found["closed_miles"]) == ("closed", True, 0.62)
+    # One that goes along it for a few metres and then leaves is a note.
+    leaves = [way(1, (1200, 5), (1140, 5), (1140, 900), name="Oak Trail")]
+    found = in_park({"dnr": ["A"]}, leaves, "The Oak Trail is closed.", trails=trail)["access"]
+    assert (found["status"], found["notes"]) == ("no_closure_listed", ["National Park Service: The Oak Trail is closed."])
+
+
+def test_a_closure_that_is_over_is_only_a_note(in_park):
+    found = in_park(OAK, IN_OAK, ("Oak Trail Closure", "The closure of the Oak Trail has been lifted."))
+    assert (found["access"]["status"], len(found["access"]["notes"])) == ("unknown", 1) and not found["_sections"]
 
 
 def test_a_closure_that_nobody_can_place_is_a_note_for_the_whole_park(in_park):

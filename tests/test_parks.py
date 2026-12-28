@@ -1,8 +1,11 @@
 """What the National Park Service's alerts say, and how they are read."""
 
+import io
 import json
+import time
 from datetime import datetime
 from pathlib import Path
+from threading import Event
 
 import pytest
 
@@ -120,6 +123,75 @@ def test_which_trails_a_sentence_closes(text, closed):
     assert found.trails == closed and not found.whole
 
 
+@pytest.mark.parametrize(
+    ("title", "text"),
+    [
+        ("Oak Trail Closure", "The closure of the Oak Trail has been lifted."),
+        ("Oak Trail Closed", "Update: the Oak Trail has reopened."),
+        ("Oak Trail Closure", "The Oak Trail is now open."),
+        ("Oak Trail Closure", "The trail is open again."),
+        ("Oak Trail Closure Rescinded", ""),
+        ("Oak Trail Closed", "The closure has ended."),
+        ("Oak Trail Closed", "The Oak Trail is no longer closed."),
+        ("Park Closed", "The park has reopened."),
+        ("The park is closed.", "All closures have been lifted."),
+        ("Notice", "The closure of the Oak Trail ended on Friday."),
+        ("Notice", "The Oak Trail closure order was terminated."),
+        ("Notice", "The Oak Trail closed in May, but it has reopened."),
+    ],
+)
+def test_a_closure_that_is_over_closes_nothing(title, text):
+    found = read(title, text)
+    assert not found.whole and not found.trails and (found.everyone or found.about == {"oak trail"})  # who goes there still reads it
+
+
+def test_what_is_over_elsewhere_or_later_does_not_open_a_trail():
+    for text in (
+        "The Elm Trail has reopened. The Oak Trail is closed.",
+        "The Oak Trail is closed, but the Elm Trail has reopened.",
+        "Pine Trail has reopened. The Oak Trail is closed.",
+        "The visitor center is open again. The Oak Trail is closed.",
+        "The Oak Trail is closed until the order is lifted.",
+        "The Oak Trail is closed. It will be reopened in May.",
+        "The park reopened on December 1 after the storm. The Oak Trail is still closed.",
+        "Most of the trails have reopened. The Oak Trail is closed.",
+        "The Oak Trail is closed until fallen trees are removed.",
+        "The boardwalk was removed. The Oak Trail is closed.",
+    ):
+        assert read("Notice", text).trails == {"oak trail": False}, text
+    assert read("Notice", "The park is closed until the evacuation order is lifted.").whole
+
+
+def test_a_closure_counts_under_any_heading():
+    for category in ("Danger", "Caution", "Information"):
+        found = read("Prescribed burn", "All trails east of the river are closed.", category=category)
+        assert found.everyone and not found.whole and not found.trails
+        assert read("Fire", "The park is closed.", category=category).whole
+        road = read("Road work", "Slide Road is closed.", category=category)
+        assert road.about == {"slide road"} and not road.everyone
+        center = read("Holiday", "The visitor center will be closed on Monday.", category=category)
+        assert not (center.whole or center.trails or center.about or center.everyone)  # only the report has it
+        assert read("Bears", "Do not get close to bears. Stay close together.", category=category) is None
+    assert not read("Dogs", "The beach is closed to dogs.", category="Information").everyone
+
+
+@pytest.mark.parametrize(
+    ("text", "shut", "about", "everyone"),
+    [
+        ("The bridge of the Oak Trail is out. The trail is closed beyond it.", set(), {"oak trail"}, False),
+        ("The lower loop of the Oak Trail has reopened. The upper loop remains closed.", set(), {"oak trail"}, False),
+        ("The Elm Trail is a good choice. All trails east of the river are closed.", set(), {"elm trail"}, True),
+        ("The Oak Trail and all other trails east of the river are closed.", {"oak trail"}, set(), True),
+        ("The Oak Trail is closed. The backcountry is closed too.", {"oak trail"}, set(), True),
+        ("Trails close on December 1.", set(), set(), True),
+        ("Areas may be closed to hikers.", set(), set(), True),
+    ],
+)
+def test_who_is_told_of_a_closure_without_a_place(text, shut, about, everyone):
+    found = read("Notice", text)
+    assert (found.trails.keys(), found.about, found.everyone, found.whole) == (shut, about, everyone, False)
+
+
 def test_an_alert_that_closes_nothing_is_left_out():
     assert read("Hunting", "Wear orange.", category="Information") is None
     assert read("The Oak Trail is closed.", category="Danger").trails == {"oak trail": False}
@@ -134,7 +206,7 @@ def test_a_note_is_the_plain_text_of_the_park():
 
 BROKEN = [
     OSError("timed out"), b"<html>", b"{}", b"[1]", b'[{"title": "x"}]', json.dumps([alert(code="piro")]).encode(),
-    json.dumps([alert(start_date="soon")]).encode(), json.dumps([alert(text=5)]).encode(), json.dumps([alert(text="x" * 20_000)]).encode(),
+    json.dumps([alert(start_date="soon")]).encode(), json.dumps([alert("The park is closed. \ud800")]).encode(), json.dumps([alert(text=5)]).encode(), json.dumps([alert(text="x" * 20_000)]).encode(),
 ]  # fmt: skip
 
 
@@ -142,7 +214,7 @@ BROKEN = [
 def park_pages(monkeypatch):
     pages = {code: json.dumps([alert("Old", code=code)]).encode() for code in parks.PARKS}
 
-    def get(url, timeout, tries):
+    def get(url, timeout, tries, most):
         found = pages[next(code for code in parks.PARKS if url == f"https://www.nps.gov/{code}/park-alerts-{code}.json")]
         if isinstance(found, Exception):
             raise found
@@ -171,6 +243,27 @@ def test_a_park_that_does_not_answer_keeps_its_last_copy(tmp_path, park_pages, b
     (tmp_path / "nps_alerts.json").write_text("broken")
     sources.fetch_alerts(tmp_path)
     assert kept().keys() == parks.PARKS.keys() - {"slbe"}
+
+
+def test_nothing_waits_for_a_park_that_never_ends_its_answer(tmp_path, monkeypatch, park_pages):
+    quick, never = sources.get, Event()
+
+    def get(url, **more):
+        if "piro" in url:
+            never.wait(30)  # as if one byte came in now and then
+        return quick(url, **more)
+
+    monkeypatch.setattr(sources, "get", get)
+    began = time.monotonic()
+    sources.fetch_alerts(tmp_path, seconds=0.2)
+    assert time.monotonic() - began < 5
+    assert json.loads((tmp_path / "nps_alerts.json").read_text())["parks"].keys() == parks.PARKS.keys() - {"piro"}
+    never.set()
+
+
+def test_an_answer_can_be_cut_off(monkeypatch):
+    monkeypatch.setattr(sources.urllib.request, "urlopen", lambda *_, **__: io.BytesIO(b"x" * 100))
+    assert sources.get("https://example.org", most=10) == b"x" * 10
 
 
 @pytest.mark.parametrize("quick", [True, False])

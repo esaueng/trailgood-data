@@ -35,7 +35,9 @@ YEAR = r"(?:st|nd|rd|th)?\b(?:,? (\d{4}))?"
 DAY = rf"\b{MONTH} (\d{{1,2}}){YEAR}"
 SPAN = re.compile(rf"(\bbetween )?(?:\bfrom )?{DAY}(?(1) and |(?: ?[-\u2013\u2014] ?| (?:to|through|thru|until) ))(?:{MONTH} )?(\d{{1,2}}){YEAR}", re.IGNORECASE)
 
-CLOSING = r"\bclos(?:e|es|ed|ing|ure|ures)\b"
+CLOSING = (
+    r"\b(?:clos(?:es|ed|ing|ure|ures)\b|(?:(?:will|to|must|may|trails?|park|lakeshore|battlefield|grounds|islands?|areas?|beach(?:es)?|backcountry) )close\b(?! (?:to|by)\b))"
+)
 PEOPLE = r"(?:(?:all|the|any|general|park) )*(?:hik|walk|foot|pedestrian|visit|public|everyone|access|entry|use\b)(?!\w* (?:vehic|motor|car))"
 IS = r"(?: (?:is|are|remains?|has been|have been|will remain)\b)?(?: (?:now|currently|temporarily|fully|completely|also|still|again|officially)\b)*"
 PLACE = rf"(?:{PARK}|\b(?:national )?(?:park|lakeshore|battlefield)\b)"
@@ -49,6 +51,15 @@ OPEN = (
     rf"(?:{PLACE}|{NAME}|\b(?:grounds|trails?|islands?|areas?|backcountry|wilderness|beach(?:es)?|rest)\b).*"
     rf"\b(?:is|are|remains?|stays?|will (?:be|remain|stay))(?: \w+)? (?:open|accessible)\b(?! again\b)|\bopen (?:to|for) {PEOPLE}"
 )
+# What says that a closure is over. A closure "until it is lifted" is not.
+OVER = (
+    r"\b(?:lifted|rescinded|re-?opened|no longer (?:closed|in (?:effect|place|force)))\b"
+    r"|\b(?:closures?|orders?|restrictions?)\b.* (?:ended|expired|over|removed|cancell?ed|terminated|withdrawn|discontinued)\b"
+    rf"|\b(?:is|are) (?:(?:now|once|again|fully|all|currently) )*open(?: again| now)?(?:$| ?[.!,]| to {PEOPLE})"
+)
+NOT_YET = r"\b(?:until|unless|if|when|whenever|will|to be|not|once(?! again))\b"
+OTHER_NAME = r"\b[A-Z][\w'-]+ (?:Trail|Loop|Path|Bridge|Beach|Island)\b"
+CLAUSES = r"; | but | while | however | although "
 DOUBT = r"\b(?:open|except\w*|unless|only|if|when|whenever|once)\b"
 HOURS = (
     r"\b(?:(?:over)?night(?:ly)?|daily|hours?|noon|midnight|sunset|sunrise|dusk|dawn|weekends?|weekdays?|holidays?|to(?:day|night|morrow)|times"
@@ -56,14 +67,18 @@ HOURS = (
 )
 PART = (
     r"\b(?:sections?|segments?|portions?|parts?|partial(?:ly)?|stretch(?:es)?|half|ends?|bridges?|boardwalks?|stair\w*|steps|platforms?|between|from|beyond"
-    r"|near|past|on|along|at(?! this time)|(?:north|south|east|west)\w*|miles?|feet|yards)\b"
+    r"|near|past|on|along|around|surrounding|adjacent|at(?! this time)|(?:north|south|east|west)\w*|miles?|feet|yards)\b"
 )
 FACILITY = (
     r"\b(?:centers?|centres?|offices?|headquarters|museums?|stores?|buildings?|campgrounds?|campsites?|shelters?|parking|lots?|trailheads?|restrooms?|toilets?"
     r"|docks?|ramps?|launch(?:es)?|overlooks?|access|roads?|drives?|highways?|streets?)\b"
 )
+OTHERS = r"\bclosed (?:to|for) (?:all |any )?(?:hunt\w*|trapp\w*|fishing|pets?|dogs?|boat\w*|camp\w*|swim\w*|snowmobil\w*|drones?)\b"
 # What a closure is about that is no trail of ours, nor the park. A single trail has a name, and none that we know.
-ELSEWHERE = rf"(?i:{FACILITY}|\b(?:trail|loop|path|bridge)\b)|\b(?:[HM]|US)-\d+"
+ELSEWHERE = rf"(?i:{FACILITY}|{OTHERS}|\b(?:trail|loop|path|bridge)\b)|\b(?:[HM]|US)-\d+"
+# More than the names in the same sentence, or than one place without a name.
+MANY = r"\b(?:all|other|most|many|several|some)\b[^:;]*\btrails\b"
+WIDE = r"\b(?:trails|backcountry|wilderness|islands?|areas?|beach(?:es)?|shore(?:line)?|coast|dunes)\b"
 ROAD = r"\b(?:Road|Rd|Drive|Street|Avenue|Highway|Lane|Boulevard)$"
 # What makes another name of a name, before or after it.
 LONGER = r" (?:Trail|Loop|Path|Extension|Connector|Spur|Road|Rd|Drive|Street|Campground|Trailhead|Parking|Access|Overlook|Beach|Lake|Visitor)\b| \((?-i:[A-Z0-9])|[\w/-]"
@@ -77,7 +92,7 @@ class Alert(NamedTuple):
     status: str
     whole: bool  # the park is closed to everyone
     trails: dict[str, bool]  # those that it closes, and whether that may be only a part of one
-    about: frozenset[str]  # other trails and roads that a closure is about
+    about: frozenset[str]  # other trails and roads that the alert names
     everyone: bool  # nobody can tell which trails a closure is about
 
 
@@ -87,13 +102,13 @@ def moment(text: str | None) -> datetime | None:
 
 
 def check(code: str, alerts) -> None:
-    """Raises unless this is the list of alerts of that park."""
+    """Raises unless this is the list of alerts of that park, with text that can be written to a file."""
     if not isinstance(alerts, list):
         raise ValueError(f"{code}: no list of alerts")
     for a in alerts:
         if a["site_code"] != code or not all(isinstance(a[k], str | None) for k in TEXTS) or a["is_active"] not in (0, 1):
             raise ValueError(f"{code}: an alert is not as expected")
-        if sum(len(a[k] or "") for k in TEXTS) > LONGEST:
+        if len("".join(a[k] or "" for k in TEXTS).encode()) > LONGEST:  # which raises for half of a character
             raise ValueError(f"{code}: an alert is far longer than any before")
         moment(a["start_date"]), moment(a["end_date"])
 
@@ -170,42 +185,64 @@ def closed_in(clause: str) -> str:
     return ""
 
 
+def over_in(sentences: list[str]) -> tuple[set[str], tuple[int, int], bool]:
+    """What these sentences say is no longer closed: the marks of names, where the last one without a name is, and whether it is the park."""
+    marks, last, park = set(), (-1, 0), False
+    for at, clause in (((i, k), c) for i, s in enumerate(sentences) for k, c in enumerate(re.split(CLAUSES, s))):
+        said = re.search(OVER, clause, re.IGNORECASE)
+        if not said or re.search(NOT_YET, clause[: said.start()], re.IGNORECASE):
+            continue
+        if names := re.findall(NAME, clause):
+            marks |= {*names}
+        elif re.search(PLACE, clause, re.IGNORECASE):
+            park = True
+        elif not re.search(rf"(?i:{FACILITY})|{OTHER_NAME}", clause):
+            last = at
+    return marks, last, park
+
+
 def read(alert: dict, code: str, trails: set[str], roads: set[str], now: datetime) -> Alert | None:
     """What an alert closes now, or None when it is about no closure. `trails` and `roads` are those of the park, as `key` has them."""
     park = re.sub(r" \(.*", "", PARKS[code][0])
     texts = [words(t) for x in (alert["title"], alert["description"]) for t in re.split(r"\n\s*\n", x or "")]
     known = [n for n in sorted(trails | roads) if " " in n and n in key(" ".join(texts))]
     sentences = [s for t in texts for s in re.split(r"(?<=[.!?])\s+", marked(t, park, known))]
-    closing = [s for s in sentences if re.search(CLOSING, s, re.IGNORECASE)]
+    closing = [(i, s) for i, s in enumerate(sentences) if re.search(CLOSING, s, re.IGNORECASE)]
     is_open = any(re.search(OPEN, s, re.IGNORECASE) for s in sentences)
-    whole, doubt, partly, found, about = False, False, is_open, "", set()
+    whole, doubt, partly, shut = False, False, is_open, set()
+    over, last, reopened = over_in(sentences)
     islands = r"|all (?:of )?(?:the )?(?:park )?islands" if code in ISLANDS else ""
-    for s in closing:
+    for i, s in closing:
         rest, today = " ".join(SPAN.sub(" ", s).split()), in_span(s, now)
         dated = re.search(DAY, re.sub(rf"\b(?:until|through|since) {DAY}", "", rest, flags=re.IGNORECASE), re.IGNORECASE)
         later = re.search(r"\bwill be closed\b", rest, re.IGNORECASE) and rest == s
         unsure = bool(dated or later or re.search(HOURS, rest, re.IGNORECASE))
         rest = re.sub(r"\bwill be closed\b", "is closed", rest, flags=re.IGNORECASE) if not later else rest
         if re.search(WHOLE % islands, rest, re.IGNORECASE):
-            if today and not unsure and not is_open and not re.search(DOUBT, rest, re.IGNORECASE) and re.search((WHOLE % islands) + FOR_ALL, rest, re.IGNORECASE):
+            if today and not unsure and not is_open and not reopened and last < (0, 0) and not re.search(DOUBT, rest, re.IGNORECASE) and re.search((WHOLE % islands) + FOR_ALL, rest, re.IGNORECASE):
                 whole = True
             else:
                 doubt = True
-        for clause in re.split(r"; | but | while | however | although ", rest) if today else []:
-            found += closed_in(clause)
+        for k, clause in enumerate(re.split(CLAUSES, rest)) if today else ():
+            if (i, k) >= last:  # what is said later counts
+                shut |= {*re.findall(NAME, closed_in(clause))} - over
         partly |= unsure or bool(re.search(PART, rest, re.IGNORECASE))
-        about |= {known[ord(c) - FIRST] for c in re.findall(NAME, s)}
-    shut = {n for c in re.findall(NAME, found) if (n := known[ord(c) - FIRST]) in trails}
+    named, shut = ({known[ord(c) - FIRST] for c in marks} for marks in (re.findall(NAME, " ".join(sentences)), shut))
+    shut &= trails
+    others = [s for _, s in closing if not re.search(OTHERS, s, re.IGNORECASE)]
+    wide = any(re.search(WIDE, s, re.IGNORECASE) and not re.search(NAME, s) for s in others) and not alert["road_closure_road_names"]
+    wide |= any(re.search(MANY, s, re.IGNORECASE) for s in others)
+    told = any(re.search(NAME, s) for _, s in closing)
     on_road = (alert["road_closure_event_type"] or "no") != "no" or bool(alert["road_closure_road_names"])
-    if not (whole or shut or on_road or "closure" in (alert["category"] or "").casefold()):
+    if not (closing or on_road or "closure" in (alert["category"] or "").casefold()):
         return None
     given = {key(n) for n in re.split(r"[,;]", words(alert["road_closure_road_names"])) if n.strip()}
-    elsewhere = bool(given) or bool(closing) and all(re.search(ELSEWHERE, s) and not re.search(r"\b[Tt]rails\b", s) for s in closing)
+    elsewhere = bool(given) or bool(closing) and all(re.search(ELSEWHERE, s) for _, s in closing)
     return Alert(
         note=note_of(alert),
         status="Park Closure" if alert["category"] == "Park Closure" else "Closed",
         whole=whole,
         trails={} if whole else dict.fromkeys(sorted(shut), partly),
-        about=frozenset((about | given) - shut),
-        everyone=not whole and (doubt or not (about or elsewhere)),
+        about=frozenset((named | given) - shut),
+        everyone=not whole and (doubt or wide or not (told or elsewhere)),
     )

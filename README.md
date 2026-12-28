@@ -59,7 +59,7 @@ release of each region, such as `northeast-michigan`, and those [for an app](#fi
 - When the server with the descriptions does not answer, or suddenly has less than half as many, their last copy is used, and `access.as_of` of a closure that only a
   description tells is the date of that copy. The last copy of the Forest Service's trails is
   used too when their server is down. When any copy gets 10 days old, the issue about changes says so.
-- When a national park does not answer, or sends something else than its list of alerts, its own last copy is used, with its own date. Without a copy
+- When a national park does not answer within a minute, or sends something else than its list of alerts, its own last copy is used, with its own date. Without a copy
   the check goes on without that park, and the issue about changes says that its closures are missing. The DNR's closures never wait for it.
 - A closure in a national park goes away by itself when its alert is gone or has ended. The issue shows that like any other change.
 - A closure without a usable place still goes out: the hike is `partly_closed` and `sections_placed` is `false`.
@@ -417,8 +417,8 @@ only these count. `trailgood/parks.py` has the rules:
   campground is not that. A path along the edge of a park does not count as in it.
 - It says that a trail is closed, by its full name: the hike with that name, or along paths with that name, is closed there. When only
   a part is closed, or the map does not tell where, it is `partly_closed` and `sections_placed` is `false`.
-- It is about another closure: only a note, on the hikes that touch the road or have the trail that it names. When it names nothing
-  like that, such as "all trails east of the river are closed", every hike in the park has the note.
+- It is about another closure, or says that one is over: only a note, on the hikes that touch the road or have the trail that it names.
+  When it names nothing like that, such as "all trails east of the river are closed", every hike in the park has the note.
 - What no hike shows, such as a closed visitor center or a trail that we do not have, is in `report.md`.
 
 Where a park is comes from its outline in OpenStreetMap.
