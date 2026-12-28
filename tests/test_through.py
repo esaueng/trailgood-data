@@ -27,6 +27,16 @@ def test_it_takes_the_shortest_way_from_point_to_point():
     assert taken([(0, 0), (1000, 200), (500, 1000), (0, 0)], SQUARE) == (4000, [0, 1, 2, 3])
 
 
+def test_the_start_of_a_loop_that_is_shorter_than_the_reach_is_found():
+    # A loop at Hartwick Pines, in the metres of the map. GEOS 3.14 makes a buffer of 2 km around it that does not contain
+    # the start, so the paths there were not looked at. The same loop moved to 0, 0 comes out right.
+    ring = [(606517.9024, 466300.7638), (607707.7917, 467377.9575), (607022.0177, 467699.8326), (606636.8988, 466359.3978)]
+    ring.append(ring[0])
+    metres, found = taken(ring, paths(*pairwise(ring)))
+    assert found == [0, 1, 2, 3]
+    assert metres == pytest.approx(shapely.LineString(ring).length)
+
+
 def test_what_is_walked_twice_counts_once():
     assert taken([(0, 0), (400, 0), (0, 0)], SQUARE) == (400, [0])
 
