@@ -322,6 +322,8 @@ def test_a_claim_can_cite_a_pdf():
     good = {"url": "u", "miles": 1.9, "quote": "Point Loop = 1.9 miles"}
     assert claims.check([good], {}, {}, fetch=lambda _: body) == []
     assert claims.check([{**good, "quote": "Point Loop is 1.9 miles"}], {}, {}, fetch=lambda _: body)
+    for broken in (b"%PDF-1.7", b"%PDF-1.4\n%%EOF", body[: len(body) // 2], body.replace(b"/Pages", b"/Font")):
+        assert claims.check([good], {}, {}, fetch=lambda _, broken=broken: broken) == ["could not open u"]
 
 
 def test_claims_need_their_exact_quote():

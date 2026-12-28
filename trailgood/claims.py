@@ -16,12 +16,15 @@ def plain(page: str) -> str:
 
 
 def readable(body: bytes) -> str:
-    """The text of a page, or of a PDF such as the map on a sign."""
+    """The text of a page, or of a PDF such as the map on a sign. A PDF that is broken counts as a page that does not open."""
     if not body.startswith(b"%PDF"):
         return plain(body.decode("utf-8", "replace"))
     from pypdf import PdfReader  # only claims need it, and not all of them
 
-    return " ".join(" ".join(page.extract_text() for page in PdfReader(io.BytesIO(body)).pages).split())
+    try:
+        return " ".join(" ".join(page.extract_text() for page in PdfReader(io.BytesIO(body)).pages).split())
+    except Exception as e:  # a file from the internet can be wrong in any way, and pypdf has no single error for that
+        raise OSError("the PDF cannot be read") from e
 
 
 def description(place: dict) -> str:

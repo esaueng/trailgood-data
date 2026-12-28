@@ -320,15 +320,46 @@ def test_trails_on_land_with_no_known_owner_may_be_private(proposed):
         ring(12, 0, -3000),  # in a camp
         ring(13, 3000, -3000, size=900),  # the camp is in the middle of it
         ring(14, 6000, -3000),  # on closed land
+        ring(15, 0, -6000, surface="chipseal"),
+        way(16, (3000, -6000), (5400, -6000)),  # a trail that goes on as a walk, with a school where they meet
+        way(17, (5400, -6000), (5400, -8300), **foot),
     ]
     around = [land(-200, -200, 1000), land(5800, 2800, 1000, "Heron Golf Course"), land(5800, -3200, 1000, "Mill Range", "XA")]
-    camps = [square(-200, -3200, 1000).wkt, square(3200, -2800, 500).wkt]
+    camps = [square(-200, -3200, 1000).wkt, square(3200, -2800, 500).wkt, square(5200, -6200, 400).wkt]
     found = proposed(osm=osm, land=around, grounds=camps, times=2)["west"]
     assert len(public(found)) == 1 and shapely.from_wkt(public(found)[0]["paths"]).covers(shapely.Point(line((0, 0), (1, 1))[0]))
     marked = [h for h in found["hikes"] if "may_be_private" in h]
     assert {h["may_be_private"] for h in marked} == {propose.OWNER_UNKNOWN}
-    corners = {n: shapely.Point(line((x, y), (x, y))[0]) for n, (x, y) in {2: (3000, 0), 7: (0, 6000), 8: (3000, 6000), 13: (3000, -3000)}.items()}
-    assert len(marked) == 4 and all(any(shapely.from_wkt(h["paths"]).covers(p) for h in marked) for p in corners.values())
+    corners = {n: shapely.Point(line((x, y), (x, y))[0]) for n, (x, y) in {2: (3000, 0), 7: (0, 6000), 8: (3000, 6000), 13: (3000, -3000), 16: (3000, -6000)}.items()}
+    assert len(marked) == 5 and all(any(shapely.from_wkt(h["paths"]).covers(p) for h in marked) for p in corners.values())
+
+
+def reached(body, area, *ways):
+    """How many metres of the hikes, as the build finds them, are in this area."""
+    lines = shapely.STRtree([to_metres(shapely.LineString(w["line"])) for w in ways])
+    return sum(shapely.intersection(p, to_metres(area)).length for h in body["hikes"] for p in network(h["paths"], lines))
+
+
+@pytest.mark.parametrize("owned", [[], [land(-2000, -2000, 9000, "Heron Park")]])
+def test_no_trail_reaches_into_closed_land(proposed, owned):
+    """Also not along its edge, where the outline of open land may be off, and not where another record calls it a park."""
+    camp = square(0, 0, 3000)
+    osm = [
+        way(1, (-1000, -10), (1000, -10), (1200, 10), (2500, 10), (2600, -10), (5000, -10)),
+        way(2, (-1500, 3000), (3500, 3000)),  # right on the edge
+        ring(3, 500, 500),
+    ]
+    for closed in ({"grounds": [camp.wkt], "land": owned}, {"land": [*owned, land(0, 0, 3000, "Mill Range", "XA")]}):
+        found = proposed(osm=osm, **closed)["west"]
+        assert reached(found, camp, *osm) < 1
+        assert len(found["hikes"]) == 2  # to the west and to the east of where the first path goes in
+        assert reached(found, square(-1500, -1500, 7000), *osm) == pytest.approx(2100 + 2450, abs=20)
+
+
+def test_the_land_of_the_state_goes_before_what_the_usgs_calls_closed(proposed):
+    base = land(-2000, -2000, 9000, "Heron Combined Training Center", "XA")
+    found = proposed(osm=[ring(1, 0, 0), ring(2, 3000, 0)], land=[land(-500, -500, 2000), base])["west"]
+    assert len(found["hikes"]) == 1 and public(found) and reached(found, square(-100, -100, 1000), ring(1, 0, 0)) > 2300
 
 
 def test_what_the_build_finds_in_the_outline_of_unnamed_paths(proposed):

@@ -72,7 +72,7 @@ TRAIL = re.compile(
 SHORTENED = {"Interp": "Interpretive", "Trl": "Trail", "Mgmt": "Management", "Pt": "Point", "Nct": "NCT", "U S": "US"}
 # Why paths outside public land may be private. Whoever owns the land may let people walk there, or not.
 OWNER_UNKNOWN = "No record that we use shows all of this land as public"
-PAVED = {"asphalt", "concrete", "concrete:lanes", "concrete:plates", "paved", "paving_stones"}
+PAVED = {"paved", "asphalt", "chipseal", "concrete", "concrete:lanes", "concrete:plates", "paving_stones", "paving_stones:lanes", "bricks", "sett"}
 # Land of a town or county that its record calls a park, but where the paths belong to something else.
 NO_PARK = re.compile(r"golf|\bcamp\b|garden|school|cemetery|fairground|\bzoo\b", re.IGNORECASE)
 KINDS = re.compile(
@@ -195,20 +195,25 @@ def _beside(paths, edge):
     return shapely.difference(shapely.union_all(ground), shapely.union_all(shapely.buffer(crosses, 0.15 * SNAP)))
 
 
-def _outlines(wkt: list[str]) -> np.ndarray:
-    return shapely.make_valid(to_metres(shapely.from_wkt(np.array(wkt, dtype=object))), method="structure", keep_collapsed=False)
-
-
 def public_land(cache: Path) -> tuple[shapely.STRtree, shapely.STRtree]:
-    """The land that is open to all, as many areas that overlap, and what is surely not, like golf courses and camps."""
-    found = [f for name in LAND if (cache / f"{name}.json").exists() for f in json.loads((cache / f"{name}.json").read_text())["features"]]
-    found = [f for f in found if f["geometry"]]
-    areas = to_metres(shapely.from_geojson([json.dumps(f["geometry"]) for f in found]))
-    areas = shapely.make_valid(areas, method="structure", keep_collapsed=False)
-    about = [f["properties"] for f in found]
-    other = np.array([p.get("Pub_Access") == "XA" or bool(NO_PARK.search(p.get("Unit_Nm") or "")) for p in about], dtype=bool)
-    grounds = _outlines(json.loads((cache / "grounds.json").read_text()) if (cache / "grounds.json").exists() else [])
-    return shapely.STRtree(areas[~other]), shapely.STRtree(np.concatenate([areas[other], grounds]))
+    """The land that is open to all, and what is closed to most, like golf courses and camps. Both are many areas that overlap.
+
+    Where the DNR has its own land, that goes first. The USGS gives all of Camp Grayling as closed, but most of it is state
+    forest that the military may use too.
+    """
+    state, usgs = (json.loads(p.read_text())["features"] if (p := cache / f"{name}.json").exists() else [] for name in LAND)
+    state, usgs = ([f for f in found if f["geometry"]] for found in (state, usgs))
+    owned, areas = (
+        shapely.make_valid(to_metres(shapely.from_geojson([json.dumps(f["geometry"]) for f in found])), method="structure", keep_collapsed=False)
+        for found in (state, usgs)
+    )
+    about = [f["properties"] for f in usgs]
+    shut = np.array([p.get("Pub_Access") == "XA" or bool(NO_PARK.search(p.get("Unit_Nm") or "")) for p in about], dtype=bool)
+    grounds = shapely.from_wkt(json.loads(p.read_text()) if (p := cache / "grounds.json").exists() else [])
+    closed = np.concatenate([areas[shut], shapely.make_valid(to_metres(grounds), method="structure", keep_collapsed=False)])
+    tree = shapely.STRtree(owned)
+    closed = [shapely.difference(c, shapely.union_all(owned[tree.query(c, predicate="intersects")])) for c in closed]
+    return shapely.STRtree(np.concatenate([owned, areas[~shut]])), shapely.STRtree(closed)
 
 
 def _land_of(shape, land: shapely.STRtree):
@@ -515,7 +520,7 @@ class Proposals:
         """
         kept = nameless(region.osm, {w for r in region.routes if r["name"] for w in r["ways"]})
         ways, tags = shapely.STRtree(region.lines[kept]), [region.osm[i]["tags"] for i in kept]
-        trails = np.array([t["highway"] in ("path", "bridleway") and t.get("surface") not in PAVED for t in tags], dtype=bool)
+        trails = [t["highway"] in ("path", "bridleway") and t.get("surface") not in PAVED for t in tags]
         lines = [*lines, *(p for h in region.body["hikes"] if "paths" in h for p in network(h["paths"], ways))]
         # A park can lie on the border, and belongs to one region.
         known, every = {h["park"] for r in self.regions for h in r.body["hikes"] if "park" in h}, shapely.STRtree(region.lines)
@@ -527,31 +532,24 @@ class Proposals:
                 middle, printed = to_metres(shapely.Point(lon, lat)), _load(self.maps / f"{h['sheet']}.geojson")
                 lines += [p for f in printed if f["g"].dwithin(middle, km * 1000) for p in shapely.get_parts(f["g"])]
         self._add_networks(region, ways, lines, self.land)
-        self._add_networks(region, ways, lines, self._not_closed(region), trails)
-
-    def _not_closed(self, region: Region) -> shapely.STRtree:
-        """All land in and around the region but what is closed, in squares, as one large shape would be slow to work with."""
-        west, south, east, north = region.area.buffer(LONG).bounds
-        size = 5000
-        corners = [(x, y) for x in np.arange(west, east, size) for y in np.arange(south, north, size)]
-        found = []
-        for square in (shapely.box(x, y, x + size, y + size) for x, y in corners):
-            if region.area.dwithin(square, LONG):
-                found.append(shapely.difference(square, _land_of(square, self.closed)))
-        return shapely.STRtree(found)
+        trails = shapely.STRtree(ways.geometries[np.array(trails, dtype=bool)])
+        self._add_networks(region, ways, lines, shapely.STRtree([region.area.buffer(LONG)]), trails)
 
     def _add_networks(self, region: Region, ways: shapely.STRtree, lines: list, land: shapely.STRtree, trails=None) -> None:
-        """Adds the networks on this land. With `trails`, only those of which most ways are such, as land that may be private."""
+        """Adds the networks on this land. With `trails`, only those that are such for at least half, as they may be private."""
         found = []
-        for part, ridden in self._on_land(region, ways, land, trails):
+        for part, shut in self._on_land(region, ways, land):
             for wide in (None, 2 * EDGE, 0.8 * SNAP):  # the last is too narrow for any other path
-                outline, whole = self._outline(part, ridden, wide, ways, land)
+                outline, whole = self._outline(part, shut, wide, ways, land)
                 if shapely.difference(part, whole.buffer(2 * TOUCH)).length < 0.1 * part.length:
                     break
             else:
                 continue
             # Along the edge of the land, a path or the edge may be drawn a bit off. Most of it must be on the land.
-            if shapely.intersection(whole, _land_of(whole, land)).length > 0.5 * whole.length:
+            if shapely.intersection(whole, _land_of(whole, land)).length <= 0.5 * whole.length:
+                continue
+            # Asked of what a hike would have, as the rest of a network may be cut off.
+            if trails is None or shapely.intersection(whole, _land_of(whole, trails).buffer(TOUCH)).length >= 0.5 * whole.length:
                 found.append((whole, outline))
         used = {h["name"] for h in region.body["hikes"]}
         for whole, outline in sorted(found, key=lambda f: -f[0].length):
@@ -564,31 +562,28 @@ class Proposals:
                 self.add(region, name, place, may_be_private=OWNER_UNKNOWN if trails is not None else None, paths=outline)
                 lines.extend(shapely.get_parts(whole))
 
-    def _on_land(self, region: Region, ways: shapely.STRtree, land: shapely.STRtree, trails=None) -> list[tuple]:
-        """The networks of these ways that are long enough, and the ground of motor routes that was cut out of each.
+    def _on_land(self, region: Region, ways: shapely.STRtree, land: shapely.STRtree) -> list[tuple]:
+        """The networks of these ways that are long enough, and what was cut out of each: closed land and ground of motor routes.
 
-        Each is cut where the land ends too. With `trails`, which has a mark for each way, at least half of it has to be marked.
+        Each is cut where the land ends too.
         """
         # Asking each area for its paths is much faster than asking each path for its areas.
-        near = np.unique(ways.query(land.geometries, predicate="dwithin", distance=EDGE)[1])
-        lines = ways.geometries[near]
+        lines = ways.geometries[np.unique(ways.query(land.geometries, predicate="dwithin", distance=EDGE)[1])]
         pairs = shapely.STRtree(lines).query(lines, predicate="dwithin", distance=SNAP).T
         groups, found = defaultdict(list), []
-        for k, group in enumerate(groups_of(len(lines), pairs)):
-            groups[group].append(k)
-        length = shapely.length(lines)
+        for group, line in zip(groups_of(len(lines), pairs), lines, strict=True):
+            groups[group].append(line)
         for group in groups.values():
-            if trails is not None and length[group][trails[near[group]]].sum() < 0.5 * length[group].sum():
-                continue
-            whole = shapely.union_all(lines[group])
+            whole = shapely.union_all(group)
             if whole.length < NAMELESS or not region.area.intersects(whole):
                 continue
-            ridden = self._ridden(whole)
-            inside = _lines(shapely.difference(shapely.intersection(whole, _land_of(whole, land).buffer(EDGE)), ridden))
+            # A bit wider than the closed land, so that no rounding of an outline reaches into it.
+            shut = shapely.union(self._ridden(whole), _land_of(whole, self.closed).buffer(2 * TOUCH))
+            inside = _lines(shapely.difference(shapely.intersection(whole, _land_of(whole, land).buffer(EDGE)), shut))
             for part in pieces(dissolve(inside)) if inside else []:
                 middle = shapely.shortest_line(part, part.centroid).coords[0]
                 if part.length >= NAMELESS and region.area.intersects(shapely.Point(middle)):
-                    found.append((part, ridden))
+                    found.append((part, shut))
         return found
 
     def _ridden(self, lines):
@@ -603,8 +598,8 @@ class Proposals:
         both = shapely.multilinestrings(near), join(shapely.multilinestrings(near))
         return shapely.union_all([_beside(shapely.get_parts(shapely.line_merge(net)), shapely.boundary(band)) for net in both])
 
-    def _outline(self, part, ridden, wide: float | None, ways: shapely.STRtree, land: shapely.STRtree) -> tuple:
-        """An area around these lines as it is saved, without private land and motor routes, and what the build finds in it.
+    def _outline(self, part, shut, wide: float | None, ways: shapely.STRtree, land: shapely.STRtree) -> tuple:
+        """An area around these lines as it is saved, without private land and what is `shut`, and what the build finds in it.
 
         It has few corners, or keeps as close as `wide` to the lines.
         """
@@ -613,14 +608,14 @@ class Proposals:
         area = shapely.intersection(around, _land_of(around, land).buffer(EDGE))
         area = shapely.simplify(area, (wide or 2 * EDGE) / 8)
         for _ in range(5):  # once, but for a path that comes into the area only with its outline
-            area = shapely.get_parts(shapely.difference(area, ridden))
+            area = shapely.get_parts(shapely.difference(area, shut))
             area = shapely.union_all([p for p in area if p.geom_type == "Polygon" and p.intersects(part)])
             text = shapely.to_wkt(shapely.set_precision(to_degrees(area), 1e-5), rounding_precision=5)
             whole = shapely.MultiLineString(network(text, ways))
             if whole.is_empty:
                 break
-            ridden = self._ridden(whole)
-            if shapely.intersection(whole, ridden).length < SNAP:  # what rounding leaves at a crossing
+            shut = self._ridden(whole)
+            if shapely.intersection(whole, shut).length < SNAP:  # what rounding leaves at a crossing
                 return text, whole
         return "", shapely.MultiLineString()
 
