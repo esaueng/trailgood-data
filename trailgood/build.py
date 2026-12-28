@@ -232,6 +232,10 @@ def names_walkers(properties: dict) -> bool:
     return for_walkers(properties) or properties.get("HikingName") not in BLANK
 
 
+def is_closed(properties: dict) -> bool:
+    return closure_kind(properties.get("OpenClosedStatusNonmotor")) == "closed"
+
+
 def undrawn(features: list[dict]) -> list[dict]:
     """Closures and reroutes on foot that are listed without a line. They still say that some of the trail is closed."""
     found = [
@@ -462,13 +466,10 @@ class Build:
             for layer in ("dnr_closures", "dnr_reroutes")
         )
         stray = {i for h in self.hikes for x in h.get("leave_out", []) if "of" not in x for i in _numbers(x)}
-        # The trail layers list a few closures that the closure layer does not.
-        known = {f["p"]["GlobalID"] for f in self.closures} | stray
-        self.closures += [
-            f
-            for f in dnr_trails(self.cache, names_walkers)
-            if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed" and f["p"]["GlobalID"] not in known
-        ]
+        # The trail layers list a few closures that the closure layer does not. A line can be for walkers in only one of them.
+        for lines in (self.dnr, dnr_trails(self.cache, lambda p: names_walkers(p) and is_closed(p))):
+            known = {f["p"]["GlobalID"] for f in self.closures} | stray
+            self.closures += [f for f in lines if is_closed(f["p"]) and f["p"]["GlobalID"] not in known]
         self.usfs = [f for f in _load(self.cache / "usfs_trails.json") if f["p"]["trail_type"] == "TERRA"]
         # What the DNR lists for others, and not for walkers. The layers for riders do not say so. They also have
         # most of what is for walkers, with the same numbers as in the layers for them.

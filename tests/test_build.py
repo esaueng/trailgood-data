@@ -875,6 +875,19 @@ def test_a_closure_listed_for_nobody_counts_in_any_layer(hike, name, counts):
     assert access["closed_miles"] == pytest.approx(2000 / 1609.344 if counts else 0, abs=0.05)
 
 
+@pytest.mark.parametrize("other", [{}, CLOSED])
+@pytest.mark.parametrize("listed", [{}, {"dnr": ["A"], "draw": "OpenStreetMap"}])
+def test_two_layers_can_tell_different_things_about_a_line(hike, listed, other):
+    """One layer has it for walkers, and one for nobody. The closure counts, and counts once."""
+    osm, start = [way(1, (0, 0), (3000, 0), name="A")], dnr("A", (0, 0), (1000, 0))
+    closed = dnr("A", (1000, 0), (3000, 0), number=2, **CLOSED)
+    nobody = dnr("A", (1000, 0), (3000, 0), number=3, **other | {"Hiking": "No"})
+    for first, second in ((nobody, closed), (closed, nobody)):
+        found = hike({"osm": ["A"], **listed}, [start, first], osm, motorized=[second])
+        assert found["access"]["status"] == "partly_closed" and len(found["_sections"]) == 1
+        assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05)
+
+
 def test_a_closure_listed_for_nobody_does_not_divide_a_name(hike):
     nobody = CLOSED | {"Hiking": "No"}
     out = dnr("Oak And Elm", (0, 0), (9, 0), number=2, **CLOSED | {"ClosureReason": "Bridge out"})
