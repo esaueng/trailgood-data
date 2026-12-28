@@ -6,7 +6,8 @@ Official trail data and OpenStreetMap often disagree about where a trail goes, h
 This project combines them, compares them, and says plainly how far each hike can be trusted. It also builds one file
 per region with everything an app needs offline.
 
-Every trail the Michigan DNR and the Forest Service list for people on foot is a hike, or is skipped with a reason.
+Every trail the Michigan DNR and the Forest Service list for people on foot is a hike, or is skipped with a reason. So is a
+[trail that people share with riders](#trails-shared-with-riders).
 Trails and parks that only OpenStreetMap has are added when they are long enough to walk for their own sake, without
 those it marks as private or informal, or as made for motors or golf. Paths that have no name there are added where a
 mile or more of them hangs together on public land. They are named after the park, lake, island or village they are in
@@ -310,6 +311,18 @@ trail, or outside of the county. And it must be there instead of the trail: a br
 not settled.
 
 `sources_agree` is not proof. OpenStreetMap volunteers sometimes trace agency maps, so the two can share a mistake.
+
+### Trails shared with riders
+
+The DNR's map has some trails for bikes or horses only, though the DNR's own page about the trail lists hiking, and may even
+say which way hikers should go. The page decides: the trail counts as one for people on foot, and `remarks` says how much of it
+the map has for riders only. The line has to name that page. It stays out when
+
+- the DNR's map says that motor vehicles use it too,
+- it has a restriction of its own, such as "Single track mountain bike in summer",
+- or a sentence on the page says that hiking is not allowed, or that the trail is for riders only.
+
+Such a line is held to the same checks as any other, and its closures count.
 
 ## Fields worth knowing
 

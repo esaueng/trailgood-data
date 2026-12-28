@@ -2,25 +2,33 @@
   "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
   "claims": [
     {"hikes": ["bass-river-multiuse-equestrian-trail"], "miles": 5.1, "measures": "total", "record": "8200b92e-de14-49cd-85f8-8d077a959aa6", "quote": "The trail system spans 5.1 miles, combining a 3.8-mile single-track trail with a 1.3-mile shared gravel road"},
+    {"hikes": ["bass-river-multiuse-mountain-bike-trail"], "miles": 4.8, "measures": "total", "record": "662a17e4-f13f-4347-af3c-b2ecec3d49f2", "quote": "It offers 6.1 miles of trails, including a 4.8-mile single-track and a 1.3-mile shared gravel road"},
     {"hikes": ["beach-trail-yellow"], "miles": 0.75, "measures": "total", "record": "bede7e8e-a057-434b-899b-e6d1fe0db68d", "quote": "The .75-mile trail (one way) will take you over rolling terrain and through beautiful views of the forest floor"},
+    {"hikes": ["blue-trail-fort-custer-recreation-area"], "miles": 4, "measures": "total", "record": "d6eaa0b5-b7f3-480c-bbe3-8c67e5cd54ee", "quote": "The 4-mile Blue Trail is open to both horseback and mountain bike riders and considered moderately difficult"},
+    {"hikes": ["chief-cob-moo-sa-trail"], "miles": 7.5, "measures": "total", "record": "9087fa12-165b-473a-bb1e-5892c2b8580d", "quote": "the 7.5-mile Chief Cob-Moo-Sa Trail explore the park's diverse landscape"},
+    {"hikes": ["fort-custer-equestrian-trail"], "miles": 14, "measures": "total", "record": "223f4791-2441-473e-98eb-5bfee774c48c", "quote": "The Fort Custer Recreation Area Equestrian Trail encompasses a series of interconnected loops totaling about 14 miles"},
     {"hikes": ["golden-rod-loop"], "miles": 0.33, "measures": "total", "record": "7c9d64d2-7408-41e5-85a9-aaecd28d7f5e", "quote": "The Golden Rod Loop is .33 miles and wanders through the park's dune forests while giving visitors glimpses of majestic Lake Michigan"},
     {"hikes": ["grand-mere-dune-trail"], "miles": 0.5, "measures": "total", "record": "22d1677f-0f94-48e1-b93e-b368fe9b99fa", "quote": "The most direct route to Lake Michigan is this .5-mile (one way) sandy trail that traverses the north side of the park's large dune"},
     {"hikes": ["grand-mere-paved-trail"], "miles": 0.7, "measures": "total", "record": "5582a40d-aedf-463f-b817-b3945914bfed", "quote": "This .7-mile (one way) paved trail starts in the parking lot and heads along the west side of the park's large dune"},
+    {"hikes": ["green-trail-fort-custer-recreation-area"], "miles": 7, "measures": "total", "record": "a5393cce-5cbb-44ba-92ea-2455af689583", "quote": "The 7-mile Green Trail includes some technical sections and travels past Eagle Lake and several other streams"},
     {"hikes": ["gun-lake-trail"], "miles": 0.5, "measures": "total", "record": "266056ba-5633-45ee-a29e-699c178b418f", "quote": "The Gun Lake Trail is a short, 0.5-mile trail that connects the Gun Lake Campground with the day-use area"},
     {"hikes": ["homestead-trail"], "miles": 3, "measures": "total", "record": "ecef43d0-be82-407d-bf51-89aa2e9061f2", "quote": "The Homestead Trail is an approximately 3-mile route that climbs through the forested dunes and passes Lake Michigan"},
     {"hikes": ["kal-haven-trail-state-park"], "miles": 33.5, "measures": "total", "record": "da4cb163-310d-449e-9c77-e99d08a3ed78", "quote": "Stretching 33.5 miles between Kalamazoo and South Haven in southwest Michigan"},
     {"hikes": ["livingston-trail-red"], "miles": 1.25, "measures": "total", "record": "75141739-0252-4817-bc7f-dc30f170abb4", "quote": "The Livingston Trail is a 1.25-mile trail (one way) through dunes and forested area to the Lake Michigan shoreline"},
     {"hikes": ["mt-randall-trail"], "miles": 1.5, "measures": "total", "record": "e5a37f3e-7ef5-471a-8e31-4fbdf3dd5fce", "quote": "The 1.5-mile Mt"},
     {"hikes": ["north-trail-white"], "miles": 1.25, "measures": "total", "record": "69c4c0aa-61c5-4d65-8d6c-b8ab9bf47cf1", "quote": "The 1.25-mile trail (one way) will take you through a pine forest to the Lake Michigan shoreline"},
+    {"hikes": ["red-trail-fort-custer-recreation-area", "red-trail-crazy-beaver-segment"], "miles": 8.6, "measures": "total", "record": "a5393cce-5cbb-44ba-92ea-2455af689583", "quote": "The 8.6-mile Red Trail includes more difficult sections, but also encompasses easier bypasses for less experienced bicyclists"},
     {"hikes": ["sessions-lake-trail"], "miles": 3.5, "measures": "total", "record": "bc91197f-22f7-418b-982e-49b9d144f330", "quote": "Visitors will enjoy this 3.5-mile route through woods and grassy areas circling Sessions Lake"},
     {"hikes": ["south-trail-blue"], "miles": 2.75, "measures": "total", "record": "d9f07c7e-0206-4f17-9a15-f6654a46c5e3", "quote": "The 2.75-mile trail (one way) takes you to the Lake Michigan shoreline"},
     {"hikes": ["van-buren-spur-trail"], "miles": 4, "measures": "total", "record": "559ab2f0-e310-49e6-9c51-aa40063d467e", "quote": "Spur Trail, which offers a scenic, 4-mile paved route into the City of South Haven"},
     {"hikes": ["van-buren-trail-state-park"], "miles": 14, "measures": "total", "record": "c63e13da-f1cb-4039-aede-50fce1d2bd22", "quote": "Buren Trail State Park is a 14-mile, linear, multiuse trail that runs along a former"},
     {"hikes": ["warren-dunes-blue-jay-trail"], "miles": 0.75, "measures": "total", "record": "04b9cb08-f71d-42d5-a5eb-21b5ceaabfdf", "quote": "The .75-mile trail easily connects with the Red Squirrel (trail"},
     {"hikes": ["warren-dunes-nature-trail"], "miles": 1, "measures": "total", "record": "9b5d753f-93be-475d-a20f-ff6ee0e31a70", "quote": "This 1-mile trail follows a ridge that overlooks the Lake Michigan shoreline"},
-    {"hikes": ["yellow-birch-loop"], "miles": 1.2, "measures": "total", "record": "66dcbd5c-9c81-41f8-ba09-92000edf49b0", "quote": "The Yellow Birch Loop is 1.2 miles long and includes a well-known boardwalk that goes over a wetland area"}
+    {"hikes": ["yankee-springs-mountain-bike-trail"], "miles": 13, "measures": "total", "record": "04928416-f446-428c-b931-5c400c586221", "quote": "All 13 miles of looped trails are open to mountain biking"},
+    {"hikes": ["yellow-birch-loop"], "miles": 1.2, "measures": "total", "record": "66dcbd5c-9c81-41f8-ba09-92000edf49b0", "quote": "The Yellow Birch Loop is 1.2 miles long and includes a well-known boardwalk that goes over a wetland area"},
+    {"hikes": ["yellow-trail-fort-custer-recreation-area"], "miles": 5, "measures": "total", "record": "a5393cce-5cbb-44ba-92ea-2455af689583", "quote": "The 5-mile Yellow Trail is for beginner mountain bikers"}
   ],
   "left_out": [
-    {"hike": "yankee-springs-equestrian-trail", "why": "The page describes loops that the DNR lists for riders only."}
+    {"hike": "yankee-springs-equestrian-trail", "why": "The page gives the shortest and the longest of its loops, not the length of the trail."}
   ]
 }

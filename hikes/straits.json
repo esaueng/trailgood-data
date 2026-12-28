@@ -178,6 +178,7 @@
     {"id": "spruce-trail", "name": "Spruce Trail", "place": "Young State Park", "dnr": ["Young Spruce Trail"], "about": "767cd8a0-4ddb-4d89-bf09-b9e1fb8c2d1c"},
     {"id": "squirrel-catcher", "name": "Squirrel Catcher", "place": "Melvin Family Hiking and Biking Trails", "osm": ["Squirrel Catcher"], "near": [-84.5958, 45.506, 0.1]},
     {"id": "stoney-creek-equestrian-trail", "name": "Stoney Creek Equestrian Trail", "place": "State forest, Cheboygan County", "dnr": ["Stoney Creek Equestrian Trail"]},
+    {"id": "stoney-creek-equestrian-trails", "name": "Stoney Creek Equestrian Trails", "place": "State forest, Cheboygan County", "dnr": ["Stoney Creek Equestrian Trails"], "about": "92d7329a-7843-4e3c-b505-94f87f8ecbee"},
     {"id": "stream-trail", "name": "Stream Trail", "place": "Maplehurst Natural Area", "osm": ["Stream Trail"], "near": [-85.328, 44.9469, 0.1]},
     {"id": "sturgeon-bay-trail", "name": "Sturgeon Bay Trail", "place": "Wilderness State Park", "dnr": ["Wilderness Sturgeon Bay Trail"], "osm": ["Sturgeon Bay Trail"], "near": [-84.9371, 45.7365, 4.2], "about": "e2f4f4b3-70f3-41a1-bf01-588439c73521"},
     {"id": "sturgeon-river-nature-preserve-loop", "name": "Sturgeon River Nature Preserve Loop", "place": "Otsego County", "osm": ["Sturgeon River Nature Preserve Loop"], "near": [-84.5982, 45.1109, 0.1]},

@@ -10,7 +10,7 @@ import shapely.affinity
 from made_up import ORIGIN, dnr, line, way
 
 from trailgood import build as module
-from trailgood.build import Build, shared_by, stands_for
+from trailgood.build import Build, official_lines, shared_by, stands_for
 from trailgood.geometry import to_metres
 from trailgood.osm import FORMAT, walkable
 from trailgood.output import report
@@ -27,7 +27,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>"):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -59,7 +59,7 @@ def hike(tmp_path, monkeypatch):
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
         body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
-        places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text}}]
+        places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text, "ActivitiesTags": tags}}]
         write(".cache/dnr_places.json", {"retrieved": "2025-12-31", "features": places})
         build = Build(tmp_path, "r")
         hikes = build.run()
@@ -146,16 +146,153 @@ def test_a_part_for_riders_only_is_left_out_and_said(hike, kind):
     assert not both["remarks"] and both["trail_miles"] == pytest.approx(3000 / 1609.344, abs=0.01)
 
 
+SHARED = {"RecreationSearchTrailID": "d", "SpecialRestrictionType": "-1"}  # on the DNR's page that lists hiking
+
+
+@pytest.mark.parametrize("layers", ["biking", "equestrian", "both"])
+def test_a_line_for_riders_counts_where_its_page_lists_hiking(hike, tmp_path, layers):
+    names = {"biking": "BikingName", "equestrian": "EquestrianName"}
+    lines = {k: [ridden((1000, 0), (3000, 0), **SHARED, **{n: "A"})] for k, n in names.items() if layers in (k, "both")}
+    said = {"biking": "bikes", "equestrian": "horses", "both": "bikes or horses"}[layers]
+    for trails, length in (([dnr("A", (0, 0), (1000, 0))], 3000), ([], 2000)):  # the rest of a trail, or all of it
+        found = hike({"dnr": ["A"]}, trails, [way(1, (0, 0), (3000, 0))], **lines, tags="Equestrian, Hiking")
+        assert found["trail_miles"] == pytest.approx(length / 1609.344, abs=0.01) and found["confidence"] == "sources_agree"
+        assert found["remarks"] == [f"The DNR's map has 1.2 mi of this trail for {said} only. Its page about the trail lists hiking too"]
+        assert found["access"]["status"] == "no_closure_listed"
+    assert len(official_lines(tmp_path / ".cache")) == len(lines)  # the paths around them are kept too
+    # The layers for riders have most lines for walkers too, under the same number.
+    walked = dnr("A", (1000, 0), (3000, 0), **SHARED)
+    same = {k: [ridden((1000, 0), (3000, 0), **{names[k]: "A"}, **SHARED, GlobalID=walked["properties"]["GlobalID"])] for k in lines}
+    assert not hike({"dnr": ["A"]}, [walked], **same)["remarks"]
+
+
+@pytest.mark.parametrize(
+    ("page", "line"),
+    [
+        ({"tags": "Equestrian, Snowshoeing"}, {}),
+        ({"tags": None}, {}),
+        ({"text": "A trail for all.<br>Hiking is not allowed here in May."}, {}),
+        ({"text": "It is closed to hikers."}, {}),
+        ({"text": "A loop. This trail is open to mountain bikes only."}, {}),
+        ({}, {"RecreationSearchTrailID": "Unspecified"}),
+        ({}, {"TrailUseCategory": "Multi Use Motorized Nonmotorized"}),
+        ({}, {"SpecialRestrictionType": "Single track mountain bike in summer. No winter biking."}),
+    ],
+)
+def test_a_line_for_riders_stays_out_without_a_word_about_hiking(hike, tmp_path, page, line):
+    more = [ridden((1000, 0), (3000, 0), **SHARED | {"EquestrianName": "A"} | line)]
+    found = hike({"dnr": ["A"]}, [dnr("A", (0, 0), (1000, 0))], equestrian=more, **page)
+    assert found["trail_miles"] == pytest.approx(1000 / 1609.344, abs=0.01)
+    assert found["remarks"] == ["The DNR lists 1.2 mi more of this trail for bikes or horses only. It is left out"]
+    assert len(official_lines(tmp_path / ".cache")) == 1
+
+
+@pytest.mark.parametrize(
+    ("sentence", "out"),
+    [
+        ("No hikers, please.", True),
+        ("Foot traffic is prohibited.", True),
+        ("For equestrian use only.", True),
+        ("This bike-only loop is steep, so take care.", True),
+        ("Bikes only!", True),
+        ("The loop is only open to horseback riders.", True),
+        ("Only mountain bikes are allowed here.", True),
+        ("The trail is reserved for equestrians.", True),
+        ("It is used exclusively for biking.", True),
+        ("This loop is restricted to experienced mountain bikers.", True),
+        ("The hilly loop is reserved for the use of advanced and expert mountain bike riders", True),
+        ("This loop is reserved for equestrians as posted at the trailhead.", True),
+        ("The loop is reserved for equestrian trail use.", True),
+        ("Bikers only ride clockwise.", False),
+        ("Horses are only permitted on designated equestrian trails.", False),  # the DNR's page about Ionia
+        ("Horses are restricted to designated equestrian trails.", False),
+        ("Horseback riding is limited to the equestrian trails.", False),
+        ("This trail is open to mountain bikes only; hikers should use the adjacent trail.", True),
+        ("Mountain bikes only, so hikers beware.", True),
+        ("Hikers are asked to use another trail.", True),
+        ("Hiking on the loop is discouraged.", True),
+        ("Hikers should go against the bikes and use caution.", False),
+        ("Mountain biking is open on the first loop only.", False),
+        ("The trail is open to hikers and bikers only.", False),
+        ("Foot traffic travels the opposite direction.", False),
+    ],
+)
+def test_which_sentences_keep_walkers_out(sentence, out):
+    assert module.keeps_walkers_out(sentence) is out
+
+
+def test_no_word_against_hiking_is_found_where_there_is_none(hike):
+    text = "Hiking is also permitted, so hikers should go against the bikes. No fee. Not flat. Closed at night! Foot traffic goes left."
+    found = hike({"dnr": ["A"]}, equestrian=[ridden((0, 0), (2000, 0), EquestrianName="A", **SHARED)], text=text)
+    assert found["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
+
+
+@pytest.mark.parametrize(("tags", "counts"), [("Hiking", True), ("Equestrian", False)])
+@pytest.mark.parametrize("line", [True, False])
+@pytest.mark.parametrize("layer", ["closures", "equestrian"])
+def test_a_closure_of_a_line_for_riders_counts_where_its_page_lists_hiking(hike, tags, counts, layer, line):
+    """The DNR lists it with neither hiking nor a name for walkers."""
+    names, osm = SHARED | {"EquestrianName": "A"}, [way(1, (0, 0), (3000, 0), name="A")]
+    closed = dnr("A", (1000, 0), (3000, 0), number=2, **CLOSED | names | {"Hiking": "No", "HikingName": "-1"})
+    if layer == "equestrian":
+        closed = ridden((1000, 0), (3000, 0), **names | CLOSED)
+    if not line:
+        closed["geometry"] = None
+    found = hike({"osm": ["A"], "dnr": ["A"], "draw": "OpenStreetMap"}, [dnr("A", (0, 0), (1000, 0))], osm, tags=tags, **{layer: [closed]})
+    assert found["access"]["status"] == ("partly_closed" if counts else "no_closure_listed")
+    if counts and line:
+        assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05)
+
+
+def test_a_closure_that_one_of_two_layers_for_riders_has(hike):
+    """Both have the line, and one says that it is closed. It counts, and counts once, whatever number the DNR gives it where."""
+    names, osm = SHARED | {"GlobalID": "{x}", "BikingName": "A", "EquestrianName": "A"}, [way(1, (0, 0), (3000, 0), name="A")]
+    points, trails = [(1000, 0), (3000, 0)], [dnr("A", (0, 0), (1000, 0))]
+    is_open, shut = ridden(*points, **names, number=2), ridden(*points, **names | CLOSED, number=3)
+    listed = dnr("A", *points, number=4, **CLOSED | names | {"Hiking": "No", "HikingName": "-1"})
+    both = [{"biking": [is_open], "equestrian": [shut]}, {"biking": [shut], "equestrian": [is_open]}]
+    for layers in (*both, {"equestrian": [shut], "closures": [listed]}, both[0] | {"closures": [listed]}):
+        for definition in ({"dnr": ["A"]}, {"osm": ["A"]}):
+            found = hike(definition, trails, osm, **layers)
+            assert found["access"]["status"] == "partly_closed" and len(found["_sections"]) == 1
+            assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05)
+
+
+@pytest.mark.parametrize("differs", ["GlobalID", "OBJECTID", "both", "line"])
+def test_one_closure_in_two_layers(hike, differs):
+    """The same line with either number alike is one. Otherwise there are two."""
+    p, points = {"GlobalID": "{x}", "OBJECTID": 2} | CLOSED, [(1000, 0), (3000, 0)]
+    other = p | {k: v for k, v in {"GlobalID": "{y}", "OBJECTID": 3}.items() if differs in (k, "both")}
+    moved = [(1000, 0), (2900, 0)] if differs == "line" else points
+    found = hike({"dnr": ["A"]}, [dnr("A", (0, 0), (1000, 0)), dnr("A", *points, **p)], closures=[dnr("A", *moved, **other)])
+    assert len(found["_sections"]) == (2 if differs in ("both", "line") else 1)
+
+
+def test_a_line_that_people_and_riders_share_is_still_no_part_of_another_trail(hike):
+    """OpenStreetMap's name goes on along it. The DNR knows the line, under another name."""
+    osm, trails = [way(1, (0, 0), (5000, 0), name="Oak")], [dnr("A", (0, 0), (3000, 0))]
+    shared = [ridden((3000, 0), (5000, 0), EquestrianName="B", **SHARED)]
+    found = hike({"dnr": ["A"], "osm": ["Oak"]}, trails, osm, equestrian=shared)
+    assert not found["issues"] and "1.2 mi more" in found["remarks"][0]
+    # Where both maps draw the trail, it goes along that line, as it is open to walkers.
+    assert hike(BOTH, trails, osm, equestrian=shared)["trail_miles"] == pytest.approx(5000 / 1609.344, abs=0.03)
+
+
+def test_a_partner_trail_keeps_its_own_name(hike):
+    line = dnr(None, (0, 0), (2000, 0), Hiking="Hiking Permissible", TrailNamePrimary="A", BikingName="A Bike Route")
+    assert hike({"dnr": ["A"]}, partner=[line])["trail_miles"] == pytest.approx(2000 / 1609.344, abs=0.01)
+
+
 def test_a_published_length_can_count_what_only_riders_may_use(hike):
     about = {"RecreationSearchTrailID": "d"}
     trails, claim = [dnr("A", (0, 0), (3000, 0), **about)], {"hikes": ["h"], "miles": 5, "measures": "total", "record": "d", "quote": "5 miles"}
     rest = [(3000, 0), (8000, 0)]
-    found = hike({"dnr": ["A"]}, trails, equestrian=[ridden(*rest, EquestrianName="A", **about)], claims=[claim])
+    found = hike({"dnr": ["A"]}, trails, equestrian=[ridden(*rest, EquestrianName="A", **about)], claims=[claim], tags="Equestrian")
     assert found["published"][0]["agrees"] and not found["issues"] and "3.1 mi more" in found["remarks"][0]
     # Not when the DNR describes them elsewhere, and not when they are another trail.
     elsewhere = {"EquestrianName": "A", "RecreationSearchTrailID": "e"}, {"EquestrianName": "B", **about}
     for more in (*({"equestrian": [ridden(*rest, **x)]} for x in elsewhere), {"trails": [*trails, dnr("B", *rest, **about)]}):
-        found = hike({"dnr": ["A"]}, **({"trails": trails, "claims": [claim]} | more))
+        found = hike({"dnr": ["A"]}, **({"trails": trails, "claims": [claim], "tags": "Equestrian"} | more))
         assert found["issues"] == ["Published length is 5 mi but we measure 1.9 mi (the DNR's own description)"]
 
 

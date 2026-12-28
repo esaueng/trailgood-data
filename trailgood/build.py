@@ -54,7 +54,8 @@ ROUGH = 200.0  # m: how far an agency's rough line may be from a trail that a co
 APART = 3000.0  # m: longest way along other open paths and roads between two parts of one trail
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
 DNR_LAYERS = ("dnr_hiking", "dnr_partner", "dnr_hunter", "dnr_rail")
-RIDDEN = ("dnr_biking", "dnr_equestrian")
+RIDDEN = {"dnr_biking": "BikingName", "dnr_equestrian": "EquestrianName"}
+RIDERS = {"dnr_biking": "bikes", "dnr_equestrian": "horses"}
 BLANK = {None, "", "-1", "Unspecified", "No"}
 
 
@@ -227,21 +228,59 @@ def for_walkers(properties: dict) -> bool:
     return properties.get("Hiking", "Hiking") in ("Hiking", "Hiking Permissible")
 
 
-def names_walkers(properties: dict) -> bool:
+def names_walkers(properties: dict, shared: set[str] = frozenset()) -> bool:
     """Whether a closure or reroute is of a trail for people on foot. While one is closed, the DNR can list it for nobody. It keeps its name."""
-    return for_walkers(properties) or properties.get("HikingName") not in BLANK
+    return for_walkers(properties) or properties.get("HikingName") not in BLANK or is_shared(properties, shared)
 
 
 def is_closed(properties: dict) -> bool:
     return closure_kind(properties.get("OpenClosedStatusNonmotor")) == "closed"
 
 
-def undrawn(features: list[dict]) -> list[dict]:
+def keeps_walkers_out(sentence: str) -> bool:
+    """Whether a page says that a trail is not for people on foot, or only for riders. In doubt it does: then nothing is added."""
+    walkers, riders = r"\b(?:hik|walk|foot|pedestrian)", r"\b(?:bik|bicycl|cycl|horse|rider|riding|equestrian)\w*\b"
+    against = (
+        rf"\b(?:no|not|never|closed|prohibited|forbidden|discouraged)\b.*{walkers}",
+        rf"{walkers}.*\b(?:not|never|prohibited|forbidden|discouraged|instead)\b",
+        rf"{walkers}.*\buse\b.*\b(?:other|another|adjacent|separate|different)\b",
+    )
+    only = (
+        rf"{riders}(?:[ -]\w+)?[ -]only\s*(?:[.!]|$)|{riders}-only\b",
+        rf"\bonly (?:for|open to|used by|allows?|permits?)\b.*{riders}",
+        rf"\bonly (?:mountain )?{riders} (?:are|is|may|can)\b",
+        # Where riders may go says nothing about others: "Horses are restricted to designated equestrian trails."
+        rf"\b(?:exclusively|solely|reserved|restricted|limited) (?:for|to)\b.*{riders}(?! (?:trails|paths|routes|loops|areas)\b)",
+    )
+    # "For bikes only; hikers should ..." are two things. "Open to hikers and bikers only" is one.
+    parts = [p for p in re.split(r"[,;:()]| - |[\u2013\u2014]", sentence) if not re.search(walkers, p, re.IGNORECASE)]
+    return any(re.search(said, sentence, re.IGNORECASE) for said in against) or any(
+        re.search(said, p, re.IGNORECASE) for said in only for p in parts
+    )
+
+
+def shared_pages(cache: Path) -> set[str]:
+    """The DNR's pages about trails that list hiking, and whose text does not take that back."""
+    pages = [f["properties"] for f in json.loads((cache / "dnr_places.json").read_text())["features"]]
+    listed = [p for p in pages if "Hiking" in (p.get("ActivitiesTags") or "").split(", ")]
+    return {p["ID"] for p in listed if not any(map(keeps_walkers_out, re.split(r"(?<=[.!?])\s+", description(p))))}
+
+
+def is_shared(properties: dict, shared: set[str]) -> bool:
+    """Whether the DNR's page about a trail says that people hike there, though its map has the line only for riders.
+
+    That does not go for a line with a restriction of its own, such as "Single track mountain bike in summer".
+    """
+    plain = properties.get("TrailUseCategory") == "Nonmotorized" and properties.get("SpecialRestrictionType") in BLANK
+    return plain and properties.get("RecreationSearchTrailID") in shared
+
+
+def undrawn(features: list[dict], shared: set[str] = frozenset()) -> list[dict]:
     """Closures and reroutes on foot that are listed without a line. They still say that some of the trail is closed."""
     found = [
         _named(f["properties"])
         for f in features
-        if names_walkers(f["properties"])
+        if names_walkers(f["properties"], shared)
         and not _is_drawn(f)
         and closure_kind(f["properties"].get("OpenClosedStatusNonmotor"))
     ]
@@ -398,26 +437,49 @@ def _without(own, cut) -> tuple:
 
 
 def _named(properties: dict) -> dict:
-    """The hunter and partner trails keep their names in other fields."""
+    """The hunter and partner trails keep their names in other fields, and so do those for riders."""
     if properties.get("HikingName") not in BLANK:
         return properties
-    return properties | {"HikingName": next((properties[k] for k in ("HunterWalkingName", "TrailNamePrimary") if properties.get(k) not in BLANK), None)}
+    ridden = " And ".join(dict.fromkeys(properties[k] for k in RIDDEN.values() if properties.get(k) not in BLANK))
+    listed = properties.get("Hiking", "No") != "No"
+    names = (properties.get("HunterWalkingName"), None if listed else ridden, properties.get("TrailNamePrimary"))
+    return properties | {"HikingName": next((name for name in names if name not in BLANK), None)}
 
 
-def dnr_trails(cache: Path, counts=for_walkers) -> list[dict]:
-    """Every line the DNR lists for people on foot. One line can be in several of its layers."""
+def dnr_trails(cache: Path, closed: bool = False) -> list[dict]:
+    """Every line the DNR lists for people on foot, or only the `closed` ones. One line can be in several of its layers."""
+
+    def counts(p: dict) -> bool:
+        return is_closed(p) and names_walkers(p) if closed else for_walkers(p)
+
     found, seen = [], set()
     for layer in DNR_LAYERS:
         new = [f for f in _load(cache / f"{layer}.json") if counts(f["p"]) and f["p"]["GlobalID"] not in seen]
         found += [{"p": _named(f["p"]), "g": f["g"]} for f in new]
         seen |= {f["p"]["GlobalID"] for f in new}
-    return found
+    shared, ridden = shared_pages(cache), {}
+    for layer, field in RIDDEN.items():
+        for f in _load(cache / f"{layer}.json"):
+            if f["p"]["GlobalID"] not in seen and is_shared(f["p"], shared) and (is_closed(f["p"]) or not closed):
+                line = ridden.setdefault(f["p"]["GlobalID"], {"p": f["p"] | {"riders": []}, "g": f["g"]})
+                line["p"] |= {field: f["p"][field], "riders": [*line["p"]["riders"], RIDERS[layer]]}
+    return found + [{"p": _named(f["p"]), "g": f["g"]} for f in ridden.values()]
 
 
 def official_lines(cache: Path) -> list:
     """Every line that an agency draws a trail with, in degrees."""
-    layers = [json.loads((cache / f"{name}.json").read_text())["features"] for name in (*DNR_LAYERS, "usfs_trails")]
-    return [shape(f["geometry"]) for features in layers for f in features if _is_drawn(f)]
+    shared, found = shared_pages(cache), []
+    for name in (*DNR_LAYERS, *RIDDEN, "usfs_trails"):
+        features = json.loads((cache / f"{name}.json").read_text())["features"]
+        found += [f for f in features if _is_drawn(f) and (name not in RIDDEN or is_shared(f["properties"], shared))]
+    return [shape(f["geometry"]) for f in found]
+
+
+def _same_segment(one: tuple[str, dict], other: tuple[str, dict]) -> bool:
+    """Whether two closures, or two reroutes, are of one segment: the same line, with the same number of either kind."""
+    (kind, a), (kind_too, b) = one, other
+    alike = any(a["p"].get(k) == b["p"].get(k) is not None for k in ("OBJECTID", "GlobalID"))
+    return kind == kind_too and alike and a["g"].wkb == b["g"].wkb
 
 
 def _numbers(entry: dict) -> list[str]:
@@ -460,25 +522,28 @@ class Build:
         self.claims = [self._cited(c) for c in claims["claims"]]
         self.told = [x for x in claims.get("left_out", []) if "remark" in x]
         self.reviews = {(r["hike"], r["digest"]) for r in read("reviews")["reviews"]}
-        self.dnr = dnr_trails(self.cache)
+        self.dnr, shared = dnr_trails(self.cache), shared_pages(self.cache)
         self.closures, self.reroutes = (
-            [{"p": _named(f["p"]), "g": f["g"]} for f in _load(self.cache / f"{layer}.json") if names_walkers(f["p"])]
+            [{"p": _named(f["p"]), "g": f["g"]} for f in _load(self.cache / f"{layer}.json") if names_walkers(f["p"], shared)]
             for layer in ("dnr_closures", "dnr_reroutes")
         )
         stray = {i for h in self.hikes for x in h.get("leave_out", []) if "of" not in x for i in _numbers(x)}
         # The trail layers list a few closures that the closure layer does not. A line can be for walkers in only one of them.
-        for lines in (self.dnr, dnr_trails(self.cache, lambda p: names_walkers(p) and is_closed(p))):
+        for lines in (self.dnr, dnr_trails(self.cache, closed=True)):
             known = {f["p"]["GlobalID"] for f in self.closures} | stray
             self.closures += [f for f in lines if is_closed(f["p"]) and f["p"]["GlobalID"] not in known]
         self.usfs = [f for f in _load(self.cache / "usfs_trails.json") if f["p"]["trail_type"] == "TERRA"]
         # What the DNR lists for others, and not for walkers. The layers for riders do not say so. They also have
         # most of what is for walkers, with the same numbers as in the layers for them.
-        walked = {f["p"]["GlobalID"] for f in self.dnr}
+        walked = {f["p"]["GlobalID"] for f in self.dnr if "riders" not in f["p"]}
         rail = [f for f in _load(self.cache / "dnr_rail.json") if f["p"].get("Snowmobile") == "Snowmobile" and not for_walkers(f["p"])]
         ridden = {f["p"]["GlobalID"]: f for layer in RIDDEN for f in _load(self.cache / f"{layer}.json") if f["p"]["GlobalID"] not in walked}
         self.others = {"snowmobiles": [f["g"] for f in rail], "bikes or horses": [f["g"] for f in ridden.values()]}
         self.others_tree = shapely.STRtree([g for lines in self.others.values() for g in lines])
-        self.ridden = [({f["p"].get("BikingName"), f["p"].get("EquestrianName")} - BLANK, f) for f in ridden.values()]
+        # What is left without the lines where the DNR's own page lists hiking too.
+        ridden = [f for f in ridden.values() if not is_shared(f["p"], shared)]
+        self.not_walked = shapely.STRtree([f["g"] for f in (*rail, *ridden)])
+        self.ridden = [({f["p"].get("BikingName"), f["p"].get("EquestrianName")} - BLANK, f) for f in ridden]
         osm = json.loads((local / "osm.json").read_text())
         if osm.get("format") != FORMAT:
             raise RuntimeError(f"Another version made .cache/{region_id}/osm.json. Run `python -m trailgood fetch` first.")
@@ -537,9 +602,14 @@ class Build:
         self.terrain = Terrain(local / "terrain.pmtiles")
         downloads = {
             name: json.loads((self.cache / f"{name}.json").read_text())
-            for name in (*DNR_LAYERS, "dnr_closures", "dnr_reroutes", "usfs_trails", *(f"also_{key}" for key in ALSO))
+            for name in (*DNR_LAYERS, *RIDDEN, "dnr_closures", "dnr_reroutes", "usfs_trails", *(f"also_{key}" for key in ALSO))
         }
-        self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
+        self.undrawn = [
+            p
+            for name, d in downloads.items()
+            if name.startswith("dnr_")
+            for p in undrawn([f for f in d["features"] if name not in RIDDEN or is_shared(f["properties"], shared)], shared)
+        ]
         named = [p for p in [*(f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]), *self.undrawn] if p.get("HikingName")]
         # The name of a closure that is listed for nobody must not divide the name of a trail.
         self.stands_for = stands_for({p["HikingName"] for p in named}, {p["HikingName"] for p in named if for_walkers(p)})
@@ -700,7 +770,7 @@ class Build:
     def _for_walkers(self, own) -> tuple:
         """OpenStreetMap's lines for a trail without what the DNR lists for others only. Such a trail may still cross one."""
         paths = own[0]
-        near = self.others_tree.geometries[np.unique(self.others_tree.query(paths, predicate="dwithin", distance=NEAR)[1])]
+        near = self.not_walked.geometries[np.unique(self.not_walked.query(paths, predicate="dwithin", distance=NEAR)[1])]
         listed = shapely.intersection(shapely.union_all(paths), shapely.union_all(shapely.buffer(near, NEAR)))
         return _without(own, [p for p in _stretches(listed) if p.length > LINK])
 
@@ -1245,6 +1315,10 @@ class Build:
                 else:
                     issues.append(shows)
 
+        if shared := [f for f in dnr if "riders" in f["p"]]:
+            users = " or ".join(sorted({kind for f in shared for kind in f["p"]["riders"]}))
+            if (ridden := covered(whole, [f["g"] for f in shared], NEAR if drawn_by_osm else TOUCH) * total) >= 0.05:
+                remarks.append(f"The DNR's map has {ridden:.1f} mi of this trail for {users} only. Its page about the trail lists hiking too")
         for users, more in listed.items():
             if more > 0.2:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
@@ -1359,14 +1433,13 @@ class Build:
         said = [f["p"] for f in shut + detours] + lost
         notes = sorted({" ".join(p["PublicComments"].split()) for p in said if p.get("PublicComments")})
         sections, placed, on, loose = [], not lost, [], []
-        # The DNR lists the same segment in its trail layer and its closure layer. Its number alone does not say
-        # so, as two layers could number different segments alike.
-        every = {
-            (kind, f["p"]["OBJECTID"], f["g"].wkb): f
-            for kind, fs in (("closed", shut), ("reroute", detours))
-            for f in fs
-        }
-        for (kind, _, _), f in sorted(every.items(), key=lambda x: x[0]):
+        # The DNR lists the same segment in its trail layer and its closure layer. One of its two numbers for it does
+        # not say so alone, as two layers could number different segments alike.
+        every = []
+        for listed_as in [("closed", f) for f in shut] + [("reroute", f) for f in detours]:
+            again = [k for k, other in enumerate(every) if _same_segment(other, listed_as)]
+            every = [x for k, x in enumerate(every) if k not in again] + [listed_as]
+        for kind, f in sorted(every, key=lambda x: (x[0], x[1]["p"]["OBJECTID"], x[1]["g"].wkb)):
             found = along(whole, f["g"])
             placed &= found is not None
             line = f["g"] if found is None else found
