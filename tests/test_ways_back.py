@@ -177,6 +177,16 @@ def test_a_junction_in_the_middle_of_a_closure_does_not_open_it():
         assert metres(back(*roads, around, shut=shut)) == 1600
 
 
+def test_the_step_from_the_trail_to_the_road_is_not_closed_either():
+    # An agency's line can end some metres from the road.
+    road = way((1000, -24), (1000, -324), (0, -324), (0, -24))
+    assert metres(back(road, source="Michigan DNR")) == 1650
+    for x in (0, 1000):
+        for shut in ([(x, -4), (x, -20)], [(x, -8), (x, -14)], [(x, -18), (x, -30)]):
+            assert back(road, source="Michigan DNR", shut=[shut]) is None
+        assert back(road, source="Michigan DNR", shut=[[(x - 300, -10), (x + 300, -10)]])  # it only crosses the step
+
+
 def test_a_junction_in_the_middle_of_a_private_stretch_does_not_open_it():
     link, side = way((1000, 0), (1000, -48), (1000, -90), highway="path"), way((1000, -48), (1200, -48), highway="path")
     road, private = way((1000, -90), (0, -90), (0, 0)), hike((1000, -40), (1000, -56), private="No owner is known")

@@ -164,15 +164,20 @@ def _astray(taken: list[tuple], whole, kinds, ends: list, trail, band, most: flo
 
     A place where lines meet can cut in two what is closed, what is private, or what goes along the trail.
     """
+    lines = [shapely.LineString(e[3].coords[::heading]) for e, heading in taken]
+    # Each edge has less than SNAP of it, or it would be barred. Whoever goes through one half of it can only go on through the
+    # other, or turns off in the middle of it.
+    tips = [([a[0], b[0]], [*_tail(x, SNAP), *_head(y, SNAP)]) for (a, b), (x, y) in zip(pairwise(taken), pairwise(lines), strict=True)]
+    # The steps between the ends of the trail and the lines are on no edge.
+    if ends[0].distance(shapely.Point(lines[0].coords[0])) > TOUCH:
+        tips.append(([taken[0][0]], [*ends[0].coords, *_head(lines[0], 2 * SNAP)]))
+    if ends[1].distance(shapely.Point(lines[-1].coords[-1])) > TOUCH:
+        tips.append(([taken[-1][0]], [*_tail(lines[-1], 2 * SNAP), *ends[1].coords]))
     wrong = []
-    for (a, x), (b, y) in pairwise(taken):
-        # Each has less than SNAP of it, or it would be barred. Whoever goes through one half of it can only go on through the other,
-        # or turns off in the middle of it.
-        before, after = shapely.LineString(a[3].coords[::x]), shapely.LineString(b[3].coords[::y])
-        both = [*substring(before, max(before.length - SNAP, 0), before.length).coords, *substring(after, 0, SNAP).coords]
-        kind = next((k for k in (kinds[a[0]], kinds[b[0]]) if k not in ("path", "trail")), "path")
-        if barred(kind, shapely.LineString(both)):
-            wrong += [a, b]
+    for edges, coords in tips:
+        kind = next((k for e in edges if (k := kinds[e[0]]) not in ("path", "trail")), "path")
+        if barred(kind, shapely.LineString(coords)):
+            wrong += edges
     if wrong:
         return wrong
     own = shapely.get_parts(trail).tolist()
@@ -185,6 +190,14 @@ def _astray(taken: list[tuple], whole, kinds, ends: list, trail, band, most: flo
             far = [(shapely.distance(shapely.multilinestrings(p), ends).min() if p else -1, e) for e, p in parts]
             return [max(far, key=lambda x: x[0])[1]]
     return []
+
+
+def _head(line, metres: float):
+    return substring(line, 0, metres).coords
+
+
+def _tail(line, metres: float):
+    return substring(line, max(line.length - metres, 0), line.length).coords
 
 
 def _lines(geometry) -> list:
