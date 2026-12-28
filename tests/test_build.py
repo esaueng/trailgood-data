@@ -852,6 +852,57 @@ def test_no_way_between_parts_follows_a_closure(hike, listed):
     assert round_it == ["The trail is in 2 separate parts. Between them: 800 m along roads"]
 
 
+@pytest.mark.parametrize(("name", "counts"), [("A", True), ("Elm", True), ("-1", False), (None, False)])
+@pytest.mark.parametrize("line", [True, False])
+def test_a_closure_listed_for_nobody_counts_where_it_names_a_trail_for_walkers(hike, name, counts, line):
+    """While a trail is closed, the DNR can say "No" for every use of it, and leave it out of the trails for walkers."""
+    trails, osm = [dnr("A", (0, 0), (1000, 0)), dnr("Elm", (0, 900), (900, 900), number=3)], [way(1, (0, 0), (3000, 0), name="A")]
+    closed = dnr("A", (1000, 0), (3000, 0), number=2, **CLOSED | {"Hiking": "No", "Biking": "No", "HikingName": name})
+    if not line:
+        closed["geometry"] = None
+        counts = name == "A"  # Elm does not come near, and without a line nobody knows where on Elm it is
+    found = hike({"osm": ["A"], "dnr": ["A"], "draw": "OpenStreetMap"}, trails, osm, closures=[closed])
+    assert found["access"]["status"] == ("partly_closed" if counts else "no_closure_listed")
+    if counts and line:
+        assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05) and found["access"]["sections_placed"]
+
+
+@pytest.mark.parametrize(("name", "counts"), [("A", True), ("-1", False)])
+def test_a_closure_listed_for_nobody_counts_in_any_layer(hike, name, counts):
+    closed = dnr("A", (1000, 0), (3000, 0), number=2, **CLOSED | {"Hiking": "No", "HikingName": name})
+    access = hike({"dnr": ["A"]}, [dnr("A", (0, 0), (3000, 0))], motorized=[closed])["access"]
+    assert access["status"] == ("partly_closed" if counts else "no_closure_listed")
+    assert access["closed_miles"] == pytest.approx(2000 / 1609.344 if counts else 0, abs=0.05)
+
+
+@pytest.mark.parametrize("other", [{}, CLOSED])
+@pytest.mark.parametrize("listed", [{}, {"dnr": ["A"], "draw": "OpenStreetMap"}])
+def test_two_layers_can_tell_different_things_about_a_line(hike, listed, other):
+    """One layer has it for walkers, and one for nobody. The closure counts, and counts once."""
+    osm, start = [way(1, (0, 0), (3000, 0), name="A")], dnr("A", (0, 0), (1000, 0))
+    closed = dnr("A", (1000, 0), (3000, 0), number=2, **CLOSED)
+    nobody = dnr("A", (1000, 0), (3000, 0), number=3, **other | {"Hiking": "No"})
+    for first, second in ((nobody, closed), (closed, nobody)):
+        found = hike({"osm": ["A"], **listed}, [start, first], osm, motorized=[second])
+        assert found["access"]["status"] == "partly_closed" and len(found["_sections"]) == 1
+        assert found["access"]["closed_miles"] == pytest.approx(2000 / 1609.344, abs=0.05)
+
+
+def test_a_closure_listed_for_nobody_does_not_divide_a_name(hike):
+    nobody = CLOSED | {"Hiking": "No"}
+    out = dnr("Oak And Elm", (0, 0), (9, 0), number=2, **CLOSED | {"ClosureReason": "Bridge out"})
+    out["geometry"] = None
+    osm = [way(1, (0, 0), (3000, 0), name="Oak And Elm")]
+    trails = [dnr("Oak And Elm", (0, 0), (3000, 0))]
+    for far in ([], [dnr("Oak", (0, 6000), (900, 6000), number=3, **nobody)]):
+        found = hike({"osm": ["Oak And Elm"], "dnr": ["Oak And Elm"]}, trails, osm, closures=[out, *far])
+        assert found["access"]["status"] == "partly_closed"
+    # A closure of a stretch that two trails share is one of both, though it is listed for nobody.
+    both = dnr("A And B", (1000, 0), (3000, 0), number=2, **nobody)
+    both["geometry"] = None
+    assert hike({"dnr": ["A"]}, [dnr("A", (0, 0), (3000, 0))], closures=[both])["access"]["status"] == "partly_closed"
+
+
 @pytest.mark.parametrize("shut", [((1200, 0), (1209, 0)), ((1000, 0), (1009, 0)), ((1200, 0), (1204, 2), (1208, 0)), ((1200, -2), (1207, 2))])
 def test_a_short_closure_between_parts_counts(hike, shut):
     osm = [way(1, (0, 0), (1000, 0), name="Oak"), way(2, (1400, 0), (2400, 0), name="Oak"), way(3, (1009, 0), (1400, 0), name="Elm")]

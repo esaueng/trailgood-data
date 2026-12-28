@@ -98,12 +98,12 @@ def label(issues: list[str], sources: int, other_shows: float | None, reviewed: 
     return "unverified"
 
 
-def stands_for(names: set[str]) -> dict[str, set[str]]:
+def stands_for(names: set[str], trails: set[str] | None = None) -> dict[str, set[str]]:
     """The trails each DNR name covers. "A And B" is a stretch both use, if either is also a trail by itself."""
-    found = {}
+    trails, found = names if trails is None else trails, {}
     for name in names:
         parts = name.split(" And ")
-        found[name] = set(parts) if any(p in names for p in parts) else {name}
+        found[name] = set(parts) if any(p in trails for p in parts) else {name}
     return found
 
 
@@ -227,12 +227,21 @@ def for_walkers(properties: dict) -> bool:
     return properties.get("Hiking", "Hiking") in ("Hiking", "Hiking Permissible")
 
 
+def names_walkers(properties: dict) -> bool:
+    """Whether a closure or reroute is of a trail for people on foot. While one is closed, the DNR can list it for nobody. It keeps its name."""
+    return for_walkers(properties) or properties.get("HikingName") not in BLANK
+
+
+def is_closed(properties: dict) -> bool:
+    return closure_kind(properties.get("OpenClosedStatusNonmotor")) == "closed"
+
+
 def undrawn(features: list[dict]) -> list[dict]:
     """Closures and reroutes on foot that are listed without a line. They still say that some of the trail is closed."""
     found = [
         _named(f["properties"])
         for f in features
-        if for_walkers(f["properties"])
+        if names_walkers(f["properties"])
         and not _is_drawn(f)
         and closure_kind(f["properties"].get("OpenClosedStatusNonmotor"))
     ]
@@ -395,11 +404,11 @@ def _named(properties: dict) -> dict:
     return properties | {"HikingName": next((properties[k] for k in ("HunterWalkingName", "TrailNamePrimary") if properties.get(k) not in BLANK), None)}
 
 
-def dnr_trails(cache: Path) -> list[dict]:
+def dnr_trails(cache: Path, counts=for_walkers) -> list[dict]:
     """Every line the DNR lists for people on foot. One line can be in several of its layers."""
     found, seen = [], set()
     for layer in DNR_LAYERS:
-        new = [f for f in _load(cache / f"{layer}.json") if for_walkers(f["p"]) and f["p"]["GlobalID"] not in seen]
+        new = [f for f in _load(cache / f"{layer}.json") if counts(f["p"]) and f["p"]["GlobalID"] not in seen]
         found += [{"p": _named(f["p"]), "g": f["g"]} for f in new]
         seen |= {f["p"]["GlobalID"] for f in new}
     return found
@@ -453,17 +462,14 @@ class Build:
         self.reviews = {(r["hike"], r["digest"]) for r in read("reviews")["reviews"]}
         self.dnr = dnr_trails(self.cache)
         self.closures, self.reroutes = (
-            [{"p": _named(f["p"]), "g": f["g"]} for f in _load(self.cache / f"{layer}.json") if for_walkers(f["p"])]
+            [{"p": _named(f["p"]), "g": f["g"]} for f in _load(self.cache / f"{layer}.json") if names_walkers(f["p"])]
             for layer in ("dnr_closures", "dnr_reroutes")
         )
         stray = {i for h in self.hikes for x in h.get("leave_out", []) if "of" not in x for i in _numbers(x)}
-        # The trail layers list a few closures that the closure layer does not.
-        known = {f["p"]["GlobalID"] for f in self.closures} | stray
-        self.closures += [
-            f
-            for f in self.dnr
-            if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed" and f["p"]["GlobalID"] not in known
-        ]
+        # The trail layers list a few closures that the closure layer does not. A line can be for walkers in only one of them.
+        for lines in (self.dnr, dnr_trails(self.cache, lambda p: names_walkers(p) and is_closed(p))):
+            known = {f["p"]["GlobalID"] for f in self.closures} | stray
+            self.closures += [f for f in lines if is_closed(f["p"]) and f["p"]["GlobalID"] not in known]
         self.usfs = [f for f in _load(self.cache / "usfs_trails.json") if f["p"]["trail_type"] == "TERRA"]
         # What the DNR lists for others, and not for walkers. The layers for riders do not say so. They also have
         # most of what is for walkers, with the same numbers as in the layers for them.
@@ -534,8 +540,9 @@ class Build:
             for name in (*DNR_LAYERS, "dnr_closures", "dnr_reroutes", "usfs_trails", *(f"also_{key}" for key in ALSO))
         }
         self.undrawn = [p for name, d in downloads.items() if name.startswith("dnr_") for p in undrawn(d["features"])]
-        named = [f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]] + self.undrawn
-        self.stands_for = stands_for({p["HikingName"] for p in named if p.get("HikingName")})
+        named = [p for p in [*(f["p"] for f in [*self.dnr, *self.closures, *self.reroutes]), *self.undrawn] if p.get("HikingName")]
+        # The name of a closure that is listed for nobody must not divide the name of a trail.
+        self.stands_for = stands_for({p["HikingName"] for p in named}, {p["HikingName"] for p in named if for_walkers(p)})
         self.dnr_named = _by_name([self._trails(f["p"]) for f in self.dnr])
         self.dnr_tree = shapely.STRtree([f["g"] for f in self.dnr])
         # The paths and roads along which the DNR lists a closure. Without a line, one may be anywhere on its trail.
