@@ -1,0 +1,436 @@
+{
+ "owner": "Michigan DNR",
+ "title": "Shore to Shore Trail equestrian maps",
+ "dated": "March 2020",
+ "source": "https://www.michigan.gov/recsearch/-/media/Project/Websites/recsearch/documents/MapsO-S/ShoreToShore_EQ_Trails.pdf",
+ "terms": "This information is a public record and, as more fully described below, there are no restrictions on the use, reproduction, or distribution of this information.",
+ "sha256": "5ef0f69973f4f3a019916991c031193b64ba15071f75e3212292efca6782ddfd",
+ "box": [
+  -84.85,
+  45.28,
+  -84.3,
+  45.82
+ ],
+ "wide": 3200,
+ "frame": [
+  [992, 58], [3140, 58], [3140, 2414], [992, 2414]
+ ],
+ "ink": {
+  "colour": [
+   0,
+   0,
+   0
+  ],
+  "within": 60
+ },
+ "pages": [
+  {
+   "page": 48,
+   "points": [
+    {
+     "at": [2313, 2357],
+     "roads": [
+      "Osmun Road",
+      "Walker Road"
+     ]
+    },
+    {
+     "at": [2967, 1337],
+     "roads": [
+      "Brady Road",
+      "Waveland Road"
+     ]
+    },
+    {
+     "at": [2948, 662],
+     "roads": [
+      "Snake Trail",
+      "Waveland Road"
+     ]
+    },
+    {
+     "at": [2977, 1680],
+     "roads": [
+      "Brady Road",
+      "Kisser Road"
+     ]
+    },
+    {
+     "at": [1268, 1642],
+     "roads": [
+      "M-68",
+      "Walker Road"
+     ]
+    },
+    {
+     "at": [2969, 1421],
+     "roads": [
+      "Brady Road",
+      "Klieber Road"
+     ]
+    },
+    {
+     "at": [2798, 2018],
+     "roads": [
+      "Old M-68 Extension",
+      "Old M-68"
+     ]
+    },
+    {
+     "at": [1257, 1297],
+     "roads": [
+      "Knight Road",
+      "way/480218872"
+     ]
+    },
+    {
+     "at": [1285, 863],
+     "roads": [
+      "Stoney Creek Road",
+      "way/480218872"
+     ]
+    }
+   ],
+   "trails": {
+    "Shore to Shore Trail where the DNR has no line": [
+     [
+      [2251, 1863], [2280, 1810], [2212, 1700], [2130, 1500], [1970, 1190], [1950, 1190]
+     ],
+     [
+      [1880, 1189], [1710, 1040], [1508, 988], [1524, 900]
+     ]
+    ]
+   }
+  },
+  {
+   "page": 48,
+   "points": [
+    {
+     "at": [2313, 2357],
+     "roads": [
+      "Osmun Road",
+      "Walker Road"
+     ]
+    },
+    {
+     "at": [2967, 1337],
+     "roads": [
+      "Brady Road",
+      "Waveland Road"
+     ]
+    },
+    {
+     "at": [2948, 662],
+     "roads": [
+      "Snake Trail",
+      "Waveland Road"
+     ]
+    },
+    {
+     "at": [2977, 1680],
+     "roads": [
+      "Brady Road",
+      "Kisser Road"
+     ]
+    },
+    {
+     "at": [1268, 1642],
+     "roads": [
+      "M-68",
+      "Walker Road"
+     ]
+    },
+    {
+     "at": [2969, 1421],
+     "roads": [
+      "Brady Road",
+      "Klieber Road"
+     ]
+    },
+    {
+     "at": [2798, 2018],
+     "roads": [
+      "Old M-68 Extension",
+      "Old M-68"
+     ]
+    },
+    {
+     "at": [1257, 1297],
+     "roads": [
+      "Knight Road",
+      "way/480218872"
+     ]
+    },
+    {
+     "at": [1285, 863],
+     "roads": [
+      "Stoney Creek Road",
+      "way/480218872"
+     ]
+    }
+   ],
+   "ink": {
+    "colour": [
+     0,
+     0,
+     0
+    ],
+    "within": 60,
+    "dash": 56
+   },
+   "trails": {
+    "Shore to Shore Trail where the DNR has no line": [
+     [
+      [1964, 1190], [1880, 1189], [1864, 1174]
+     ]
+    ]
+   }
+  },
+  {
+   "page": 50,
+   "points": [
+    {
+     "at": [1178, 156],
+     "roads": [
+      "Inverness Trail Road",
+      "Maxwell Road"
+     ]
+    },
+    {
+     "at": [1859, 158],
+     "roads": [
+      "Maxwell Road",
+      "Townline Road"
+     ]
+    },
+    {
+     "at": [1517, 679],
+     "roads": [
+      "Indian Trail Road",
+      "Wing Road"
+     ]
+    },
+    {
+     "at": [1869, 500],
+     "roads": [
+      "North Straits Highway",
+      "Townline Road"
+     ]
+    },
+    {
+     "at": [2450, 517],
+     "roads": [
+      "Galbraith Road",
+      "South River Road"
+     ]
+    },
+    {
+     "at": [2862, 2330],
+     "roads": [
+      "Little Canada Road",
+      "Long Lake Road"
+     ]
+    },
+    {
+     "at": [2807, 1243],
+     "roads": [
+      "Little Canada Road",
+      "Orchard Beach Road"
+     ]
+    },
+    {
+     "at": [1195, 824],
+     "roads": [
+      "Indian Trail Road",
+      "Inverness Trail Road"
+     ]
+    },
+    {
+     "at": [2252, 2066],
+     "roads": [
+      "First Street",
+      "Main Street"
+     ]
+    },
+    {
+     "at": [2509, 2048],
+     "roads": [
+      "M-212 Highway",
+      "way/480218872"
+     ]
+    },
+    {
+     "at": [2516, 2315],
+     "roads": [
+      "Long Lake Road",
+      "way/480218872"
+     ]
+    }
+   ],
+   "trails": {
+    "Shore to Shore Trail where the DNR has no line": [
+     [
+      [2512, 2362], [2300, 2120], [2300, 1600], [2320, 1290], [2170, 750], [1984, 64]
+     ]
+    ]
+   }
+  },
+  {
+   "page": 51,
+   "points": [
+    {
+     "at": [1180, 969],
+     "roads": [
+      "Campbell Road",
+      "Goebel Road"
+     ]
+    },
+    {
+     "at": [1879, 962],
+     "roads": [
+      "Campbell Road",
+      "Inverness Trail Road"
+     ]
+    },
+    {
+     "at": [1182, 1314],
+     "roads": [
+      "Goebel Road",
+      "Levering Road"
+     ]
+    },
+    {
+     "at": [1884, 1312],
+     "roads": [
+      "Inverness Trail Road",
+      "Levering Road"
+     ]
+    },
+    {
+     "at": [1887, 1662],
+     "roads": [
+      "Inverness Trail Road",
+      "Woiderski Road"
+     ]
+    },
+    {
+     "at": [2588, 2351],
+     "roads": [
+      "Maxwell Road",
+      "Townline Road"
+     ]
+    },
+    {
+     "at": [2238, 1656],
+     "roads": [
+      "North Riggsville Road",
+      "Woiderski Road"
+     ]
+    },
+    {
+     "at": [1876, 711],
+     "roads": [
+      "Inverness Trail Road",
+      "Old Mackinaw Road"
+     ]
+    },
+    {
+     "at": [2998, 1666],
+     "roads": [
+      "East Lincoln Avenue",
+      "Lafayette Street"
+     ]
+    },
+    {
+     "at": [3006, 2067],
+     "roads": [
+      "Moonlight Bay Road",
+      "North Black River Road"
+     ]
+    },
+    {
+     "at": [1723, 404],
+     "roads": [
+      "Pries Road",
+      "West US-23 Highway"
+     ]
+    }
+   ],
+   "trails": {
+    "Shore to Shore Trail where the DNR has no line": [
+     [
+      [2756, 2408], [2600, 1700], [2648, 1340], [2600, 1200], [2200, 870], [1717, 416]
+     ]
+    ]
+   }
+  },
+  {
+   "page": 53,
+   "points": [
+    {
+     "at": [1501, 675],
+     "roads": [
+      "Trails End Road",
+      "Wilderness Park Drive"
+     ]
+    },
+    {
+     "at": [2212, 1703],
+     "roads": [
+      "Linsley Road",
+      "North Mackinaw Highway"
+     ]
+    },
+    {
+     "at": [1532, 1720],
+     "roads": [
+      "Linsley Road",
+      "Wheeling Road"
+     ]
+    },
+    {
+     "at": [2554, 1754],
+     "roads": [
+      "Potter Road",
+      "Stimpson Road"
+     ]
+    },
+    {
+     "at": [2221, 2056],
+     "roads": [
+      "Dow Road",
+      "North Mackinaw Highway"
+     ]
+    },
+    {
+     "at": [2225, 2306],
+     "roads": [
+      "North Mackinaw Highway",
+      "Paradise Lake Road"
+     ]
+    },
+    {
+     "at": [1489, 319],
+     "roads": [
+      "Headlands Road",
+      "West Central Avenue"
+     ]
+    },
+    {
+     "at": [2200, 1179],
+     "roads": [
+      "North Mackinaw Highway",
+      "Paquet Road"
+     ]
+    }
+   ],
+   "trails": {
+    "Shore to Shore Trail where the DNR has no line": [
+     [
+      [1894, 1706], [1898, 1060], [1984, 800], [1984, 661]
+     ]
+    ]
+   }
+  }
+ ]
+}
