@@ -1583,6 +1583,50 @@ def test_the_paths_without_a_name_in_an_outline(hike):
             hike({"paths": square(x, -200, 1000, 1000)}, osm=osm[:1])
 
 
+def test_a_hike_through_given_points(hike):
+    osm = [
+        way(1, (0, 0), (1000, 0), name="Shore Trail"),
+        way(2, (1000, 0), (1000, 1000), highway="track"),
+        way(3, (1000, 1000), (0, 1000)),
+        way(4, (0, 1000), (0, 0), name="Hill Trail"),
+        way(5, (0, 0), (1000, 1000), foot="no"),
+        way(6, (1000, 0), (3000, 0), name="Shore Trail"),
+    ]
+    around = {"through": line((0, 0), (1000, 500), (0, 1000), (0, 0)), "miles": 2.49}
+    found = hike(around, osm=osm)
+    assert found["shape"] == "loop" and found["trail_miles"] == pytest.approx(4000 / 1609.344, abs=0.01)
+    assert found["road_miles"] == 0 and not found["issues"] and found["confidence"] == "unverified"
+    # It says so when the map has changed, and does not take another way in silence.
+    longer = hike({**around, "miles": 2.3}, osm=osm)
+    assert longer["issues"] == ["The way through the chosen points measures 2.49 mi, and was 2.30 mi when they were chosen"]
+    assert len(hike(around, osm=[t for t in osm if t["id"] != 3])["issues"]) == 1
+    with pytest.raises(IndexError):  # the trail is gone
+        hike(around, osm=[t for t in osm if t["id"] != 2])
+
+
+def test_a_hike_through_given_points_takes_a_road_only_when_it_says_so(hike):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
+    street = way(3, (1000, 0), (1400, 0), highway="residential", name="Pine Street")
+    definition = {"through": line((0, 0), (2400, 0)), "miles": 1.49}
+    with pytest.raises(IndexError):
+        hike(definition, osm=osm, beside=[street])
+    for more in ({"beside": [street]}, {"streets": [street]}):  # next to a trail with a name, and any other one
+        found = hike({**definition, "on_roads": True}, osm=osm, **more)
+        assert found["trail_miles"] == 1.49 and found["road_miles"] == pytest.approx(400 / 1609.344, abs=0.01)
+    private = {**street, "tags": {**street["tags"], "access": "private"}}
+    with pytest.raises(IndexError):
+        hike({**definition, "on_roads": True}, osm=osm, beside=[private])
+
+
+def test_an_agency_can_confirm_a_hike_through_given_points(hike):
+    osm = [way(1, (0, 0), (3000, 0), name="Shore Trail")]
+    found = hike({"through": line((500, 0), (1500, 0)), "miles": 0.62}, [dnr("Shore Trail", (0, 5), (3000, 5))], osm)
+    assert found["confidence"] == "sources_agree" and found["sources"] == ["OpenStreetMap", "Michigan DNR"]
+    shut = dnr("Shore Trail", (900, 5), (1100, 5), number=3, **CLOSED)
+    assert hike({"through": line((500, 0), (1500, 0)), "miles": 0.62}, osm=osm, closures=[shut])["access"]["status"] == "partly_closed"
+    assert hike({"through": line((2000, 0), (2900, 0)), "miles": 0.56}, osm=osm, closures=[shut])["access"]["status"] != "partly_closed"
+
+
 def test_a_trail_that_may_be_private_says_so(hike):
     osm, why = [way(1, (-2000, 0), (400, 0))], "Nobody knows whose land this is"
     plain, marked = (hike({"paths": square(-2500, -500, 3000, 1000), **more}, osm=osm) for more in ({}, {"may_be_private": why}))

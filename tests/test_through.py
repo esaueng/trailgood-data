@@ -1,0 +1,96 @@
+"""The way through given points along mapped paths."""
+
+import random
+from itertools import pairwise
+
+import pytest
+import shapely
+
+from trailgood.geometry import dissolve
+from trailgood.through import Lost, through
+
+
+def paths(*coords):
+    return [shapely.LineString(c) for c in coords]
+
+
+def taken(points, lines, sealed=None):
+    found = through(points, lines, sealed or [False] * len(lines))
+    return sum(g.length for _, g in found), sorted({n for n, _ in found})
+
+
+SQUARE = paths([(0, 0), (1000, 0)], [(1000, 0), (1000, 1000)], [(1000, 1000), (0, 1000)], [(0, 1000), (0, 0)])
+
+
+def test_it_takes_the_shortest_way_from_point_to_point():
+    assert taken([(0, 0), (1000, 200)], SQUARE) == (1200, [0, 1])
+    assert taken([(0, 0), (1000, 200), (500, 1000), (0, 0)], SQUARE) == (4000, [0, 1, 2, 3])
+
+
+def test_what_is_walked_twice_counts_once():
+    assert taken([(0, 0), (400, 0), (0, 0)], SQUARE) == (400, [0])
+
+
+def test_a_point_may_be_beside_its_path_but_not_far_from_it():
+    assert taken([(100, 25), (400, -25)], SQUARE) == (300, [0])
+    with pytest.raises(Lost, match="No path within 30 m"):
+        through([(100, 35), (400, 0)], SQUARE, [False] * 4)
+
+
+def test_a_point_near_a_junction_is_at_the_junction():
+    # Else the way would go some metres into the wrong path and back.
+    lines = paths([(0, 0), (500, 0)], [(500, 0), (1000, 0)], [(500, 0), (500, 300)])
+    assert taken([(0, 0), (503, 6), (1000, 0)], lines) == (1000, [0, 1])
+
+
+def test_paths_that_do_not_share_a_point_do_not_meet():
+    crossing = paths([(0, 0), (1000, 0)], [(500, -500), (500, 500)])
+    with pytest.raises(Lost, match="No way leads from point 1 to point 2"):
+        through([(0, 0), (500, 500)], crossing, [False, False])
+
+
+@pytest.mark.parametrize(("gap", "sealed", "met"), [(8, False, True), (12, False, False), (8, True, False)])
+def test_a_small_gap_is_crossed_but_not_onto_a_bridge(gap, sealed, met):
+    lines = paths([(0, 0), (500, 0)], [(500 + gap, -300), (500 + gap, 300)])
+    if met:
+        assert taken([(0, 0), (508, 300)], lines, [False, sealed]) == (800, [0, 1])
+    else:
+        with pytest.raises(Lost):
+            through([(0, 0), (508, 300)], lines, [False, sealed])
+
+
+def test_a_path_that_crosses_itself_can_be_left_there():
+    knot = paths([(0, 0), (500, 0), (800, 300), (500, 300), (500, 0), (500, -200)])
+    assert taken([(0, 0), (500, -200)], knot) == (700, [0])
+
+
+def test_the_same_place_twice_is_a_mistake():
+    with pytest.raises(Lost, match="Points 2 and 3 are one place"):
+        through([(0, 0), (400, 0), (402, 0), (900, 0)], paths([(0, 0), (400, 0)], [(400, 0), (900, 0)]), [False, False])
+
+
+def test_the_way_is_as_short_as_any_other():
+    """Against another way to count: every step along a grid with streets of different length."""
+    dice = random.Random(7)
+    for _ in range(40):
+        across, up = ([0, *(sum(steps[: i + 1]) for i in range(4))] for steps in ([dice.randint(50, 300) for _ in range(4)] for _ in range(2)))
+        steps = [((x, y), (x2, y)) for y in up for x, x2 in pairwise(across)] + [((x, y), (x, y2)) for x in across for y, y2 in pairwise(up)]
+        steps = [s for s in steps if dice.random() < 0.8]
+        far = {(across[0], up[0]): 0.0}
+        for _ in range(25):
+            for a, b in [*steps, *((b, a) for a, b in steps)]:
+                if a in far and (d := far[a] + abs(a[0] - b[0]) + abs(a[1] - b[1])) < far.get(b, 1e9):
+                    far[b] = d
+        end = (across[-1], up[-1])
+        lines = paths(*steps)
+        if end in far and any((across[0], up[0]) in s for s in steps):
+            assert taken([(across[0], up[0]), end], lines)[0] == pytest.approx(far[end])
+        else:
+            with pytest.raises(Lost):
+                through([(across[0], up[0]), end], lines, [False] * len(lines))
+
+
+def test_nothing_is_drawn_that_is_not_mapped():
+    lines = paths([(0, 0), (500, 3)], [(507, -300), (507, 300)])
+    whole = dissolve([g for _, g in through([(100, 0), (507, 200)], lines, [False, False])])
+    assert whole.difference(shapely.union_all(lines).buffer(0.2)).length < 0.01

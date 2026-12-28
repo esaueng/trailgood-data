@@ -18,7 +18,7 @@ import shapely
 from shapely.geometry import shape
 from shapely.ops import substring
 
-from . import parks, ways_back
+from . import parks, through, ways_back
 from .claims import description, record_url
 from .elevation import FEET, Terrain, climb
 from .geometry import (
@@ -40,7 +40,7 @@ from .geometry import (
     ways_off,
 )
 from .matching import along_paths
-from .osm import FORMAT, bridge, informal, on_foot, road, walkable
+from .osm import FORMAT, bridge, informal, on_foot, road, street, walkable
 from .sources import ALSO
 
 NEAR = 25.0  # m: two sources show the same trail when their lines are this close
@@ -1332,6 +1332,8 @@ class Build:
             lines, roads = self._park_paths(h["park"]), []
         elif "paths" in h:
             lines, roads = network(h["paths"], self.nameless), []
+        elif "through" in h:
+            lines, roads = self._through(h)
         else:
             # Private stretches and routes for motor vehicles are left out, even when they carry the name.
             named = [i for i in named if on_foot(self.osm[i]["tags"])]
@@ -1394,6 +1396,9 @@ class Build:
             remarks.append(f"The trail is in {form.pieces} separate parts. Between them: {'; '.join(ways)}")
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
+
+        if "through" in h and abs(total - h["miles"]) > max(0.1, h["miles"] * OFFICIAL_SLACK):
+            issues.append(f"The way through the chosen points measures {total:.2f} mi, and was {h['miles']:.2f} mi when they were chosen")
 
         stated = sum((f["p"].get("SegmentLengthMiles") or f["p"].get("gis_miles") or 0) for f in official)
         measured = miles(mapped)
@@ -1677,6 +1682,21 @@ class Build:
         kept = shapely.STRtree([p for part in pieces(whole) if part.length >= SCRAP for p in part.geoms])
         # The pieces have their small gaps closed. Only what is mapped is drawn.
         return [p for p in shapely.get_parts(whole) if kept.query(p, predicate="dwithin", distance=TOUCH).size]
+
+    def _through(self, h: dict) -> tuple[list, list]:
+        """The paths of a hike that goes through given points, and which of them are roads. It keeps off roads unless it says otherwise."""
+        ways = [(t["tags"], g) for t, g in zip(self.osm, self.osm_lines, strict=True) if on_foot(t["tags"]) and not road(t["tags"])]
+        if h.get("on_roads"):
+            every = [*zip(self.open_ways, self.paths["road"][0].geometries, strict=True)]
+            every += [(t["tags"], g) for t, g in zip(*self.streets, strict=True)]
+            ways += [(tags, g) for tags, g in every if street(tags)]
+        points = to_metres(shapely.points(h["through"]))
+        try:
+            found = through.through(shapely.get_coordinates(points), [g for _, g in ways], [bridge(tags) for tags, _ in ways])
+        except through.Lost as e:
+            print(f"{h['id']}: {e}")
+            raise Gone(h["id"]) from e
+        return [g for _, g in found], [g for i, g in found if road(ways[i][0])]
 
     def _about(self, record: str | None) -> dict | None:
         """The DNR's own description of a trail."""
