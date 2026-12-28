@@ -20,6 +20,7 @@
   "left_out": [
     {"hike": "big-knob-and-crow-lake-pathways", "why": "The page gives the two pathways separately."},
     {"hike": "canada-lakes-pathway", "why": "The DNR's description says 8.9 miles. Its map of March 2016 prints 15 stretches with their lengths, which add up to 10.6 miles, and leaves some short ones without. Each one fits the DNR's line there. The text in that PDF cannot be quoted.", "remark": "The DNR's description says 8.9 miles. The stretches on its map of March 2016 add up to 10.6 miles"},
-    {"hike": "switchback-ridge-pathway", "why": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles.", "remark": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles"}
+    {"hike": "switchback-ridge-pathway", "why": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles.", "remark": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles"},
+    {"hike": "upper-falls-foot-trails", "why": "The DNR gives 1,100 feet for the boardwalk alone, which neither its own lines nor OpenStreetMap have yet: https://content.govdelivery.com/accounts/MIDNR/bulletins/417847c (May 18, 2026).", "remark": "A boardwalk of 1,100 feet replaced the stairs to the brink of the Upper Falls in May 2026. It is not drawn here"}
   ]
 }

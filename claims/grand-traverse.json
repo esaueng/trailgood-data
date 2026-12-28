@@ -21,7 +21,7 @@
     {"hike": "north-manitou-island-trails", "why": "The page about the island gives almost 23 miles of maintained trails, and says how one gets there: https://www.nps.gov/slbe/planyourvisit/northmanitouisland.htm (July 9, 2026).", "remark": "The National Park Service said in 2026 that the dock and the village are closed and that no ferry runs. It expects them to reopen in 2027"},
     {"hike": "old-baldy-loop", "why": "The page gives 3.3 miles for all of the Baldy Trails together."},
     {"hike": "paths-near-florence-lake", "why": "The page about the island gives no length, and says how one gets there: https://www.nps.gov/slbe/planyourvisit/southmanitouisland.htm (September 25, 2026).", "remark": "The National Park Service said in 2026 that the dock and the village are closed and that no ferry runs. It expects them to reopen in 2027"},
-    {"hike": "pyramid-point-loop", "why": "The page says 2.7 miles in one place and 2.6 in another, with the spur to the lookout: https://www.nps.gov/places/000/pyramid-point-trail.htm. The spur is part of pyramid-point-lookout, not of this.", "remark": "The National Park Service says 2.7 miles, with the spur to the lookout, which is not part of this"},
+    {"hike": "pyramid-point-loop", "why": "The page says 2.7 miles in one place and 2.6 in another, and not whether that counts the spur to the lookout: https://www.nps.gov/places/000/pyramid-point-trail.htm. The spur is part of pyramid-point-lookout, not of this.", "remark": "The National Park Service says 2.7 miles. The spur to the lookout is not part of this"},
     {"hike": "vasa-pathway", "why": "The page describes several separate trail systems."}
   ]
 }
