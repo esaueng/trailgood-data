@@ -47,8 +47,10 @@ PARKING = 200.0  # m
 TOUCH = 0.5  # m: a link this close to the trail is on it, as far as rounding shows
 PLACES = {"park": "paths of this park", "sheet": "paths of this place", "several": "trails of this place"}
 PLACES["paths"] = PLACES["sheet"]  # all of these are hikes that are many paths
+COUNTIES = [name for name, *_ in ALSO.values() if name.endswith("County")]
 STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
+ROUGH = 200.0  # m: how far an agency's rough line may be from a trail that a county and OpenStreetMap have in the same place
 APART = 3000.0  # m: longest way along other open paths and roads between two parts of one trail
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
 DNR_LAYERS = ("dnr_hiking", "dnr_partner", "dnr_hunter", "dnr_rail")
@@ -822,8 +824,12 @@ class Build:
             whole = together
         return whole, links, added, sketched
 
-    def _ways_between(self, whole) -> list[str]:
-        """How far it is from part to part of `whole` along open paths and roads, and along which. Empty when no way is known."""
+    def _ways_between(self, whole, maps=()) -> list[str]:
+        """How far it is from part to part of `whole` along open paths and roads, and along which.
+
+        Where no way is known, a gap of up to LINK is only told, and so is one between parts that none of the `maps` joins,
+        each of which has the lines of one source for this trail. Empty when parts are left that nothing explains.
+        """
         parts, found = pieces(whole), []
         group = list(range(len(parts)))
         (tree, sealed), decks = self.paths["road"], self._decks(whole)
@@ -858,7 +864,30 @@ class Build:
             group = [group[i] if g == group[j] else g for g in group]
             names = [name for name, metres in along.most_common(3) if metres > SNAP] or [name for name, _ in along.most_common(1)]
             found.append(f"{length:.0f} m along {', '.join(names)}")
-        return found if len(set(group)) == 1 else []
+        if len(set(group)) == 1:
+            return found
+        gaps = sorted((a.distance(b), i, j) for i, a in enumerate(parts) for j, b in enumerate(parts[:i]) if group[i] != group[j])
+        # A closure must not go unnoticed. One this far from both parts can be on a way between them, mapped or not.
+        off = [shapely.distance(self.listed_shut.geometries, part) for part in parts]
+        if any((off[i] + off[j] <= max(APART, 2 * length) + 2 * NEAR).any() for length, i, j in gaps):
+            return []
+        joined = []
+        for lines in maps:
+            both = [*parts, *pieces(shapely.union_all(lines))]
+            near = shapely.STRtree(both).query(both, predicate="dwithin", distance=NEAR).T
+            joined.append(groups_of(len(both), [(i, j) for i, j in near if max(i, j) >= len(parts)]))
+        for length, i, j in gaps:
+            if group[i] == group[j]:
+                continue
+            here, there = ([k for k, g in enumerate(group) if g == group[x]] for x in (i, j))
+            if length <= LINK:
+                found.append(f"{length:.0f} m without a known open way")
+            elif joined and all({g[k] for k in here}.isdisjoint(g[k] for k in there) for g in joined):
+                found.append(f"{length:.0f} m, a gap in both maps")
+            else:
+                return []
+            group = [group[i] if g == group[j] else g for g in group]
+        return found
 
     def _unfinished(self, whole, name: str) -> str | None:
         """What the DNR's own map of the whole route of an unfinished trail has here besides `whole`.
@@ -986,6 +1015,40 @@ class Build:
 
         return listed
 
+    def _both_maps(self, whole, official: list[dict], wanted: set[str], named: list[int]) -> list[list]:
+        """All that an agency and OpenStreetMap have for a trail, when each alone shows every part under the trail's own name.
+
+        What is not for walkers or left out of the hike counts too: where a map has that, it does not have a gap.
+        """
+        agency, walked = [f["g"] for f in official], [self.osm_lines[i] for i in named if on_foot(self.osm[i]["tags"])]
+        parts = pieces(whole)
+        for lines in (agency, walked):
+            around = shapely.union_all(shapely.buffer(lines, NEAR)) if lines else shapely.Point()
+            if any(shapely.intersection(part, around).length < AGREE * part.length for part in parts):
+                return []
+        others = self.others_tree.geometries[self.others_tree.query(whole, predicate="dwithin", distance=APART)]
+        return [[*agency, *others, *(self.dnr[i]["g"] for i in _found(self.dnr_named, wanted))], [self.osm_lines[i] for i in named]]
+
+    def _as_county(self, mapped, other) -> str | None:
+        """The county whose own map shows a trail where `mapped` has it, and not where the agency's rougher line does.
+
+        That line has to go along with what the county shows. Further than ROUGH from it, it may be another part of the trail,
+        or in a place that the county's map does not have. And it has to be there instead of the trail. Where another line of
+        the agency is nearer to the trail, it is a branch, which counts as if the county showed it too.
+        """
+        rough = shapely.difference(other, mapped.buffer(NEAR))
+        along = [shapely.line_interpolate_point(p, np.arange(0, p.length, STEP)) for p in shapely.get_parts(mapped)]
+        nearest = shapely.get_point(shapely.shortest_line(other, np.concatenate(along)), 0)
+        branches = shapely.difference(rough, shapely.union_all(shapely.buffer(nearest, STEP))).buffer(TOUCH)
+        for name in COUNTIES:
+            if tree := self.agencies.get(name):
+                near = tree.geometries[np.unique(tree.query(mapped, predicate="dwithin", distance=ROUGH + NEAR))]
+                around = shapely.union_all([g.buffer(NEAR) for g in near])
+                beside = shapely.covered_by(rough, shapely.intersection(mapped, around).buffer(ROUGH))
+                if beside and covered(mapped, near, NEAR) >= AGREE and self._settled(around.union(branches), mapped, other):
+                    return name
+        return None
+
     def _settled(self, around, mapped, other) -> bool:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.
 
@@ -1021,6 +1084,7 @@ class Build:
                 printed = printed.geometries[printed.query(middle, predicate="dwithin", distance=km * 1000)]
                 named = self._printed(shapely.STRtree(printed), middle, km * 1000)
         named += self._shared(named, called)
+        own_name = named
         drawn_by_osm = not official or h.get("draw") == "OpenStreetMap"
         if not drawn_by_osm:
             lines = [f["g"] for f in official]
@@ -1083,7 +1147,7 @@ class Build:
             remarks.append(f"The {place} form {form.pieces} separate parts, up to {form.gap_m:.0f} m apart")
         elif form.kind == "disconnected" and "whole_route" in h and (rest := self._unfinished(whole, h["whole_route"])):
             remarks.append(f"The trail is in {form.pieces} separate parts here, up to {form.gap_m / 1000:.1f} km apart. {rest}")
-        elif form.kind == "disconnected" and (ways := self._ways_between(whole)):
+        elif form.kind == "disconnected" and (ways := self._ways_between(whole, self._both_maps(whole, official, wanted, own_name))):
             remarks.append(f"The trail is in {form.pieces} separate parts. Between them: {'; '.join(ways)}")
         elif form.kind == "disconnected":
             issues.append(f"The lines form {form.pieces} separate pieces, up to {form.gap_m:.0f} m apart")
@@ -1169,6 +1233,8 @@ class Build:
                 # No map says that a trail follows the agency where a hole in the agency's line was filled.
                 if drawing and not chosen and not differ[1] and self._settled(around, mapped, close):
                     remarks.append(f"{shows}. This follows {lacks}, as {their_map} does")
+                elif drawn_by_osm and (county := self._as_county(mapped, close)):
+                    remarks.append(f"{shows}. This follows {lacks}, as {county}'s own map does")
                 else:
                     issues.append(shows)
 
