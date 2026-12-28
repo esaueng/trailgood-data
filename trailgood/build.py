@@ -964,7 +964,8 @@ class Build:
 
         A line that is a part `of` another trail has its closures there. They are here too where this trail runs along such
         lines for more than SNAP, all together: how the DNR cuts its lines into pieces must not hide a closure. That goes only
-        for the very line that somebody looked at. One that the DNR has drawn anew since may be on this trail.
+        for the very line that somebody looked at. One that the DNR has drawn anew since may be on this trail, unless it runs
+        along those lines and is more than APART from this trail, such as on a trail with the same name in another county.
         """
         names, numbers = set(h.get("dnr", [])), {i for x in h.get("leave_out", []) if "of" in x for i in _numbers(x)}
         misnamed = {_drawn(f) for f in self.dnr if f["p"].get("GlobalID") in numbers} if numbers else set()
@@ -976,7 +977,14 @@ class Build:
         strips = [(p, p.buffer(NEAR, cap_style="flat")) for p in shapely.get_parts(whole)] if shut else []
         along = {k: sum(_beside(p, x)[0] for p, near in strips for x in _lines(shapely.intersection(g, near))) for k, g in shut.items()}
         elsewhere = misnamed - ({k for k, metres in along.items() if metres} if sum(along.values()) > SNAP else set())
-        return lambda f: bool(self._trails(f["p"]) & names) and _drawn(f) not in elsewhere
+        theirs = shapely.STRtree([f["g"] for f in self.dnr if f["p"].get("GlobalID") in numbers] if numbers else [])
+
+        def listed(f) -> bool:
+            if not self._trails(f["p"]) & names or _drawn(f) in elsewhere:
+                return False
+            return shapely.dwithin(whole, f["g"], APART) or covered(f["g"], theirs, NEAR) <= AGREE
+
+        return listed
 
     def _settled(self, around, mapped, other) -> bool:
         """Whether a map of the agency shows a trail where `mapped` has it, and not where the `other` source does.
