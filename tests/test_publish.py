@@ -480,8 +480,14 @@ def test_closures_go_out_when_the_height_lines_cannot_be_uploaded(made, capsys):
     published(github, draft, files, AREAS, KEY, START + 60)
     assert current(github)["closures"] == draft["closures"] and "contours" not in current(github)["regions"][0] and complete(github)
     assert "Published without some files::contours-east" in capsys.readouterr().out
-    # The next run puts them right, also with what the broken upload left.
+    # The same job once more finds that this edition is out. It changes nothing, and it isn't a failure.
     github.broken = None
+    github.done.clear()
+    published(github, draft, files, AREAS, KEY, START + 90, built=START + 60)
+    assert not github.done and "is out already" in capsys.readouterr().out
+    with pytest.raises(SystemExit):  # other closures under the same number still are one
+        published(github, *made(lines=True, closures="something else"), AREAS, KEY, START + 90, built=START + 60)
+    # The next run puts them right, also with what the broken upload left.
     draft, files = made(lines=True, closures="open again")
     published(github, draft, files, AREAS, KEY, START + 120)
     assert current(github)["regions"][0]["contours"] == draft["regions"][0]["contours"] and complete(github)

@@ -190,9 +190,11 @@ def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
 
 def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float) -> None:
     indexes = past(release)
-    body = edition.payload(draft, areas, now)
+    last = next(iter(indexes.values()), None)
+    if last and last["edition"] == draft["edition"]:  # the same job once more, of an edition that went out without some of these
+        draft = edition.without_lost(draft, {f["name"] for f in edition.files(last)})
     try:
-        new = edition.is_new(json.loads(body), next(iter(indexes.values()), None))
+        new = edition.is_new(json.loads(edition.payload(draft, areas, now)), last)
     except ValueError as error:
         print(f"::error title=Nothing was published for the app::{error}")
         raise SystemExit(1) from None
