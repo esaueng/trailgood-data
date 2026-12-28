@@ -280,10 +280,11 @@ def nameless(trails: list[dict], in_routes: set[int]) -> list[int]:
     return [i for i, t in enumerate(trails) if counts(t["tags"]) and t["id"] not in in_routes]
 
 
-def network(outline, lines: shapely.STRtree) -> list:
-    """Of the `lines` in an outline, cut at its edge, the most that hang together."""
-    inside = shapely.intersection(lines.geometries[lines.query(outline, predicate="intersects")], outline)
-    inside = [p for g in inside for p in shapely.get_parts(g) if p.geom_type == "LineString" and p.length > 0]
+def network(outline: str, lines: shapely.STRtree) -> list:
+    """Of the `lines` in an outline from hikes/, cut at its edge, the most that hang together."""
+    area = shapely.make_valid(to_metres(shapely.from_wkt(outline)), method="structure", keep_collapsed=False)
+    inside = shapely.intersection(lines.geometries[lines.query(area, predicate="intersects")], area)
+    inside = [p for g in inside for p in _lines(g)]
     if not inside:
         return []
     whole = dissolve(inside)
@@ -1013,7 +1014,7 @@ class Build:
         elif "park" in h:
             lines, roads = self._park_paths(h["park"]), []
         elif "paths" in h:
-            lines, roads = network(to_metres(shapely.from_wkt(h["paths"])), self.nameless), []
+            lines, roads = network(h["paths"], self.nameless), []
         else:
             # Private stretches and routes for motor vehicles are left out, even when they carry the name.
             named = [i for i in named if on_foot(self.osm[i]["tags"])]

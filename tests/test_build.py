@@ -1235,8 +1235,9 @@ def test_the_paths_without_a_name_in_an_outline(hike):
     found = hike({"paths": square(-500, -500, 1000, 1000)}, osm=osm)
     assert found["trail_miles"] == pytest.approx((900 + 405) / 1609.344, abs=0.01)
     assert found["confidence"] == "unverified" and found["shape"] == "one_way" and not found["issues"]
-    with pytest.raises(IndexError):  # nothing is left there
-        hike({"paths": square(3000, 3000, 1000, 1000)}, osm=osm)
+    for x in (3000, 399.999):  # nothing is left there, or a speck
+        with pytest.raises(IndexError):
+            hike({"paths": square(x, -200, 1000, 1000)}, osm=osm[:1])
 
 
 @pytest.mark.parametrize("access", ["yes", "private"])
