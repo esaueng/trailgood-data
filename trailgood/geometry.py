@@ -257,15 +257,25 @@ def circuit(edges) -> float | None:
     return around if around >= 0.1 else None
 
 
-def shape_of(geometry) -> Shape:
-    joined = join(geometry)
-    lines = list(shapely.get_parts(joined))
+def _network(geometry) -> list[tuple]:
+    """The lines of a trail once gaps up to SNAP are closed, each with the places where it begins and ends."""
+    lines = list(shapely.get_parts(join(geometry)))
     nodes = {c: n for n, c in enumerate(sorted({p.coords[i] for p in lines for i in (0, -1)}))}
     ends = shapely.points(list(nodes))
     group = groups_of(len(nodes), shapely.STRtree(ends).query(ends, predicate="dwithin", distance=SNAP).T)
     edges = [(group[nodes[p.coords[0]]], group[nodes[p.coords[-1]]], p) for p in lines]
-    edges = [e for e in edges if not (e[0] == e[1] and e[2].length < 2 * SNAP)]
-    edges = _without_stubs(edges)
+    return [e for e in edges if not (e[0] == e[1] and e[2].length < 2 * SNAP)]
+
+
+def parts_and_rounds(geometry) -> tuple[int, int]:
+    """How many separate parts `shape_of` sees in a trail, and how many ways round there are in all of them."""
+    edges = _network(geometry)
+    count = len(_pieces(edges))
+    return count, len(edges) - len(_degree(edges)) + count
+
+
+def shape_of(geometry) -> Shape:
+    edges = _without_stubs(_network(geometry))
 
     groups = _pieces(edges)
     if len(groups) > 1:
