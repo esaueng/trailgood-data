@@ -36,6 +36,7 @@ PATHS = 0.75 * MILE  # fewest paths for a park to get an entry, where side by si
 PARK = (10e4, 25e6)  # m2: smaller is a playground, larger is not one walk
 LONG = 15 * MILE  # a trail this long is cut where it leaves the region
 SAME = 1500.0  # m: ways of one name this close together are one trail
+CROSSES = "Only crosses the edge of this region."  # why a name is skipped, for as long as that is so
 COVERED = 0.6  # share of a trail that another hike must have for it to be the same ground
 MOTORS = re.compile(
     r"\b(orv|atv|ohv|utv|mccct|mcct|motorcycle|motor|motorsport|snowmobile|jeep|hill climb|cycle trail|gap return loop)\b",
@@ -47,6 +48,9 @@ ROAD = re.compile(
     re.IGNORECASE,
 )
 CODE = re.compile(r"#\s?\d|winter only|^(UP|LP|SPTR|ORV) ?\d+\b|^ORV \w+ Route$", re.IGNORECASE)
+# "Platt Road Greenway" and "Dragon Trail - Segment #7" are trails, whatever they follow and however their parts are told apart.
+OWN = re.compile(r"\b(trail|path|pathway|loop|greenway|single.?track)s?( connector)?$", re.IGNORECASE)
+NEVER = re.compile(r"\btwo.?track|winter only|^(UP|LP|SPTR|ORV) *\d+\b|^forest trail\W*t?\d", re.IGNORECASE)
 SMALL = re.compile(
     r"\b(connect\w*|spur|access|cut.?off|cut.?across|short.?cut|bypass|by.pass|unnamed|parking|campsite|portage|boat|beach walk)\b",
     re.IGNORECASE,
@@ -74,6 +78,13 @@ def slug(text: str) -> str:
 def core(name: str) -> frozenset[str]:
     """What sets a trail's name apart: "Weary Legs" and "Weary Legs Trail" are one."""
     return frozenset(words(name)) - {"trail", "trails", "pathway", "path", "loop", "the"} or frozenset(words(name))
+
+
+def no_trail(name: str) -> bool:
+    """Whether a name on the map is that of a road or a route for motor vehicles, or only a number."""
+    if MOTORS.search(name) or NEVER.search(name) or not re.search(r"[A-Za-z]{2}", name):
+        return True
+    return bool(ROAD.search(name) or CODE.search(name)) and not OWN.search(re.split(r" ?\(| [-–] | ?#", name)[0])
 
 
 def without_park(name: str, park: str | None) -> str:
@@ -193,7 +204,7 @@ class Proposals:
     def official(self, key: str) -> None:
         """One hike for every official name that no hike uses and nobody chose to skip."""
         used = {n for r in self.regions for h in r.body["hikes"] if not h.get("within_region") for n in h.get(key, [])}
-        used |= {n for r in self.regions for n in r.body["skipped"].get(key, {})}
+        used |= {n for r in self.regions for n, why in r.body["skipped"].get(key, {}).items() if why != CROSSES}
         split = {(r.id, n) for r in self.regions for h in r.body["hikes"] if h.get("within_region") for n in h.get(key, [])}
         groups = defaultdict(lambda: ([], set()))
         for f in self.dnr if key == "dnr" else self.usfs:
@@ -213,6 +224,10 @@ class Proposals:
         if not shares:
             return
         home = max(shares, key=shares.get)
+        has_part = {r.id for r in self.regions if any((r.id, n) in split for n in names)}
+        if has_part:
+            self._in_parts(key, names, shares, has_part)
+            return
         if whole.length < SHORT:
             home.body["skipped"][key] |= dict.fromkeys(names, "Shorter than a tenth of a mile.")
             return
@@ -225,20 +240,8 @@ class Proposals:
         ):
             home.body["skipped"][key] |= dict.fromkeys(names, why)
             return
-        away = whole.length - shares[home]
-        parts = [r for r, length in shares.items() if length > 0.25 * MILE] if whole.length > LONG and away > MILE else []
-        if parts:
-            for r in shares:
-                if (r.id, names[0]) in split:
-                    continue
-                if r not in parts:
-                    r.body["skipped"][key] |= dict.fromkeys(names, "Only crosses the edge of this region.")
-                    continue
-                title = titled(name) if key == "usfs" else readable(name)
-                hike = self.add(
-                    r, f"{title} ({r.name.split(' (')[0]} part)", "Long-distance trail", within_region=True, **{key: names}
-                )
-                hike["id"] = self._part_id(title, r)
+        if whole.length > LONG and whole.length - shares[home] > MILE:
+            self._in_parts(key, names, shares, has_part)
             return
         park = self._park(whole)
         if key == "dnr":
@@ -248,6 +251,23 @@ class Proposals:
             title, place = titled(name), self._forest(features[0]["p"])
         record = self.about.get(slug(name)) if key == "dnr" else None
         self.add(home, title, place, **{key: names}, **self._same_in_osm(home, title, lines), about=record)
+
+    def _in_parts(self, key: str, names: list[str], shares: dict[Region, float], has_part: set[str]) -> None:
+        """A hike in each region that has some of the trail and no part of it yet."""
+        name = min(names, key=lambda n: (n != n.strip(), n)).strip()
+        title = titled(name) if key == "usfs" else readable(name)
+        for r, length in shares.items():
+            if r.id in has_part:
+                continue
+            if length <= 0.25 * MILE:
+                r.body["skipped"][key] |= dict.fromkeys(names, CROSSES)
+                continue
+            for n in names:  # it may have been shorter here before
+                r.body["skipped"][key].pop(n, None)
+            hike = self.add(
+                r, f"{title} ({r.name.split(' (')[0]} part)", "Long-distance trail", within_region=True, **{key: names}
+            )
+            hike["id"] = self._part_id(title, r)
 
     def _park(self, whole) -> str | None:
         near = [i for i in self.park_tree.query(whole, predicate="intersects")]
@@ -401,7 +421,7 @@ class Proposals:
             if name in listed and ways:
                 kept[name] = sorted(ways)
                 continue
-            if MOTORS.search(name) or ROAD.search(name) or not re.search(r"[A-Za-z]{2}", name) or CODE.search(name):
+            if no_trail(name):
                 continue
             # In much of the north, "Trail" is what a forest road is called.
             tags = {i: region.osm[i]["tags"] for i in ways}

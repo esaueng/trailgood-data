@@ -23,7 +23,7 @@ def proposed(tmp_path):
         (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
         (tmp_path / name).write_text(json.dumps(body))
 
-    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, times=1):
+    def make(trails=(), osm=(), parks=(), motor=(), hikes=(), skipped=None, east=None, times=1):
         for region, x in (("west", -9000), ("east", 9000)):
             write(f"regions/{region}.json", {"id": region, "name": region.title(), "bbox": [-84, 44, -83, 46]})
             county = {region.title(): square(x, -9000, 18000).wkt}
@@ -33,6 +33,8 @@ def proposed(tmp_path):
         (tmp_path / "hikes").mkdir()
         if hikes or skipped:
             write("hikes/west.json", {"hikes": list(hikes), "skipped": {"osm": skipped or {}, "dnr": {}, "usfs": {}}})
+        if east:
+            write("hikes/east.json", east)
         empty = ("dnr_partner", "dnr_hunter", "dnr_rail", "usfs_trails", "dnr_parks", *(f"dnr_{m}" for m in MOTOR))
         for name, features in {"dnr_hiking": trails, **dict.fromkeys(empty, ()), "dnr_orv_trails": motor}.items():
             write(f".cache/{name}.json", {"retrieved": "2026-01-01", "features": list(features)})
@@ -83,6 +85,74 @@ def test_which_mapped_trails_become_hikes(proposed):
     west = proposed([dnr("Pine Loop Trail", (0, 3000), (2000, 3000))], osm, motor=[dnr(None, (0, 3600), (2000, 3600))])["west"]
     assert ids(west) == ["heron-trail", "pine-loop-trail"]
     assert west["hikes"][1]["osm"] == ["Pine Loop"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Platt Road Greenway",
+        "Pettis Avenue Non-Motorized Trail",
+        "Lane Cove Trail",
+        "St. Urho's Loop",
+        "M-5 Metro Trail",
+        "Vasa Single Track - Redline",
+        "Keweenaw Point Trail (East Bluff - Camp Manitou Road)",
+        "The Dragon Trail - Segment #7",
+        "MTB Loop #1",
+        "Heron Trail",
+    ],
+)
+def test_a_trail_named_after_a_road_or_with_a_number_is_a_trail(proposed, name):
+    assert [h["name"] for h in proposed(osm=[way(1, (0, 0), (2000, 0), name=name)])["west"]["hikes"]] == [name]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Mill Road",
+        "Heron Trail Road",
+        "Horse Track",
+        "Old Two-Track Trail",
+        "Forest Trail 123",
+        "Forest Trail #123",
+        "LP  37 Trail",
+        "Pine Pass #9",
+        "Sand Road - Trail",
+        "Pine Trail #3 (winter only)",
+        "ORV Trail #3",
+        "LP 37",
+        "UP 12 (East - West)",
+        "123",
+    ],
+)
+def test_a_road_or_a_number_is_no_trail(proposed, name):
+    assert not proposed(osm=[way(1, (0, 0), (2000, 0), name=name)])["west"]["hikes"]
+
+
+def test_a_trail_that_two_official_names_share_is_proposed_only_once(proposed):
+    """A person put both into one hike. Each name alone is a short trail that does not leave the region."""
+    trails = [dnr("Pine Long Trail", (0, 0), (3000, 0)), dnr("Oak Long Trail", (3000, 0), (6000, 0))]
+    mine = {"id": "long", "name": "Long Trail", "place": "Here", "within_region": True, "dnr": ["Pine Long Trail", "Oak Long Trail"]}
+    assert ids(proposed(trails, hikes=[mine])["west"]) == ["long"]
+    # One goes on into the next region, where no hike has it.
+    trails = [dnr("Pine Long Trail", (0, 0), (16000, 0)), dnr("Oak Long Trail", (-3000, 0), (0, 0))]
+    found = proposed(trails, hikes=[mine], times=2)
+    assert ids(found["west"]) == ["long"] and ids(found["east"]) == ["pine-long-trail-east"]
+    assert found["east"]["hikes"][0]["within_region"]
+    # A few steps over the border are no part, until the trail gets longer there.
+    short = [dnr("Pine Long Trail", (0, 0), (9200, 0)), dnr("Oak Long Trail", (-3000, 0), (0, 0))]
+    found = proposed(short, hikes=[mine], times=2)
+    assert ids(found["west"]) == ["long"] and not found["east"]["hikes"]
+    assert list(found["east"]["skipped"]["dnr"]) == ["Pine Long Trail"]
+    crossing = found["east"]
+    # The same when its line in the west is gone, or when almost all of it was gone for a while.
+    moved = [dnr("Pine Long Trail", (9100, 0), (16000, 0))]
+    almost = proposed([dnr("Pine Long Trail", (9100, 0), (9200, 0))], hikes=[mine], east=crossing)["east"]
+    assert almost == crossing
+    for later, before in ((trails, crossing), (moved, crossing), (trails, almost)):
+        found = proposed(later, hikes=[mine], east=before, times=2)
+        assert ids(found["west"]) == ["long"] and ids(found["east"]) == ["pine-long-trail-east"]
+        assert found["east"]["hikes"][0]["within_region"] and not found["east"]["skipped"]["dnr"]
 
 
 def test_a_skipped_name_is_not_proposed_again(proposed):

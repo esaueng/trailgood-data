@@ -113,6 +113,7 @@
     {"id": "clinton-river-oaks-park-trails", "name": "Clinton River Oaks Park trails", "place": "Oakland County", "park": "relation/20822607"},
     {"id": "clinton-river-park-trails", "name": "Clinton River Park Trails", "place": "Macomb County", "several": true, "osm": ["Clinton River Park Trails"], "near": [-83.0259, 42.6088, 3.1]},
     {"id": "clinton-river-park-trails-macomb-county", "name": "Clinton River Park trails", "place": "Macomb County", "park": "way/626327993"},
+    {"id": "clinton-river-park-trails-single-track", "name": "Clinton River Park Trails - Single Track", "place": "Clinton River Park", "osm": ["Clinton River Park Trails - Single Track"], "near": [-83.0074, 42.5951, 0.9]},
     {"id": "clinton-river-spillway-bike-path", "name": "Clinton River Spillway Bike Path", "place": "Macomb County", "osm": ["Clinton River Spillway Bike Path"], "near": [-82.8656, 42.5722, 1.9]},
     {"id": "clinton-river-trail", "name": "Clinton River Trail", "place": "Oakland County", "dnr": ["Clinton River Trail"], "osm": ["Clinton River Trail"], "near": [-83.1648, 42.6531, 9.0]},
     {"id": "clinton-river-trail-connector", "name": "Clinton River Trail connector", "place": "Oakland County", "osm": ["Clinton River Trail connector"], "near": [-83.2725, 42.6198, 2.0]},
@@ -353,6 +354,8 @@
     {"id": "lutz-county-park-trails", "name": "Lutz County Park trails", "place": "Livingston County", "park": "way/556626657"},
     {"id": "lyle-and-mary-rizor-nature-sanctuary-trails", "name": "Lyle and Mary Rizor Nature Sanctuary trails", "place": "Livingston County", "park": "way/917393898"},
     {"id": "lyon-oaks-county-park-trails", "name": "Lyon Oaks County Park trails", "place": "Oakland County", "park": "way/239695595"},
+    {"id": "m-5-metro-trail", "name": "M-5 Metro Trail", "place": "Oakland County", "osm": ["M-5 Metro Trail"], "near": [-83.4461, 42.5293, 0.1]},
+    {"id": "m-5-to-i-275-metro-trail-connector", "name": "M-5 to I-275 Metro Trail connector", "place": "Oakland County", "osm": ["M-5 to I-275 Metro Trail connector"], "near": [-83.4569, 42.501, 0.8]},
     {"id": "macomb-corners-park-trails", "name": "Macomb Corners Park trails", "place": "Macomb County", "park": "way/634422202"},
     {"id": "macomb-orchard-rail-trail", "name": "Macomb Orchard Rail Trail", "place": "Macomb County", "dnr": ["Macomb Orchard Rail Trail"]},
     {"id": "maheras-gentry-park-trails", "name": "Maheras-Gentry Park trails", "place": "Wayne County", "park": "relation/913476"},
@@ -393,6 +396,9 @@
     {"id": "moraine-fen", "name": "Moraine Fen", "place": "Huron Meadows Metropark", "osm": ["Moraine Fen"], "near": [-83.7826, 42.4797, 0.5]},
     {"id": "mott-park-recreation-area-trails", "name": "Mott Park Recreation Area trails", "place": "Genesee County", "park": "relation/16335123"},
     {"id": "mountain-bike-trail-pontiac-lake-recreation-area", "name": "Mountain Bike Trail", "place": "Pontiac Lake Recreation Area", "osm": ["Mountain Bike Trail"], "near": [-83.4666, 42.6815, 1.8]},
+    {"id": "mtb-loop-1", "name": "MTB Loop #1", "place": "Settlers Park", "osm": ["MTB Loop #1"], "near": [-83.7475, 42.6424, 0.4]},
+    {"id": "mtb-loop-2", "name": "MTB Loop #2", "place": "Settlers Park", "osm": ["MTB Loop #2"], "near": [-83.7436, 42.6441, 0.1]},
+    {"id": "mtb-loop-3", "name": "MTB Loop #3", "place": "Settlers Park", "osm": ["MTB Loop #3"], "near": [-83.7406, 42.6465, 0.1]},
     {"id": "multi-use-hike", "name": "Multi-Use (Hike)", "place": "7 Mile Road Park", "osm": ["Multi-Use (Hike)"], "near": [-83.4531, 42.4194, 1.4]},
     {"id": "mundy-miracle-commons-trails", "name": "Mundy Miracle Commons trails", "place": "Genesee County", "park": "way/698155186"},
     {"id": "munson-park-trails", "name": "Munson Park trails", "place": "Monroe County", "park": "way/339181796"},
@@ -447,6 +453,7 @@
     {"id": "pine-run-pathway", "name": "Pine Run Pathway", "place": "Genesee County", "osm": ["Pine Run Pathway"], "near": [-83.7289, 43.1725, 2.0]},
     {"id": "pines", "name": "Pines", "place": "Stony Creek Metropark", "osm": ["Pines"], "near": [-83.1229, 42.7166, 0.3]},
     {"id": "pittsfield-preserve-north-trails", "name": "Pittsfield Preserve North trails", "place": "Washtenaw County", "park": "way/283262734"},
+    {"id": "platt-road-greenway", "name": "Platt Road Greenway", "place": "Washtenaw County", "osm": ["Platt Road Greenway"], "near": [-83.6991, 42.2053, 2.5]},
     {"id": "platt-textile-greenway", "name": "Platt-Textile Greenway", "place": "Washtenaw County", "osm": ["Platt-Textile Greenway"], "near": [-83.7102, 42.2004, 1.0]},
     {"id": "plymouth-township-park-trails", "name": "Plymouth Township Park trails", "place": "Wayne County", "park": "way/406215168"},
     {"id": "point-walkway", "name": "Point Walkway", "place": "Lake Saint Clair Metropark", "osm": ["Point Walkway"], "near": [-82.7868, 42.5667, 0.1]},
@@ -547,6 +554,7 @@
     {"id": "spring-pond-trail", "name": "Spring Pond Trail", "place": "Waterloo Recreation Area", "dnr": ["Waterloo Spring Pond Trail"], "osm": ["Spring Pond Trail"], "near": [-84.0856, 42.3203, 1.8]},
     {"id": "springfield-oaks-county-park-trails", "name": "Springfield Oaks County Park trails", "place": "Oakland County", "park": "way/1000506173"},
     {"id": "squiers-preserve-trails", "name": "Squiers Preserve trails", "place": "Washtenaw County", "park": "way/675270842"},
+    {"id": "st-matthews-fitness-and-serenity-trail", "name": "St. Matthews Fitness & Serenity Trail", "place": "Oakland County", "osm": ["St. Matthews Fitness & Serenity Trail"], "near": [-83.5276, 42.5272, 0.1]},
     {"id": "stable-trail", "name": "Stable Trail", "place": "Brighton Recreation Area", "osm": ["Stable Trail"], "near": [-83.8669, 42.5014, 0.1]},
     {"id": "stinchfield-woods-trails", "name": "Stinchfield Woods trails", "place": "Washtenaw County", "park": "way/448743217"},
     {"id": "stoepel-park-no-1-trails", "name": "Stoepel Park No. 1 trails", "place": "Wayne County", "park": "way/79583022"},
@@ -645,7 +653,8 @@
   "skipped": {
     "osm": {
       "Chase Trail": "In a park that OpenStreetMap marks as private, though it says people may walk the trail.",
-      "Connector": "Short links between the trails of a park, not one trail."
+      "Connector": "Short links between the trails of a park, not one trail.",
+      "Rose Walking Path (Trail #5)": "A stretch of the Rose Walking Path, which has all of it."
     },
     "dnr": {
       "Holly Short Cut Trail": "Shorter than a tenth of a mile.",

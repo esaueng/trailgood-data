@@ -12,6 +12,7 @@
     {"id": "ishpeming-trail", "name": "Ishpeming Trail", "place": "Isle Royale National Park", "osm": ["Ishpeming Trail"], "near": [-88.861, 47.9762, 4.5]},
     {"id": "island-mine-trail", "name": "Island Mine Trail", "place": "Isle Royale National Park", "osm": ["Island Mine Trail"], "near": [-89.0163, 47.9157, 2.6]},
     {"id": "lake-richie-trail", "name": "Lake Richie Trail", "place": "Isle Royale National Park", "osm": ["Lake Richie Trail"], "near": [-88.663, 48.0589, 0.1]},
+    {"id": "lane-cove-trail", "name": "Lane Cove Trail", "place": "Isle Royale National Park", "osm": ["Lane Cove Trail"], "near": [-88.5654, 48.1358, 0.3]},
     {"id": "minong-ridge-trail", "name": "Minong Ridge Trail", "place": "Isle Royale National Park", "osm": ["Minong Ridge Trail"], "near": [-88.9404, 48.0075, 17.6]},
     {"id": "mott-island-trail", "name": "Mott Island Trail", "place": "Isle Royale National Park", "osm": ["Mott Island Trail"], "near": [-88.5362, 48.1122, 0.2]},
     {"id": "mount-franklin-trail", "name": "Mount Franklin Trail", "place": "Isle Royale National Park", "osm": ["Mount Franklin Trail"], "near": [-88.5454, 48.1274, 0.6]},

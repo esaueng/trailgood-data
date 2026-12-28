@@ -110,6 +110,7 @@
     {"id": "lighthouse-west-natural-area-trails", "name": "Lighthouse West Natural Area trails", "place": "Leelanau County", "park": "way/914924922"},
     {"id": "little-betsie-hunter-walking-trails-gem-13", "name": "Little Betsie Hunter Walking Trails (GEM 13)", "place": "Pere Marquette State Forest - Traverse City Unit", "several": true, "dnr": ["GEM 13 Little Betsie"]},
     {"id": "loggers-run", "name": "Logger's Run", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Logger's Run"], "near": [-85.4748, 44.7121, 0.1]},
+    {"id": "lossie-road-nature-trail", "name": "Lossie Road Nature Trail", "place": "Grand Traverse County", "osm": ["Lossie Road Nature Trail"], "near": [-85.368, 44.7911, 0.5]},
     {"id": "lost-lake-pathway", "name": "Lost Lake Pathway", "place": "State forest, Grand Traverse County", "dnr": ["Lost Lake Pathway"], "osm": ["Lost Lake Pathway"], "near": [-85.8068, 44.6872, 3.4], "about": "9cdf5f78-ce79-479f-807b-69088983b99c"},
     {"id": "lower-woodcock-lake-nature-preserve-trails", "name": "Lower Woodcock Lake Nature Preserve trails", "place": "Benzie County", "park": "way/875935297"},
     {"id": "mackenzie-trails", "name": "Mackenzie Trails", "place": "Manistee National Forest", "usfs": ["MACKENZIE *"]},
@@ -209,6 +210,9 @@
     {"id": "valley-view-campground-trail", "name": "Valley View Campground trail", "place": "Sleeping Bear Dunes National Lakeshore", "osm": ["Valley View Campground trail"], "near": [-85.9459, 44.9146, 0.1]},
     {"id": "vasa-madeleines-trail-not-groomed", "name": "VASA Madeleine's Trail (not groomed)", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["VASA Madeleine's Trail (not groomed)"], "near": [-85.48, 44.7178, 0.1]},
     {"id": "vasa-pathway", "name": "Vasa Pathway", "place": "State forest, Grand Traverse County", "dnr": ["Vasa Pathway"], "about": "c1076a89-68f7-48e4-b822-3cdced665974"},
+    {"id": "vasa-single-track-blue", "name": "VASA Single Track - Blue", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["VASA Single Track - Blue"], "near": [-85.4756, 44.7001, 1.1]},
+    {"id": "vasa-single-track-orange-kinglet", "name": "VASA Single Track - Orange (Kinglet)", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["VASA Single Track - Orange (Kinglet)"], "near": [-85.4763, 44.7035, 0.5]},
+    {"id": "vasa-single-track-redline", "name": "Vasa Single Track - Redline", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Vasa Single Track - Redline"], "near": [-85.4735, 44.7086, 0.1]},
     {"id": "vasa-singletrack", "name": "Vasa Singletrack", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Vasa Singletrack"], "near": [-85.4423, 44.7137, 1.6]},
     {"id": "vasa-singletrack-orange", "name": "Vasa Singletrack - Orange", "place": "Pere Marquette State Forest - Traverse City Unit", "osm": ["Vasa Singletrack - Orange"], "near": [-85.4405, 44.7031, 0.1]},
     {"id": "vasa-skillz-loop", "name": "Vasa Skillz Loop", "place": "Bartlett Park", "osm": ["Vasa Skillz Loop"], "near": [-85.4936, 44.7494, 0.1]},
@@ -234,6 +238,7 @@
   ],
   "skipped": {
     "osm": {
+      "Cadillac Pathway (#5-#6)": "One leg of the Cadillac Pathway, between two of its posts.",
       "North Country National Scenic Trail (MI)": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
       "North Country Trail": "The North Country Trail is one hike in each region, drawn by the DNR. OpenStreetMap shows at least 87% of the same line.",
       "North Manitou Island Main Trails": "Part of North Manitou Island trails."
