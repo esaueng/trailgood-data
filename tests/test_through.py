@@ -1,5 +1,6 @@
 """The way through given points along mapped paths."""
 
+import math
 import random
 from itertools import pairwise
 
@@ -92,14 +93,20 @@ def test_a_short_way_that_is_closed_is_no_gap():
         assert taken([(0, 0), (1000, 0)], lines, shut=paths(*spurs)) == (994, [0, 1])
 
 
-@pytest.mark.parametrize("gap", [0, 0.3, 0.8, 1.5, 3, 9])
-def test_a_private_path_at_one_side_of_a_gap_of_any_size_does_not_matter(gap):
-    lines = paths([(0, 0), (500, 0)], [(500 + gap, -300), (500 + gap, 300)])
-    spur = paths([(500, 0), (500, 80)])
-    assert taken([(0, 0), (500 + gap, 300)], lines, shut=spur) == (800, [0, 1])
-    for closed in ([(500, 0), (500 + gap, 0)], [(500 + gap / 2, -50), (500 + gap / 2, 50)]) if gap else ():
+@pytest.mark.parametrize("gap", [0, 0.3, 0.8, 1.7, 3, 9])
+def test_a_closed_way_in_a_gap_of_any_size(gap):
+    lines, start, end = paths([(0, 0), (500, 0)], [(500 + gap, -300), (500 + gap, 300)]), (0, 0), (500 + gap, 300)
+    slants = [(math.cos(math.radians(a)), math.sin(math.radians(a))) for a in range(15, 180, 15)]
+    # One that begins at a side of the gap leads somewhere else, whichever way it goes.
+    for x, y in slants:
+        assert taken([start, end], lines, shut=paths([(500, 0), (500 + 80 * x, 80 * y)])) == (800, [0, 1])
+        assert taken([start, end], lines, shut=paths([(500 + gap, 0), (500 + gap + 80 * x, 80 * y)])) == (800, [0, 1])
+    over = [[[(500, 0), (500 + gap, 0)]], [[(500, 0), (500 + gap / 2, gap / 2)], [(500 + gap / 2, gap / 2), (500 + gap, 0)]]]
+    # One that crosses it does so anywhere between its sides, at any angle.
+    over += [[[(500 + gap * share - 50 * x, -50 * y), (500 + gap * share + 50 * x, 50 * y)]] for share in (0.4, 0.5, 0.65) for x, y in slants]
+    for closed in over if gap else ():
         with pytest.raises(Lost, match="No way leads"):
-            through([(0, 0), (500 + gap, 300)], lines, [False, False], paths(closed))
+            through([start, end], lines, [False, False], paths(*closed))
 
 
 def test_a_point_stays_on_its_own_path_beside_the_junction_of_another():

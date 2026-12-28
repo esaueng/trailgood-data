@@ -80,16 +80,15 @@ def through(points: list, lines: list, sealed, shut=()) -> list[tuple[int, shape
 
 
 def _barred(gap, shut) -> bool:
-    """Whether closed ways lead from one side of a gap to the other, or lie in the middle of it. One that only ends at one side does not matter."""
-    if gap.length <= GRID:  # the two meet, and nothing is between them
+    """Whether a closed way crosses a gap between its two sides, or some lead from one side to the other. One that only begins at a side does not matter."""
+    if gap.length <= 2 * GRID:  # the two meet, and nothing is between them
         return False
-    touch = min(TOUCH, gap.length / 4)  # so that what begins at one side does not reach the other
     near = shut.geometries[shut.query(gap, "dwithin", SNAP)]
-    ends, middle = (gap.interpolate(0), gap.interpolate(gap.length)), substring(gap, 2 * touch, gap.length - 2 * touch)
-    return any(
-        all(part.intersects(end) for end in ends) or part.intersects(middle)
-        for part in shapely.get_parts(shapely.union_all(shapely.buffer(near, touch)))
-    )
+    if shapely.dwithin(substring(gap, GRID, gap.length - GRID), near, GRID / 10).any():
+        return True
+    # What begins at one side must not reach the other only because the gap is small.
+    joined = shapely.get_parts(shapely.union_all(shapely.buffer(near, min(TOUCH, gap.length / 4))))
+    return any(part.intersects(gap.interpolate(0)) and part.intersects(gap.interpolate(gap.length)) for part in joined)
 
 
 def _spot(point, tree, near: list[int], cuts: dict, lines: list, step_onto) -> tuple:
