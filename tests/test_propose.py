@@ -345,7 +345,7 @@ def test_no_trail_reaches_into_closed_land(proposed, owned):
     """Also not along its edge, where the outline of open land may be off, and not where another record calls it a park."""
     camp = square(0, 0, 3000)
     osm = [
-        way(1, (-1000, -10), (1000, -10), (1200, 10), (2500, 10), (2600, -10), (5000, -10)),
+        way(1, (-1000, -3), (1000, -3), (1200, 10), (2500, 10), (2600, -3), (5000, -3)),
         way(2, (-1500, 3000), (3500, 3000)),  # right on the edge
         ring(3, 500, 500),
     ]
@@ -353,8 +353,9 @@ def test_no_trail_reaches_into_closed_land(proposed, owned):
         found = proposed(osm=osm, **closed)["west"]
         assert reached(found, camp, *osm) < 1
         assert len(found["hikes"]) == 2  # to the west and to the east of where the first path goes in
-        # As the path goes in and out at a flat angle, it ends well before.
-        assert reached(found, square(-1500, -1500, 7000), *osm) == pytest.approx(2100 + 2450, abs=150)
+        # Not so far as it runs three metres beside it, but for the last bit before it goes in at a flat angle.
+        into, out = 1000 + 200 * 3 / 13, 2600 - 100 * 3 / 13
+        assert reached(found, square(-1500, -1500, 7000), *osm) == pytest.approx(1000 + into + 5000 - out, abs=50)
 
 
 @pytest.mark.parametrize("wide", [0.5, 5, 12])
@@ -378,6 +379,9 @@ def test_ways_side_by_side_are_not_all_trails(proposed):
     beside = [way(n, (0, y), (2100, y), surface="asphalt") for n, y in ((2, 0.25), (3, -0.25))]
     assert not proposed(osm=[way(1, (0, 0), (2100, 0)), *beside])["west"]["hikes"]
     assert proposed(osm=[way(1, (0, 0), (2100, 0)), beside[0]])["west"]["hikes"]
+    # The first stretch is mapped twice, but a hike has it once.
+    twice = [way(1, (0, 0), (900, 0)), way(2, (0, 0), (900, 0), highway="bridleway"), way(3, (900, 0), (2100, 0), surface="asphalt")]
+    assert not proposed(osm=twice)["west"]["hikes"]
 
 
 def test_what_the_build_finds_in_the_outline_of_unnamed_paths(proposed):

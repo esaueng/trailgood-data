@@ -224,13 +224,13 @@ def _land_of(shape, land: shapely.STRtree):
 def _share(outline: str, whole, ways: shapely.STRtree, marked: np.ndarray) -> float:
     """How much of the lines that the build finds in an outline is `marked` ways.
 
-    Each way is measured by itself, as two of them can run side by side.
+    Asked of the ways themselves, as two of them can run side by side. What is mapped twice counts once, as a hike has it once.
     """
     area = shapely.make_valid(to_metres(shapely.from_wkt(outline)), method="structure", keep_collapsed=False)
     near = ways.query(whole, predicate="dwithin", distance=TOUCH)
     parts, of = shapely.get_parts(shapely.intersection(ways.geometries[near], area), return_index=True)
-    length = shapely.length(parts) * shapely.dwithin(parts, whole, TOUCH)
-    return length[marked[near][of]].sum() / length.sum()
+    found = shapely.dwithin(parts, whole, TOUCH)
+    return shapely.union_all(parts[found & marked[near][of]]).length / shapely.union_all(parts[found]).length
 
 
 def direction(start, end) -> str:
@@ -590,14 +590,22 @@ class Proposals:
             whole = shapely.union_all(group)
             if whole.length < NAMELESS or not region.area.intersects(whole):
                 continue
-            # So much wider than the closed land that a path into it ends too far from where it comes out to hang together.
-            shut = shapely.union(self._ridden(whole), _land_of(whole, self.closed).buffer(SNAP / 2 + 2 * TOUCH))
+            shut = shapely.union(self._ridden(whole), self._forbidden(whole))
             inside = _lines(shapely.difference(shapely.intersection(whole, _land_of(whole, land).buffer(EDGE)), shut))
             for part in pieces(dissolve(inside)) if inside else []:
                 middle = shapely.shortest_line(part, part.centroid).coords[0]
                 if part.length >= NAMELESS and region.area.intersects(shapely.Point(middle)):
                     found.append((part, shut))
         return found
+
+    def _forbidden(self, lines):
+        """The closed land near these lines, a bit wider, so that no rounding of an outline reaches into it.
+
+        Where a line goes into it, more is cut off. Otherwise its ends on both sides of a strip or a corner would be close
+        enough to count as joined.
+        """
+        closed = _land_of(lines, self.closed)
+        return shapely.union(closed.buffer(2 * TOUCH), shapely.intersection(lines, closed).buffer(SNAP / 2 + 2 * TOUCH))
 
     def _ridden(self, lines):
         """The ground where these lines stay close to a route for motor vehicles for long, and do not only cross it."""
