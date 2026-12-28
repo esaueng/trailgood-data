@@ -28,8 +28,8 @@ def through(points: list, lines: list, sealed) -> list[tuple[int, shapely.LineSt
     Two lines meet only where they share a point: one may pass over the other on a bridge. Where a line ends within SNAP of
     another one that is not `sealed`, which is a bridge or a tunnel, one can go on there, and the gap is not drawn.
     """
-    around = shapely.LineString(points).buffer(REACH)
-    near = [int(n) for n in np.flatnonzero(shapely.intersects(around, np.array(lines, dtype=object)))]
+    # By distance, not by a buffer: GEOS can leave the start itself out of the buffer around a small closed line.
+    near = [int(n) for n in np.flatnonzero(shapely.dwithin(shapely.LineString(points), np.array(lines, dtype=object), REACH))]
     uses = Counter(_key(c) for n in near for c in lines[n].coords)
     cuts, corners = {}, {}
     for n in near:
