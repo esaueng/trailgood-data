@@ -28,7 +28,7 @@ def hike(tmp_path, monkeypatch):
 
     monkeypatch.setattr(module, "Terrain", Flat)
 
-    def make(definition, trails=(), osm=(), crossings=(), beside=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking", alerts=None, read="2025-12-30"):
+    def make(definition, trails=(), osm=(), crossings=(), beside=(), streets=(), motorized=(), closures=(), parks=(), partner=(), hunter=(), oakland=(), usfws=(), biking=(), equestrian=(), claims=(), belle=(), sheet=None, picture=(), reroutes=(), left_out=(), form=FORMAT, notch=(), text="Flat &amp; <b>sandy</b>.<br>", tags="Hiking", alerts=None, read="2025-12-30"):
         def write(name, body):
             (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
             (tmp_path / name).write_text(json.dumps(body))
@@ -58,7 +58,7 @@ def hike(tmp_path, monkeypatch):
         write("pictures/p.geojson", about | {"features": drawn})
         area = shapely.Polygon(line((-9000, -9000), (9000, -9000), *notch, (9000, 9000), (-9000, 9000)))
         parking = [{"id": "node/1", "lon": -83.43, "lat": 45.06, "name": None}]
-        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "routes": [], "parking": parking}
+        body = {"format": form, "trails": list(osm), "crossings": list(crossings), "beside": list(beside), "streets": list(streets), "routes": [], "parking": parking}
         write(".cache/r/osm.json", body | {"counties": {"C": area.wkt}, "parks": list(parks)})
         places = [{"properties": {"ID": "d", "Title": "P - H", "Description2": text, "ActivitiesTags": tags}}]
         write(".cache/dnr_places.json", {"retrieved": "2025-12-31", "features": places})
@@ -2580,6 +2580,35 @@ def test_a_length_on_a_map_is_a_check(hike):
     assert wrong["issues"] == ["Published length is 3 mi but we measure 1.9 mi (the Michigan DNR's map of August 2002)"]
     added = hike(definition, [dnr("A", (0, 0), (3000, 0))], osm, claims=[claim | {"miles": 3, "quote": "1 mi 2 mi", "sum": True}])
     assert added["issues"] == ["Published length is 3 mi but we measure 1.9 mi (the stretches on the Michigan DNR's map of August 2002 together)"]
+
+
+def test_a_trail_can_be_a_loop_with_a_road_and_stays_as_it_is(hike):
+    trails = [dnr("A", (0, 0), (0, 600), (1000, 600), (1000, 0))]
+    osm, road = [way(1, (0, 0), (0, 600), (1000, 600), (1000, 0))], way(2, (1000, 0), (0, 0), highway="tertiary", name="Oak Road")
+    alone, near, far = hike({"dnr": ["A"]}, trails, osm), hike({"dnr": ["A"]}, trails, osm, beside=[road]), hike({"dnr": ["A"]}, trails, osm, streets=[road])
+    assert alone["way_back"] is None and near["way_back"] == far["way_back"]
+    assert [near["way_back"][k] for k in ("miles", "loop_miles", "road_miles")] == [0.62, 1.99, 0.62]
+    # It is no part of the trail, and says nothing about it.
+    assert {k for k in alone if alone[k] != near[k] and k != "_g"} == {"way_back"}
+    said = [report([h], [], {"name": "R"}) for h in (alone, near)]
+    assert [("A loop of 1.99 mi with 0.62 mi another way back, 0.62 mi of it along roads" in x) for x in said] == [False, True]
+
+
+def test_no_way_back_on_what_is_not_for_walkers_or_is_closed(hike):
+    trails = [dnr("A", (0, 0), (0, 600), (1000, 600), (1000, 0))]
+    points = (1000, 0), (0, 0)
+    for tags in ({"access": "private"}, {"foot": "no"}):
+        road = way(2, *points, highway="tertiary", **tags)
+        assert hike({"dnr": ["A"]}, trails, beside=[road])["way_back"] is None is hike({"dnr": ["A"]}, trails, streets=[road])["way_back"]
+    road, shut = way(2, *points, highway="tertiary"), dnr("B", *points, OpenClosedStatusNonmotor="Temporarily Closed")
+    assert hike({"dnr": ["A"]}, trails, beside=[road])["way_back"]
+    assert hike({"dnr": ["A"]}, trails, beside=[road], closures=[shut])["way_back"] is None
+
+
+def test_the_part_of_a_long_trail_in_a_region_needs_no_way_back(hike):
+    # Its ends are where the region ends, not where the trail does.
+    trails, road = [dnr("A", (0, 0), (0, 600), (1000, 600), (1000, 0))], way(2, (1000, 0), (0, 0), highway="tertiary")
+    assert hike({"dnr": ["A"], "within_region": True}, trails, beside=[road])["way_back"] is None
 
 
 @pytest.fixture

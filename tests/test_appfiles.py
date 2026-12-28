@@ -23,7 +23,7 @@ LINE = [[(-83.4, 45.0), (-83.41, 45.0), (-83.42, 45.00001), (-83.43, 45.01)], [(
 def hike(name, status="unknown", sections=(), digest="a", as_of=None, parking=()):
     access = {"status": status, "closed_miles": 0.0, "sections_placed": None, "reasons": [], "notes": []}
     access |= {"season": None, "as_of": as_of, "barred": False}
-    known = dict.fromkeys(("walk_miles", "circuit_miles", "ends_apart_m", "road_miles", "climb_ft", "surface", "about", "other_source_shows", "may_be_private"))
+    known = dict.fromkeys(("walk_miles", "circuit_miles", "ends_apart_m", "road_miles", "climb_ft", "surface", "about", "other_source_shows", "may_be_private", "way_back"))
     known |= {"id": name, "name": name.title(), "place": "Größe Park", "shape": "one_way", "trail_miles": 3.0}
     known |= {"confidence": "unverified", "sources": ["OpenStreetMap"], "issues": [], "remarks": [], "links": []}
     return known | {"access": access, "digest": digest, "parking": list(parking), "geometry": shapely.MultiLineString(LINE), "_sections": list(sections)}
@@ -127,9 +127,17 @@ def test_the_catalog_has_every_hike_and_nothing_about_closures(build):
     draft, app = build(east=[hike("pine", "partly_closed", [SHUT])])
     hikes = opened(app, draft["catalog"])["hikes"]
     assert [(h["id"], h["region"]) for h in hikes] == [("pine", "east"), ("oak", "west")]
-    assert list(hikes[0]) == ["id", "region", *appfiles.FACTS, "point", "bbox", "line"]
+    assert list(hikes[0]) == ["id", "region", *appfiles.FACTS, "loop_miles", "point", "bbox", "line"]
     assert "clos" not in json.dumps(hikes)
     assert hikes[0]["bbox"] == [-83.43, 45.0, -83.4, 45.02] and hikes[0]["climb_ft"] is None
+
+
+def test_the_catalog_says_how_long_a_loop_is_and_the_region_has_the_way_back(build):
+    way = {"miles": 1.0, "loop_miles": 4.0, "road_miles": 1.0, "main_road_miles": 0, "climb_ft": 10.0, "parts": []}
+    draft, app = build(east=[hike("pine") | {"way_back": way}, hike("elm")])
+    assert [h["loop_miles"] for h in opened(app, draft["catalog"])["hikes"]] == [4.0, None, None]
+    trails = opened(app, draft["regions"][0]["trails"])["features"]
+    assert [f["properties"]["way_back"] for f in trails] == [way, None]
 
 
 def test_the_point_is_on_the_trail(build):
