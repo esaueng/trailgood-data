@@ -5,10 +5,10 @@ name: Weather
 
 on:
   schedule:
-    # The models of the hour before are there at about 25 past. GitHub starts such runs late, by hours when it is busy, or not
-    # at all. So there is a second one, which ends after a few seconds when what is out is new enough.
-    - cron: "28 * * * *"
-    - cron: "53 * * * *"
+    # GitHub starts such runs late, by hours when it is busy, or not at all, and most of all at the full hour. So there are four
+    # an hour at odd minutes, and one that is late or gone costs little. While what is out is less than 40 minutes old, a run
+    # ends after a few seconds. So a new edition comes every 45 minutes at most, and soon after GitHub has room again.
+    - cron: "7,23,37,53 * * * *"
   workflow_dispatch:
     inputs:
       anyway:

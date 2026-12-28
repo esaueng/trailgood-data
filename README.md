@@ -156,7 +156,7 @@ The release `weather` has the weather for all of Michigan in three small files, 
 the whole state and looks up its place in them by itself. So nobody can tell from a download which trail someone looks at, and the
 forecast stays useful without a signal. It has nothing to do with the daily check, and nothing that goes wrong with it can hold up the closures.
 
-> It is made from forecasts, and is as old as it says. It is no warning system: an alert can be out for an hour or more before
+> It is made from forecasts, and is as old as it says. It is no warning system: an alert can be out for hours before
 > it is in here, and a storm is often over by then. Look at [weather.gov](https://www.weather.gov) and at the sky.
 
 It is made from data of the National Weather Service and changed on the way, so an app must not call it an official forecast. Say "Made
@@ -172,7 +172,7 @@ from NOAA data", and when. The texts of alerts are unchanged.
 `kind` (`weather`: refuse anything else), `edition` (Unix seconds: never go back to a lower one), `published`, and `forecast`,
 `rain` and `alerts`. Each of these is `null` or has `file` with `name`, `bytes` and `sha256`, and `made`: when the model ran or the alerts were
 read, as Unix seconds. **Show the age by `made`, not by `published`.** `rain` also has `radar`, when the radar saw its picture, or `null`. When a part cannot
-be made, the last one goes out again, a forecast for up to 24 hours and the others for up to 6. Files are deleted 6 hours or more after they were made, once neither the index nor
+be made anew, the last one goes out again, a forecast for up to 24 hours after `made` and the others for up to 6, and then it is `null`. A part never goes back to an older `made`. Files are deleted 6 hours or more after they were made, once neither the index nor
 the one before it names them. The index can be missing for a moment: keep what you have.
 
 **A `.grid` file** is `TGWX`, the length of the head in 4 bytes with the lowest first, the head as gzipped JSON, and parts, each gzip.
@@ -202,13 +202,14 @@ It is for every hour for two days and for every 3 hours after that. `chance`, `w
 is not one for each of them**, so say for which time it is, and never add up chances.
 
 **The rain map** has `frames` in Web Mercator (`EPSG:3857`) from `west`, `south`, `east` and `north`, in degrees, to lay on a map as they are. A frame
-has `at`, when it is for, `width`, `height` and its `part`: a byte for each point, row by row from the northwest, as in `names`. 255 is where no radar reaches. The first is
-of `kind` `radar` when there is one: what fell then, not now. **It is old when a phone has it, by 10 minutes at best and by more than an hour at times, so
+has `at`, when it is for, `width`, `height` and its `part`: a byte for each point, row by row from the northwest, as in `names`. 255 is where nothing is known: no radar reaches there, or the source has no value. The first is
+of `kind` `radar` when there is one: what fell then, not now. **It is old when a phone has it, by 10 minutes at best and by hours at times, so
 write its time next to it.** The others are `forecast`, one for each hour. Light is from 0.1 mm of water an hour, moderate from
 2.5 and heavy from 7.6. For snow it is 0.1, 1 and 2.5. `mix` is rain with snow, freezing rain or sleet. The radar knows only rain and snow, and misses some of the low snow
 clouds from the lakes far from its stations.
 
-**The alerts** are `{"format", "read", "alerts", "zones"}`: everything in effect or announced for Michigan's land when it was read. `text`, `advice`, `headline` and `short` are the
+**The alerts** are `{"format", "read", "alerts", "zones"}`: everything in effect or announced for Michigan's land when it was read. What was cancelled
+or replaced by then isn't there. When that was so for some of its zones, an alert has only the others, though its `area` and `text` still name all of them. `text`, `advice`, `headline` and `short` are the
 words of the Weather Service, all of them. Never shorten them so that they say something else. `severity`, `certainty` and `urgency` are the words of the [Common Alerting
 Protocol](https://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2-os.html). An alert holds from `from` to `to`. When `to` is `null`, no end is given: then only `expires` is known, when
 a newer text was due. The place is `outline`, or without one the `zones`, whose lines are in `zones` of the file: encoded polylines as in the
@@ -216,8 +217,10 @@ a newer text was due. The place is `outline`, or without one the `zones`, whose 
 
 An issue labelled `weather-failing` is opened once when something is hours out of date, and closed when it is well again.
 
-**How often it is new.** GitHub starts scheduled runs when it has room for them. Those of this account came 4 to 8 hours late in December 2026, so what is planned for every hour can come only a few times a day.
-Starting the workflow from a clock outside of GitHub avoids that.
+**How old the files may get.** When all goes well, a new edition comes every 45 to 60 minutes. Its forecast is then 1 to 2 hours old, its rain map up to 3, its radar picture
+a few minutes to half an hour, and its alerts a few minutes, and each gets older until the next one is out. But GitHub starts scheduled runs when it has room for them. Those of this account came 4 to 9 hours
+late in December 2026. The workflow is planned four times an hour, so that one that is late or dropped matters little, but expect gaps of several hours. There is no upper limit: while nothing runs
+at all, what is out stays out, and only its `made` tells. So an app always shows the age, and warns or leaves a part out when it is too old for its use.
 
 ## Confidence
 
