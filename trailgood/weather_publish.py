@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from datetime import UTC, datetime
+from http.client import HTTPException
 from pathlib import Path
 
 from . import edition, noaa, publish
@@ -146,7 +147,7 @@ def live(url: str = URL, keys: Path = publish.ROOT / "keys") -> dict | None:
     try:
         body = edition.read(noaa.get(url), keys)
         return body if body.get("kind") == KIND else None
-    except (OSError, ValueError, KeyError, noaa.Missing) as error:
+    except (OSError, HTTPException, ValueError, KeyError, noaa.Missing) as error:
         print(f"The index cannot be used: {error}", file=sys.stderr)
         return None
 

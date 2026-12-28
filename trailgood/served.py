@@ -7,6 +7,7 @@ Cloudflare (cloudflare/) copies every edition there from the releases, about eve
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
 
 from . import edition, noaa, publish, weather_publish
@@ -14,7 +15,7 @@ from . import edition, noaa, publish, weather_publish
 RELEASES = "https://github.com/esaueng/trailgood-data/releases/download/"
 BEHIND = 3600  # s: from when on someone has to look
 UNKNOWN = "unknown"
-CANNOT = (OSError, ValueError, KeyError, TypeError, noaa.Missing)
+CANNOT = (OSError, HTTPException, ValueError, KeyError, TypeError, noaa.Missing)
 
 
 def weather_files(body: dict) -> list[dict]:
@@ -26,7 +27,9 @@ PLACES = {f"{publish.TAG}/{edition.INDEX}": edition.files, f"{weather_publish.TA
 
 def behind(served: dict, released: dict, now: float) -> str | None:
     """Whether an edition that has been out for a while is not there yet."""
-    waiting = now - edition.published(released)
+    # The weather keeps the old `published` when a part of it only got too old, and `edition` is when it was built. An edition cannot
+    # have been out before either.
+    waiting = now - max(edition.published(released), released["edition"])
     if served["edition"] >= released["edition"] or waiting <= BEHIND:
         return None
     return f"edition {released['edition']} has been out for {waiting / 3600:.0f} hours, and phones still get {served['edition']}"

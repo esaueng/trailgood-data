@@ -2,6 +2,7 @@
 
 import json
 import urllib.error
+from http.client import IncompleteRead
 
 import pytest
 from test_publish import KEY, PUBLIC
@@ -56,6 +57,13 @@ def test_nothing_is_said_when_all_is_well(state):
     assert state(rain=weather(3, None), made=weather(3, None)) == ""  # too old to go out, which `late` tells
 
 
+def test_weather_that_only_got_too_old_is_not_late_at_once(state):
+    # Its `published` is that of the edition before, hours ago. Its number says when it was built.
+    now = START + 7 * HOUR
+    assert state(now + 300, rain=weather(START), made=weather(now, None)) == ""
+    assert "has been out for 2 hours" in state(now + 2 * HOUR, rain=weather(START), made=weather(now, None))
+
+
 def test_it_says_what_phones_cannot_get(state):
     assert state(START + 3 * HOUR, there=index(1)) == f"{TRAILS}: edition 2 has been out for 3 hours, and phones still get 1"
     assert state(START + 3 * HOUR, rain=weather(1)) == f"{WEATHER}: edition 2 has been out for 3 hours, and phones still get 1"
@@ -79,5 +87,7 @@ def test_it_misses_a_file_of_the_trails_and_of_the_weather(state, file):
 def test_it_never_calls_that_well_which_it_cannot_know(state):
     assert state(START + 3 * HOUR, there=index(1), released=GONE) == served.UNKNOWN
     assert state(made=GONE) == served.UNKNOWN
+    assert state(released=IncompleteRead(b"half")) == served.UNKNOWN
+    assert "cannot be used" in state(there=IncompleteRead(b"half"))
     # What it does know, it says all the same.
     assert "another size" in state(released=GONE, size=lambda url: 9)
