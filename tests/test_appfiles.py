@@ -23,7 +23,7 @@ LINE = [[(-83.4, 45.0), (-83.41, 45.0), (-83.42, 45.00001), (-83.43, 45.01)], [(
 def hike(name, status="unknown", sections=(), digest="a", as_of=None, parking=()):
     access = {"status": status, "closed_miles": 0.0, "sections_placed": None, "reasons": [], "notes": []}
     access |= {"season": None, "as_of": as_of, "barred": False}
-    known = dict.fromkeys(("walk_miles", "circuit_miles", "ends_apart_m", "road_miles", "climb_ft", "surface", "about", "other_source_shows"))
+    known = dict.fromkeys(("walk_miles", "circuit_miles", "ends_apart_m", "road_miles", "climb_ft", "surface", "about", "other_source_shows", "may_be_private"))
     known |= {"id": name, "name": name.title(), "place": "Größe Park", "shape": "one_way", "trail_miles": 3.0}
     known |= {"confidence": "unverified", "sources": ["OpenStreetMap"], "issues": [], "remarks": [], "links": []}
     return known | {"access": access, "digest": digest, "parking": list(parking), "geometry": shapely.MultiLineString(LINE), "_sections": list(sections)}

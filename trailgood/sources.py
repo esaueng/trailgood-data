@@ -49,10 +49,13 @@ LAND = {
         1000,
     ),
     # Of the towns and counties only parks, nature areas and forests. Their other land has golf courses and summer camps.
+    # Of nature conservancies and the like what is open, as most of their preserves are. Not of private owners: hunting clubs
+    # are given as open too, by default. And all land that is closed.
     "land_usgs": (
         "https://services.arcgis.com/v01gqwM5QqNysAAi/arcgis/rest/services/Fee_Managers_PADUS/FeatureServer/0",
-        "State_Nm='MI' AND Pub_Access='OA' AND (Mang_Type='FED' OR Mang_Type IN ('LOC','DIST','JNT') AND Des_Tp IN ('LP','LCA','LRMA'))",
-        "OBJECTID,Unit_Nm,Mang_Type",
+        "State_Nm='MI' AND (Pub_Access='XA' OR Pub_Access='OA' AND (Mang_Type IN ('FED','NGO')"
+        " OR Mang_Type IN ('LOC','DIST','JNT') AND Des_Tp IN ('LP','LCA','LRMA')))",
+        "OBJECTID,Unit_Nm,Mang_Type,Pub_Access",
         200,
     ),
 }

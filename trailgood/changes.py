@@ -17,7 +17,7 @@ FEWEST = 0.5
 # Days. Every source is read at least once a week, so its server has not answered for long.
 STALE = 10
 ACCESS = ("status", "closed_miles", "reasons", "notes", "season", "sections_placed", "barred")
-ROUTE = ("name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "confidence", "issues", "sources")
+ROUTE = ("name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "confidence", "issues", "sources", "may_be_private")
 
 
 def quoted(value) -> str:

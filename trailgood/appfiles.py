@@ -28,6 +28,7 @@ from .output import CREDIT
 
 FACTS = (
     "name", "place", "shape", "trail_miles", "walk_miles", "circuit_miles", "ends_apart_m", "climb_ft", "climb_back_ft", "surface", "confidence",
+    "may_be_private",
 )  # fmt: skip
 # What changes without a change of the trail. The digest is also about closures.
 VARIES = ("access", "digest")
