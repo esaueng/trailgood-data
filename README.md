@@ -8,8 +8,10 @@ per region with everything an app needs offline.
 
 Every trail the Michigan DNR and the Forest Service list for people on foot is a hike, or is skipped with a reason.
 Trails and parks that only OpenStreetMap has are added when they are long enough to walk for their own sake, without
-those it marks as private or informal, or as made for motors or golf. The part of a path that lies in a private park counts as private. Being
-listed does not mean being right: most of those are `unverified`, and the label says so.
+those it marks as private or informal, or as made for motors or golf. Paths that have no name there are added where a
+mile or more of them hangs together on public land. They are named after the park, lake, island or village they are in
+or near. The part of a path that lies in a private park counts as private. Being listed does not mean being right: most
+of those are `unverified`, and the label says so.
 
 > Not a substitute for posted signs or official notices. Trails change and close.
 
@@ -34,7 +36,7 @@ for every region. `--region northeast-michigan` limits a step to one region and 
 | Step | What it does |
 |---|---|
 | `fetch` | Downloads the sources. Stops if a source sends less than it says it has. |
-| `propose` | Adds trails that no hike uses yet to `hikes/`, and changes nothing else there. Read the difference before you commit it. |
+| `propose` | Adds trails that no hike uses yet to `hikes/`, and changes nothing else there. Read the difference before you commit it. Downloads the outlines of public land when they are missing or a month old. |
 | `claims` | Checks that every published length we test against is still quoted on its page. |
 | `build` | Writes `out/<region>/`: the data, `report.md` and the offline pack, and `out/app/`: the [files for an app](#files-for-an-app). Fails if two hikes have one id, if an official trail is not accounted for, if a hike has lost its source, or if a result contradicts itself. |
 
@@ -253,7 +255,7 @@ shows a trail there.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines that are a part `of` another trail and carry the wrong name. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines that are a part `of` another trail and carry the wrong name. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `paths` for the paths without a name in this outline that hang together, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
 | `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. `left_out` says which were not used, and why, and may have a `remark` for the hike |
@@ -312,6 +314,8 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
 | [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines | ODbL |
+| [Michigan DNR land parcels](https://www.arcgis.com/home/item.html?id=01fdcbcb99d74265aa6a9147a5fdc7f9) | Telling which paths without a name are on state land | Public record, no restriction on use or redistribution |
+| [USGS Protected Areas Database, PAD-US 4.1](https://www.arcgis.com/home/item.html?id=a516f406610b42d8a755c25665324201) | The same for federal land and for the parks and forests of towns and counties | Public domain |
 | [Protomaps](https://protomaps.com/) | Offline base map | ODbL |
 | [Mapterhorn](https://mapterhorn.com/attribution) | Elevation: `climb_ft`, `low_ft`, `high_ft` and the heights for an app. In the United States it is made from the elevation models of the USGS | See its attribution page |
 

@@ -6,6 +6,7 @@ whether a trail is right, which is what `python -m trailgood build` checks.
 """
 
 import json
+import math
 import re
 from collections import defaultdict
 from fnmatch import fnmatchcase
@@ -20,12 +21,15 @@ from .build import (
     _load,
     dnr_trails,
     mapped_paths,
+    nameless,
+    network,
     park_paths,
     shared_by,
     stands_for,
 )
-from .geometry import METRES_PER_MILE, SNAP, covered, dissolve, to_degrees, to_metres
+from .geometry import METRES_PER_MILE, SNAP, covered, dissolve, groups_of, pieces, to_degrees, to_metres
 from .osm import informal, on_foot, road
+from .sources import LAND
 from .sources import MOTOR
 
 MILE = METRES_PER_MILE
@@ -37,6 +41,10 @@ PARK = (10e4, 25e6)  # m2: smaller is a playground, larger is not one walk
 LONG = 15 * MILE  # a trail this long is cut where it leaves the region
 SAME = 1500.0  # m: ways of one name this close together are one trail
 CROSSES = "Only crosses the edge of this region."  # why a name is skipped, for as long as that is so
+NAMELESS = 1.0 * MILE  # shortest network of paths without a name
+EDGE = 20.0  # m: how far the outline of public land may be off
+SHORE = 800.0  # m: paths this close to a lake are near it
+KNOWN = (1e4, 5e8)  # m2: a smaller lake or island means little to people, and a larger one is near half of everything
 COVERED = 0.6  # share of a trail that another hike must have for it to be the same ground
 MOTORS = re.compile(
     r"\b(orv|atv|ohv|utv|mccct|mcct|motorcycle|motor|motorsport|snowmobile|jeep|hill climb|cycle trail|gap return loop)\b",
@@ -59,6 +67,8 @@ TRAIL = re.compile(
     r"\b(trails?|paths?|pathway|loop|greenway|grade|nature|walk|hike|pathways|run|boardwalk|riverwalk)\b", re.IGNORECASE
 )
 SHORTENED = {"Interp": "Interpretive", "Trl": "Trail", "Mgmt": "Management", "Pt": "Point", "Nct": "NCT", "U S": "US"}
+# Land of a town or county that its record calls a park, but where the paths belong to something else.
+NO_PARK = re.compile(r"golf|\bcamp\b|garden|school|cemetery|fairground|\bzoo\b", re.IGNORECASE)
 KINDS = re.compile(
     r"^((hiking|nature|foot|main|equestrian|mountain|bike|biking|paved|horse|ski|multi|multiuse|use|and|beach|campground|river|trails?"
     r"|pathway|loop|bicycle|hike|dune|day|north|south|east|west|lake)\s*)+$",
@@ -117,6 +127,22 @@ def _ground(lines) -> float:
     return shapely.simplify(lines, 1).buffer(NEAR, quad_segs=2, cap_style="flat").area / (2 * NEAR)
 
 
+def public_land(cache: Path) -> shapely.STRtree:
+    """The land that is open to all, as many areas that overlap."""
+    found = [f for name in LAND if (cache / f"{name}.json").exists() for f in json.loads((cache / f"{name}.json").read_text())["features"]]
+    shown = [f for f in found if f["geometry"] and not NO_PARK.search(f["properties"].get("Unit_Nm") or "")]
+    areas = to_metres(shapely.from_geojson([json.dumps(f["geometry"]) for f in shown]))
+    return shapely.STRtree(shapely.make_valid(areas, method="structure", keep_collapsed=False))
+
+
+def direction(start, end) -> str:
+    """Where `end` is as seen from `start`: north, northeast, east and so on."""
+    a, b = to_degrees(start), to_degrees(end)
+    east = (b.x - a.x) * math.cos(math.radians(a.y))
+    winds = ("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")
+    return winds[round(math.degrees(math.atan2(east, b.y - a.y)) / 45) % 8]
+
+
 class Region:
     def __init__(self, root: Path, name: str):
         self.id, self.path = name, root / "hikes" / f"{name}.json"
@@ -159,7 +185,7 @@ class Region:
 
 class Proposals:
     def __init__(self, root: Path):
-        cache = root / ".cache"
+        cache, self.maps = root / ".cache", root / "maps"
         self.regions = [Region(root, p.stem) for p in sorted((root / "regions").glob("*.json"))]
         self.dnr = dnr_trails(cache)
         self.usfs = [
@@ -180,14 +206,25 @@ class Proposals:
             for p in (f["properties"] for f in places)
             if "trail" in (p["LocationTypeTags"] or "").lower()
         }
+        self.land = public_land(cache)
+        marks = json.loads((cache / "landmarks.json").read_text()) if (cache / "landmarks.json").exists() else []
+        shapes = shapely.make_valid(to_metres(shapely.from_wkt(np.array([m["shape"] for m in marks], dtype=object))))
+        kept = [
+            (m["name"], m["kind"], g)
+            for m, g in zip(marks, shapes, strict=True)
+            if (m["kind"] not in ("lake", "island") or KNOWN[0] <= g.area <= KNOWN[1]) and "Township" not in m["name"]
+        ]
+        self.marks, self.mark_tree = kept, shapely.STRtree([g for *_, g in kept])
         self.ids = {h["id"] for r in self.regions for h in r.body["hikes"]}
         self.said: list[str] = []
 
     def run(self) -> list[str]:
         self.official("dnr")
         self.official("usfs")
-        for region in self.regions:
-            self.mapped(region)
+        taken = [self.mapped(region) for region in self.regions]
+        for region, lines in zip(self.regions, taken, strict=True):
+            self.unnamed(region, lines)
+            region.body["hikes"].sort(key=lambda h: h["id"])
         return self.said
 
     def add(self, region: Region, name: str, place: str, **more) -> dict:
@@ -333,7 +370,8 @@ class Proposals:
         at = to_degrees(shapely.Point(middle))
         return [round(at.x, 4), round(at.y, 4), round(reach / 1000 + 0.05, 1)]
 
-    def mapped(self, region: Region) -> None:
+    def mapped(self, region: Region) -> list:
+        """Adds these trails and parks. Returns the lines that a hike has now."""
         taken = self._taken(region)
         found = [c for name, ways in self._names(region).items() for c in self._clusters(region, name, ways)]
         found.sort(key=lambda c: -c[2].length)
@@ -380,7 +418,111 @@ class Proposals:
                 name = region.parks[i]["tags"]["name"].strip()
                 title = name if re.search(r"\b(trails?|pathways?)$", name, re.IGNORECASE) else f"{name} trails"
                 self.add(region, title, region.county(paths), park=region.parks[i]["id"])
-        region.body["hikes"].sort(key=lambda h: h["id"])
+        return lines
+
+    # Paths without a name
+
+    def unnamed(self, region: Region, lines: list) -> None:
+        """Networks of paths that have no name, on land that is open to all. `lines` is what hikes with a name have.
+
+        A hike keeps the outline around its paths, and the build looks up what is in it. So the land is needed only here.
+        """
+        ways = shapely.STRtree(region.lines[nameless(region.osm, {w for r in region.routes if r["name"] for w in r["ways"]})])
+        lines = [*lines, *(p for h in region.body["hikes"] if "paths" in h for p in network(outline_of(h), ways))]
+        # A park can lie on the border, and belongs to one region.
+        known, every = {h["park"] for r in self.regions for h in r.body["hikes"] if "park" in h}, shapely.STRtree(region.lines)
+        for area in (region.outlines[i] for i, p in enumerate(region.parks) if p["id"] in known):
+            lines += park_paths(area, region.osm, region.lines, every)
+        for h in region.body["hikes"]:
+            if "sheet" in h:
+                lon, lat, km = h["near"]
+                middle, printed = to_metres(shapely.Point(lon, lat)), _load(self.maps / f"{h['sheet']}.geojson")
+                lines += [p for f in printed if f["g"].dwithin(middle, km * 1000) for p in shapely.get_parts(f["g"])]
+        tree, found = shapely.STRtree(lines), []
+        for part in self._on_public_land(region, ways):
+            for close in (False, True):
+                outline = self._outline(part, close)
+                # What the build will find there, which must not be longer paths that lie between these.
+                whole = dissolve(network(outline, ways))
+                if covered(part, shapely.get_parts(whole), NEAR) > 0.9:
+                    break
+            else:
+                continue
+            left = 1 - covered(whole, tree, NEAR)
+            if left > 0.4 and left * _ground(whole) > NAMELESS and covered(whole, self.motors, NEAR) <= COVERED:
+                found.append((whole, outline))
+        used = {h["name"] for h in region.body["hikes"]}
+        for whole, outline in sorted(found, key=lambda f: -f[0].length):
+            name, place = self._called(region, whole, used)
+            used.add(name)
+            if name not in region.body["skipped"]["osm"]:
+                self.add(region, name, place, paths=shapely.to_wkt(to_degrees(outline), rounding_precision=4))
+
+    def _on_public_land(self, region: Region, ways: shapely.STRtree) -> list:
+        """The networks of these ways that are long enough, each cut where the public land ends."""
+        # Asking each area for its paths is much faster than asking each path for its areas.
+        lines = ways.geometries[np.unique(ways.query(self.land.geometries, predicate="intersects")[1])]
+        pairs = shapely.STRtree(lines).query(lines, predicate="dwithin", distance=SNAP).T
+        groups, found = defaultdict(list), []
+        for group, line in zip(groups_of(len(lines), pairs), lines, strict=True):
+            groups[group].append(line)
+        for group in groups.values():
+            whole = shapely.union_all(group)
+            if whole.length < NAMELESS or not region.area.intersects(whole):
+                continue
+            inside = shapely.intersection(whole, self._land_of(whole))
+            inside = [p for p in shapely.get_parts(inside) if p.geom_type == "LineString"]
+            for part in pieces(dissolve(inside)) if inside else []:
+                middle = shapely.shortest_line(part, part.centroid).coords[0]
+                if part.length >= NAMELESS and region.area.intersects(shapely.Point(middle)):
+                    found.append(part)
+        return found
+
+    def _land_of(self, lines):
+        return shapely.union_all(self.land.geometries[self.land.query(lines, predicate="intersects")]).buffer(EDGE)
+
+    def _outline(self, whole, close: bool):
+        """An area with few corners around these lines, or `close` along them, without the private land that they go around."""
+        around = whole if close else shapely.concave_hull(shapely.segmentize(whole, 50), ratio=0.3)
+        around = around.buffer(2 * EDGE, quad_segs=2)
+        area = shapely.simplify(shapely.intersection(around, self._land_of(around)), EDGE / 2)
+        return shapely.union_all([p for p in shapely.get_parts(area) if p.geom_type == "Polygon" and p.intersects(whole)])
+
+    def _called(self, region: Region, whole, used: set[str]) -> tuple[str, str]:
+        """A name for paths that have none, after the park they are in or what is near, and the place."""
+        place = self._park(whole) or region.place("", [whole])
+        county = region.county(whole)
+        small = [
+            region.outlines[i].area <= PARK[1]
+            for i in region.outline_tree.query(whole, predicate="intersects")
+            if region.parks[i]["tags"]["name"].strip() == place
+        ]
+        if any(small) and (name := f"Paths in {place}") not in used:
+            return name, county
+        near = [self.marks[i] for i in self.mark_tree.query(whole, predicate="dwithin", distance=20 * MILE)]
+        near = sorted(((g.distance(whole), name, kind, g) for name, kind, g in near), key=lambda m: m[:3])
+        middle = whole.centroid
+        sights = [m for m in near if m[2] in ("lake", "peak", "cape") and m[0] <= SHORE]
+        islands = [(name, g) for _, name, kind, g in near if kind == "island" and g.covers(middle)]
+        near = [m for m in near if m[2] != "island"]
+        on_land = place
+        for name, _ in islands[:1]:  # which may take a boat
+            place = f"{name}, {place}"
+        for _, name, _, _ in sights:
+            if (name := f"Paths near {name}") not in used:
+                return name, place
+        for name, g in islands:
+            for option in (f"Paths on {name}", f"Paths in the {direction(g.centroid, middle)} of {name}"):
+                if option not in used:
+                    return option, on_land
+        for far, name, _, g in [*sights, *(m for m in near if m[2] not in ("lake", "peak", "cape"))]:
+            wind = direction(g.centroid, middle)
+            where = f"{wind} of" if far <= SHORE else f"{max(1, round(far / MILE))} mile{'s' * (far >= 1.5 * MILE)} {wind} of"
+            options = [f"Paths near {name}"] * (far <= 1.5 * MILE) + [f"Paths {where} {name}"]
+            for option in options:
+                if option not in used:
+                    return option, place
+        return f"Paths in {county}", place
 
     def _official_names(self, region: Region) -> list[tuple]:
         """The agencies' trails here. A mapped trail of the same name beside one is that trail, however it is drawn."""
@@ -466,6 +608,10 @@ class Proposals:
             if any(covered(found[i], shapely.get_parts(found[j]), NEAR) > 0.8 for j in others):
                 del found[i]
         return found
+
+
+def outline_of(hike: dict):
+    return to_metres(shapely.from_wkt(hike["paths"]))
 
 
 def update_all(root: Path) -> list[str]:

@@ -39,6 +39,25 @@ ALSO = {
     ),
 }
 
+# Who owns the land, to tell where paths without a name are open to all: the layer, which land, its fields, and how much at once.
+LAND = {
+    "land_dnr": (
+        f"{PLACES}/DNRLOTSParcelsOPENDATA/FeatureServer/0",
+        "DivisionDepartment IN ('Forest Resources Division','Wildlife Division','Parks and Recreation Division',"
+        "'Fisheries Division','Mackinac Island Park Commission')",
+        "ObjectID",
+        1000,
+    ),
+    # Of the towns and counties only parks, nature areas and forests. Their other land has golf courses and summer camps.
+    "land_usgs": (
+        "https://services.arcgis.com/v01gqwM5QqNysAAi/arcgis/rest/services/Fee_Managers_PADUS/FeatureServer/0",
+        "State_Nm='MI' AND Pub_Access='OA' AND (Mang_Type='FED' OR Mang_Type IN ('LOC','DIST','JNT') AND Des_Tp IN ('LP','LCA','LRMA'))",
+        "OBJECTID,Unit_Nm,Mang_Type",
+        200,
+    ),
+}
+
+BUSY = 61  # seconds to wait when a server has had enough requests for this minute
 MOTOR = {"orv_routes": 11, "orv_trails": 12, "motorcycle": 13, "cycle_trail": 14, "snowmobile": 15}
 
 
@@ -82,7 +101,13 @@ def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=
     """Every feature of an ArcGIS layer. Raises unless exactly the advertised number arrives."""
 
     def query(extra: dict) -> dict:
-        reply = json.loads(fetch(f"{layer}/query?{urllib.parse.urlencode({'where': '1=1', **params, **extra})}"))
+        url = f"{layer}/query?{urllib.parse.urlencode({'where': '1=1', **extra, **params})}"
+        reply = json.loads(fetch(url))
+        for _ in range(3):
+            if reply.get("error", {}).get("code") != 429:
+                break
+            time.sleep(BUSY)  # so many requests a minute, and no more
+            reply = json.loads(fetch(url))
         if "error" in reply:
             raise SourceError(f"{layer}: {reply['error']}")
         return reply
@@ -122,6 +147,12 @@ def described(features: list[dict]) -> int:
 
     places = [f["properties"] for f in features if f["properties"].get("ID") and f["properties"].get("Description2")]
     return sum(any(c.isalpha() for c in description(p)) for p in places)
+
+
+def fetch_land(cache: Path) -> None:
+    """Public land, which only `propose` needs. It is large and changes slowly."""
+    for name, (url, where, fields, page) in LAND.items():
+        save(cache / f"{name}.json", url, arcgis_features(url, {"where": where, "outFields": fields}, fields.split(",")[0], page))
 
 
 def fetch_all(cache: Path, quick: bool = False) -> None:
