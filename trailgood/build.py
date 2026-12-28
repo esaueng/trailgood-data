@@ -250,7 +250,7 @@ def keeps_walkers_out(sentence: str) -> bool:
         rf"\bonly (?:for|open to|used by|allows?|permits?)\b.*{riders}",
         rf"\bonly (?:mountain )?{riders} (?:are|is|may|can)\b",
         # Where riders may go says nothing about others: "Horses are restricted to designated equestrian trails."
-        rf"\b(?:exclusively|solely|reserved|restricted|limited) (?:for|to)\b(?!.*\b(?:designated|marked|posted)\b).*{riders}(?! (?:trail|path|route|loop|area)s?\b)",
+        rf"\b(?:exclusively|solely|reserved|restricted|limited) (?:for|to)\b.*{riders}(?! (?:trails|paths|routes|loops|areas)\b)",
     )
     # "For bikes only; hikers should ..." are two things. "Open to hikers and bikers only" is one.
     parts = [p for p in re.split(r"[,;:()]| - |[\u2013\u2014]", sentence) if not re.search(walkers, p, re.IGNORECASE)]

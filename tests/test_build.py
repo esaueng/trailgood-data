@@ -201,6 +201,8 @@ def test_a_line_for_riders_stays_out_without_a_word_about_hiking(hike, tmp_path,
         ("It is used exclusively for biking.", True),
         ("This loop is restricted to experienced mountain bikers.", True),
         ("The hilly loop is reserved for the use of advanced and expert mountain bike riders", True),
+        ("This loop is reserved for equestrians as posted at the trailhead.", True),
+        ("The loop is reserved for equestrian trail use.", True),
         ("Bikers only ride clockwise.", False),
         ("Horses are only permitted on designated equestrian trails.", False),  # the DNR's page about Ionia
         ("Horses are restricted to designated equestrian trails.", False),
