@@ -222,26 +222,31 @@ def fetch_alerts(cache: Path, seconds: float = 60) -> None:
 
 
 def fetch_timber(cache: Path, seconds: float = 90) -> None:
-    """The DNR's timber sales, for remarks only. When there is a problem with them, the last copy is kept, or they are left out.
+    """The DNR's timber sales, and what an AI has read in their papers, for remarks only.
 
-    The closures never wait for this either: what has not come after so many `seconds` has failed.
+    When there is a problem with one of them, its last copy is kept, or it is left out. The closures never wait for this either: what
+    has not come after so many `seconds` has failed.
     """
     from . import timber  # which needs this module
 
-    path, said = cache / "dnr_timber.json", [f"no answer in {seconds} s"]
+    jobs = {"timber sales": (timber.fetch, "dnr_timber.json"), "readings of their papers": (timber.fetch_readings, "timber/readings.json")}
+    said = dict.fromkeys(jobs, f"no answer in {seconds} s")
 
-    def ask() -> None:
+    def ask(what: str) -> None:
         try:
-            timber.fetch(cache)
-            said[0] = None
+            jobs[what][0](cache)
+            said[what] = None
         except Exception as error:  # whatever is wrong with that server
-            said[0] = repr(error)
+            said[what] = repr(error)
 
-    thread = Thread(target=ask, daemon=True)
-    thread.start()
-    thread.join(seconds)
-    if why := said[0]:
-        print(f"Keeping the timber sales of {json.loads(path.read_text())['retrieved']}: {why}" if path.exists() else f"Going on without the timber sales: {why}")
+    waiting, until = [Thread(target=ask, args=(what,), daemon=True) for what in jobs], time.monotonic() + seconds
+    for thread in waiting:
+        thread.start()
+    for thread in waiting:
+        thread.join(max(until - time.monotonic(), 0))
+    for what, (_, path) in jobs.items():
+        if why := said[what]:
+            print(f"{'Keeping the last copy of the' if (cache / path).exists() else 'Going on without the'} {what}: {why}")
 
 
 def fetch_all(cache: Path, quick: bool = False) -> None:

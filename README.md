@@ -440,6 +440,29 @@ closures says so.
 - A remark written by hand, in `claims/`, takes the place of this one for its `sales`, `until` its day, or until the DNR's map drops one of them.
 - Names of bidders are never kept.
 
+#### What an AI reads
+
+The papers also say in which months nothing may be cut, and whether signs on a trail have to warn of the logging, each in words of its own. After every
+build on `main`, the job `read` of the daily check gives those that are new or have changed to GPT-6.2 Sol
+([`trailgood/reader.py`](trailgood/reader.py)). The next build adds what it finds to the remark. Nothing an AI says counts by itself:
+
+- It fills in a form with days, numbers of payment units and words from a list, and gives a quote for each. Code looks for the quote in the paper, letter for letter,
+  and writes the remark.
+- Every paper is read twice, apart. What the two do not agree on is left out of the remark, and an issue labelled `timber-papers` asks a person. So does a period that
+  code finds in the paper and neither reading speaks of, another end date, and every word about closing a trail.
+- A rule counts when it is for a whole payment unit and for every year. "In 7 of its 8 parts" means 7 of 8 payment units. A rule for fewer than two of three is not told, and
+  with several sales, months are only told when all their papers were read. "Unless the DNR agrees to it" is there when the paper lets the DNR change the rule.
+- A paper that has changed is read again. Until then its old reading does not count.
+- `readings.json` in the release `readings` has all of it, with the quotes. It is not a part of the hiking data.
+- The part of a paper that names people to call is not sent, and telephone numbers are taken out. A quote that speaks of calling or contacting somebody is not published.
+- It stops before a month costs more than $100 (`LIMIT`) or a run more than $10 (`RUN`), and writes down what a request can cost before it is sent. A paper costs
+  about 3 cents, and only new ones are read.
+- Closures, dates and the app never wait for it. While it does not work, an issue labelled `papers-failing` is open.
+
+The job runs in the GitHub environment `ai`, which only `main` can use, and its secret `OPENAI_API_KEY` is there for one step that runs nothing but Python's
+standard library. That job cannot write to the repository. Another one, without the key, publishes. After a change to what the AI is asked, raise `VERSION` in
+[`trailgood/papers.py`](trailgood/papers.py): every paper is read again.
+
 ### Closures in national parks
 
 Isle Royale, Pictured Rocks, Sleeping Bear Dunes, Keweenaw and River Raisin publish alerts on their pages. One counts while it is in
