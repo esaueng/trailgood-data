@@ -18,6 +18,7 @@
     {"hikes": ["wilderness-loop"], "miles": 7, "measures": "total", "record": "9cc746d1-61b3-4fc6-b4c6-e196944253b3", "quote": "The 7-mile Wilderness Loop can be accessed from the North Country, Clark Lake Loop or Giant Pines Loop trail"}
   ],
   "left_out": [
+    {"hike": "algonquin-pathway-two-mile-loop", "why": "The DNR's description has two miles for the walk from the parking lot and back, which counts the way to the loop twice. Ours is 2.0 miles so, and 1.63 with each mile counted once, which is what a published length is compared with."},
     {"hike": "big-knob-and-crow-lake-pathways", "why": "The page gives the two pathways separately."},
     {"hike": "canada-lakes-pathway", "why": "The DNR's description says 8.9 miles. Its map of March 2016 prints 15 stretches with their lengths, which add up to 10.6 miles, and leaves some short ones without. Each one fits the DNR's line there. The text in that PDF cannot be quoted.", "remark": "The DNR's description says 8.9 miles. The stretches on its map of March 2016 add up to 10.6 miles"},
     {"hike": "switchback-ridge-pathway", "why": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles.", "remark": "The DNR's description says 2.25 miles. The stretches on its map of May 2017 add up to 4.6 miles"},

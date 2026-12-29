@@ -30,6 +30,7 @@
     {"id": "blue-heron", "name": "Blue Heron", "place": "Marquette County", "osm": ["Blue Heron"], "near": [-87.4497, 46.5681, 0.4]},
     {"id": "blue-loop", "name": "Blue Loop", "place": "Marquette County", "osm": ["Blue Loop"], "near": [-87.6194, 46.4887, 0.1]},
     {"id": "blueberry-ridge-pathway", "name": "Blueberry Ridge Pathway", "place": "State forest, Marquette County", "dnr": ["Blueberry Ridge Pathway"], "about": "7a311915-71d0-40b0-850e-3a9164aaca2c"},
+    {"id": "blueberry-ridge-pathway-lighted-loop", "name": "Blueberry Ridge Pathway - Lighted Loop", "place": "State forest, Marquette County", "through": [[-87.423122, 46.44915], [-87.42275, 46.450026], [-87.413651, 46.442365], [-87.421219, 46.447474], [-87.423122, 46.44915]], "miles": 1.64, "note": "What OpenStreetMap calls the Lighted Loop. The DNR's description has it as the loop with lights in the ski season."},
     {"id": "bob-gnarley", "name": "Bob Gnarley", "place": "Dickinson County", "osm": ["Bob Gnarley"], "near": [-88.0599, 45.8218, 0.1]},
     {"id": "brasswire-beginner-trail", "name": "Brasswire Beginner Trail", "place": "Marquette County", "osm": ["Brasswire Beginner Trail"], "near": [-87.6465, 46.4952, 0.1]},
     {"id": "brunos-run", "name": "Brunos Run", "place": "Hiawatha National Forest", "usfs": ["BRUNOS RUN"], "osm": ["Bruno's Run"], "near": [-86.6062, 46.2102, 4.6]},
