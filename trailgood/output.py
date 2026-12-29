@@ -7,7 +7,7 @@ from pathlib import Path
 
 import shapely
 
-from .timber import lines_of
+from .timber import lines_of, open_sales
 
 CREDIT = (
     "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service; National Park Service; Oakland County; "
@@ -57,6 +57,7 @@ def write(hikes: list[dict], unassigned: list[str], region: dict, retrieved: dic
     (out / "closures.geojson").write_text(
         json.dumps({"type": "FeatureCollection", **head, "features": sections}, ensure_ascii=False)
     )
+    (out / "timber.json").write_text(json.dumps(open_sales(hikes, head["built"]), indent=1, ensure_ascii=False))
     (out / "report.md").write_text(report(hikes, unassigned, region, gone, unused))
 
 

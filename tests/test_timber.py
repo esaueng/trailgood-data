@@ -42,7 +42,7 @@ def region(tmp_path):
             shutil.rmtree(tmp_path / "timber", ignore_errors=True)
         body = {"retrieved": now.isoformat(), "changed": "2026-11-30", "features": list(sales)}
         (tmp_path / "dnr_timber.json").write_text(json.dumps(body))
-        told = {f["properties"]["VMSProposalID"]: {"ends": end, "quote": "Q.", "outcome": how, "bidding": "2027-01-07"} for f, (end, how) in zip(sales, facts, strict=False)}
+        told = {f["properties"]["VMSProposalID"]: {"ends": end, "quote": "Q.", "outcome": how, "bidding": "2027-01-07", "paper": "aa"} for f, (end, how) in zip(sales, facts, strict=False)}
         made = Timber(tmp_path, BOX, now, asks or (lambda proposal, *_: told[proposal]))
         made.learn(made.near(TRAIL))
         return made
@@ -130,6 +130,83 @@ def test_a_paper_is_read_again_after_a_while_and_one_without_a_bid_every_day(reg
     assert not asked(0.5, "no bid") and asked(1, "no bid") and asked(1, "ahead")
 
 
+def test_a_paper_from_before_its_mark_was_kept_is_read_again(region, tmp_path):
+    one = sale(3201726, 0, 1000)
+    region(one, facts=[("2030-06-30", "bid")])
+    kept = tmp_path / "timber" / "3201726.json"
+    kept.write_text(json.dumps({k: v for k, v in json.loads(kept.read_text()).items() if k != "paper"}))
+    calls = []
+    region(one, asks=lambda *a: calls.append(a) or {"ends": "2030-06-30", "outcome": "bid", "paper": "aa"})
+    assert calls
+
+
+SPRING, FIXED, LOOSE, NONE = ["04-15", "07-15"], [[["04-15", "07-15"]], []], [[], [["04-15", "07-15"]]], [[], []]
+
+
+def reading(*units, weekdays=False, signs=False, paper="aa"):
+    return {"version": 1, "paper": paper, "closed_days": list(units) if units else None, "weekdays": weekdays, "signs": signs, "questions": []}
+
+
+@pytest.fixture
+def told(region, tmp_path):
+    """What a remark says beside the dates, when an AI has read the papers of some sales."""
+
+    def make(*readings, **more):
+        body = {"format": 1, "spent": {}, "sales": {f"32-0{17 + i}-26": r for i, r in enumerate(readings) if r}} | more
+        sales = [sale(3201726 + 100 * i, 1000 * i, 1000 * i + 500) for i in range(len(readings))]
+        facts = [("2030-06-30", "bid")] * len(sales)
+        region(*sales, facts=facts)
+        (tmp_path / "timber" / "readings.json").write_text(json.dumps(body))
+        text = said(region(*sales))
+        assert "until June 30, 2030. " in text and text.endswith(MAP)
+        return text.split("until June 30, 2030. ")[1].removesuffix(MAP).strip()
+
+    return make
+
+
+def test_the_months_without_cutting_and_the_signs(told):
+    assert told(reading(FIXED, FIXED)) == "No cutting is allowed from April 15 to July 15."
+    assert told(reading(FIXED, LOOSE, signs=True)) == (
+        "No cutting is allowed from April 15 to July 15, unless the DNR agrees to it. Its terms ask for signs on trails that warn of the logging."
+    )
+    assert told(reading([[["11-16", "07-14"]], []], weekdays=True)) == "Cutting is only allowed from July 15 to November 15. No cutting is allowed at weekends."
+    assert told(reading([[["04-15", "05-14"], ["08-16", "10-15"]], []])) == "No cutting is allowed from April 15 to May 14 and from August 16 to October 15."
+    assert told(reading(NONE)) == ""
+
+
+def test_a_rule_for_most_parts_says_for_how_many(told):
+    assert told(reading(FIXED, FIXED, NONE)) == "In 2 of its 3 parts, no cutting is allowed from April 15 to July 15."
+    assert told(reading(FIXED, NONE, NONE)) == ""
+    # The days that all parts share come first, also when most of them have more.
+    assert told(reading(FIXED, FIXED, [[["05-01", "05-31"]], []])) == "No cutting is allowed from May 1 to May 31."
+
+
+def test_the_rules_of_several_sales_count_together_and_only_when_all_were_read(told):
+    signs = "The terms of one of them ask for signs on trails that warn of the logging."
+    assert told(reading(FIXED, signs=True), reading(LOOSE, FIXED)) == f"No cutting is allowed from April 15 to July 15, unless the DNR agrees to it. {signs}"
+    assert told(reading(FIXED, FIXED), reading(FIXED, NONE)) == "In 3 of their 4 parts, no cutting is allowed from April 15 to July 15."
+    assert told(reading(FIXED, signs=True), None) == signs
+    assert told(reading(FIXED, signs=True), reading()) == signs
+    assert told(reading(FIXED, signs=True), reading(FIXED, signs=True, paper="old")) == signs  # the DNR has changed the paper since
+
+
+@pytest.mark.parametrize("wrong", [{"format": 2}, {"sales": []}, {"sales": {"32-017-26": reading([["April"], []])}}, {"sales": {"32-017-26": {"paper": "aa"}}}, {"sales": {"32-017-26": reading(FIXED, signs="yes")}}])
+def test_readings_that_look_wrong_count_for_nothing(told, wrong):
+    assert told(reading(FIXED), **wrong) == ""
+
+
+def test_the_last_readings_count_when_the_new_ones_fail(tmp_path, monkeypatch, capsys):
+    path, now = tmp_path / "timber" / "readings.json", json.dumps({"format": 1, "sales": {"32-017-26": reading(FIXED)}}).encode()
+    answers = {timber.PUBLISHED: now}
+    monkeypatch.setattr(sources, "get", lambda url, **_: answers[url])
+    sources.fetch_timber(tmp_path)
+    assert path.read_bytes() == now and "readings" not in capsys.readouterr().out
+    for bad in (b"<html>", b'{"format": 2}', b'{"format": 1, "sales": {"a": {}}}', b"[]"):
+        answers[timber.PUBLISHED] = bad
+        sources.fetch_timber(tmp_path)
+        assert path.read_bytes() == now and "Keeping the last copy of the readings of their papers" in capsys.readouterr().out
+
+
 def test_a_slow_server_is_not_waited_for(region, monkeypatch):
     monkeypatch.setattr(timber, "PATIENCE", 0)
     calls = []
@@ -159,7 +236,9 @@ def test_a_remark_by_hand_counts_for_its_sales_until_its_day(region):
 def test_the_terms_are_in_the_words_of_the_paper():
     found = terms(PAPER, "32-003-24")
     quote = "Operations on the contract issued will terminate on 06/30/2028."
+    paper = found.pop("paper")
     assert found == {"ends": "2028-06-30", "quote": quote, "bidding": "2025-01-13", "prospectus": "7524"}
+    assert terms(PAPER.replace("Mosquito ", "Mosquito  "), "32-003-24")["paper"] == paper != terms(PAPER + " No cutting in May.", "32-003-24")["paper"]
     for other in (PAPER.replace("06/30", "06/31"), PAPER.replace("terminate", "end"), PAPER + quote.replace("2028", "2029"), PAPER.replace("(local time)", "")):
         with pytest.raises(ValueError):
             terms(other, "32-003-24")
@@ -249,10 +328,10 @@ def test_the_last_copy_of_the_map_counts_when_the_new_one_fails(layer, tmp_path,
     assert kept["changed"] == "2026-11-30" and kept["features"] == layer
     layer.append({**layer_was, "properties": layer_was["properties"] | {"SaleNumber": None}})
     sources.fetch_timber(tmp_path)
-    assert json.loads(path.read_text()) == kept and "Keeping the timber sales of" in capsys.readouterr().out
+    assert json.loads(path.read_text()) == kept and "Keeping the last copy of the timber sales" in capsys.readouterr().out
     monkeypatch.setattr(sources, "get", lambda url: b"<html>")
     sources.fetch_timber(tmp_path)
-    assert json.loads(path.read_text()) == kept and "Keeping the timber sales of" in capsys.readouterr().out
+    assert json.loads(path.read_text()) == kept and "Keeping the last copy of the timber sales" in capsys.readouterr().out
 
 
 def test_an_area_that_is_not_on_the_earth_never_gets_into_a_build(layer, tmp_path, capsys):
