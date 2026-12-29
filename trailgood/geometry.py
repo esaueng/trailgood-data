@@ -286,17 +286,21 @@ def shape_of(geometry) -> Shape:
 
 
 def _without_corners(edges) -> list[tuple]:
-    """Leaves out the longer of two short lines between the same two places.
+    """Leaves out the longer of two short lines that only closing a gap has made to join the same two places.
 
     Where a trail leaves a road at a sharp angle, the next end along the road is so near the trail that both sides of
-    the corner join the same two places. That is no way round.
+    the corner do. That is no way round. Two paths that really have both ends in common stay.
     """
-    shortest = {}
-    for e in edges:
-        ends = min(e[:2]), max(e[:2])
-        if e[2].length < min(2 * SNAP, shortest[ends][2].length if ends in shortest else math.inf):
-            shortest[ends] = e
-    return [e for e in edges if e[2].length >= 2 * SNAP or e is shortest[min(e[:2]), max(e[:2])]]
+    short = defaultdict(list)
+    for a, b, line in edges:
+        if line.length < 2 * SNAP:
+            short[min(a, b), max(a, b)].append((line.length, {line.coords[0], line.coords[-1]}))
+
+    def corner(a, b, line):
+        ends = {line.coords[0], line.coords[-1]}
+        return any(length < line.length < 2 * SNAP and other != ends for length, other in short[min(a, b), max(a, b)])
+
+    return [e for e in edges if not corner(*e)]
 
 
 def _shape(edges) -> Shape:

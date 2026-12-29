@@ -58,6 +58,11 @@ def test_sharp_corner_is_no_way_round():
     assert s.kind == "loop" and s.walk_miles == pytest.approx((600 + 569 + 600) / MILE, rel=0.02)
 
 
+def test_short_branch_between_the_same_two_points_stays():
+    s = g.shape_of(lines([(-1000, 0), (0, 0)], [(0, 0), (18, 0)], [(0, 0), (9, 4), (18, 0)], [(18, 0), (1000, 0)]))
+    assert (s.kind, s.walk) == ("network", None)
+
+
 def test_small_way_round_counts_where_it_is_much_of_the_trail():
     road, trail = [[(0, 0), (11, 0)], [(11, 0), (90, 0)]], [(0, 0), (2, 8), (9, 8), (80, 80)]
     assert g.shape_of(lines(*road, trail)).kind == "network"
