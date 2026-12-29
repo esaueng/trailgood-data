@@ -397,39 +397,37 @@ def _stretches(geometry) -> list:
     return _lines(shapely.line_merge(shapely.multilinestrings(lines))) if lines else []
 
 
-def _runs(same, at) -> list[tuple[float, float]]:
-    """From where to where on a line its steps are the `same`, over holes up to STEP. `at` is how far on each step begins and ends."""
-    steps = np.flatnonzero(same)
-    holes = np.flatnonzero(at[steps[1:]] - at[steps[:-1] + 1] > STEP) + 1
-    return [(at[run[0]], at[run[-1] + 1]) for run in np.split(steps, holes) if len(run)]
-
-
-def on_one_path(route, closures: list, counted: list) -> list[dict]:
+def on_one_path(route, closures: list) -> list[dict]:
     """The `closures` of other trails that `route` shares a path with, each with only the stretch of the route that it closes.
 
     There the two head the same way, within 18 degrees, no more than STEP from each other, for SHARED or more. How either is cut
-    into lines makes no difference: what follows each other counts together, also with closures that are `counted` already.
+    into lines makes no difference: what follows each other counts together, over gaps up to STEP, which do not count.
     """
-    every, runs, own = [*closures, *counted], [], []
-    around = shapely.union_all([f["g"].buffer(SNAP) for f in closures])
-    for x in _stretches(shapely.intersection(route, around.buffer(SHARED))) if closures else []:
+    runs, metres, own = [], [], []
+    for x in _stretches(shapely.intersection(route, shapely.union_all([f["g"].buffer(SNAP) for f in closures]))):
         points = shapely.points(shapely.get_coordinates(shapely.segmentize(x, 1.0)))
         walked = shapely.distance(points[1:], points[:-1])
-        at, same = np.r_[0, np.cumsum(walked)], np.zeros((len(every), len(walked)), dtype=bool)
-        for k, f in enumerate(every):
+        at, same = np.r_[0, np.cumsum(walked)], np.zeros((len(closures), len(walked)), dtype=bool)
+
+        def stretches(steps) -> list:
+            """Which of its steps make a stretch, and that stretch."""
+            found = np.flatnonzero(steps)
+            parts = np.split(found, np.flatnonzero(at[found[1:]] - at[found[:-1] + 1] > STEP) + 1)
+            return [(n, substring(x, at[n[0]], at[n[-1] + 1])) for n in parts if len(n)]
+
+        for k, f in enumerate(closures):
             if shapely.dwithin(x, f["g"], STEP):
                 off, along = shapely.distance(points, f["g"]), abs(np.diff(shapely.line_locate_point(f["g"], points)))
                 same[k] = (along > 0.95 * walked) & (np.maximum(off[1:], off[:-1]) <= STEP)
-        runs += [substring(x, *run) for run in _runs(same.any(axis=0), at)]
-        done = same[len(closures) :].any(axis=0)
-        for k, f in enumerate(closures):
-            if walked[same[k] & ~done].sum() > STEP:  # or it adds nothing
-                own += [(k, substring(x, *run)) for run in _runs(same[k], at)]
-    if not own:
+                own += [(k, line) for _, line in stretches(same[k])]
+        for steps, line in stretches(same.any(axis=0)):
+            runs.append(line)
+            metres.append(walked[steps].sum())
+    if not runs:
         return []
     group = np.array(groups_of(len(runs), shapely.STRtree(runs).query(runs, predicate="dwithin", distance=STEP).T.tolist()))
-    metres = np.bincount(group, shapely.length(runs))[group]
-    shared = shapely.union_all([x for x, m in zip(runs, metres, strict=True) if m >= SHARED]).buffer(TOUCH, cap_style="flat")
+    together = np.bincount(group, metres)[group]
+    shared = shapely.union_all([x for x, m in zip(runs, together, strict=True) if m >= SHARED]).buffer(TOUCH, cap_style="flat")
     found = [(f, [x for n, x in own if n == k and shapely.intersection(x, shared).length > STEP]) for k, f in enumerate(closures)]
     return [{"p": f["p"], "g": shapely.multilinestrings(on), "placed": True} for f, on in found if on]
 
@@ -1554,7 +1552,7 @@ class Build:
         theirs = None if drawn_by_osm else theirs
         park = self._park_says(h, whole, TOUCH if drawn_by_osm else NEAR)
         names, listed = None if "through" in h else set(h.get("dnr", [])), self._listed(h, whole)
-        access, sections = self._access(whole, total, dnr, usfs, names, listed, added, inside, theirs, told, by_map, park)
+        access, sections = self._access(whole, total, dnr, usfs, names, listed, added, inside, theirs, told, by_map, park, area)
         access["barred"] = conflict
         access["notes"] += yearly
         access["notes"] += [note for note, lines in self.seasonal.items() if covered(mapped, lines, NEAR) > 0.1]
@@ -1609,7 +1607,7 @@ class Build:
                 result["climb_ft"] = round(climb(self.terrain.along(form.walk)) * FEET, -1)
         return result
 
-    def _access(self, whole, total: float, dnr: list, usfs: list, names: set | None, listed, links=(), inside=lambda line: True, theirs=None, told=(), by_map=(), park=((), (), ())) -> tuple[dict, list[dict]]:
+    def _access(self, whole, total: float, dnr: list, usfs: list, names: set | None, listed, links=(), inside=lambda line: True, theirs=None, told=(), by_map=(), park=((), (), ()), area=None) -> tuple[dict, list[dict]]:
         """What the sources say about closures, and where on the route each closure and reroute is.
 
         `listed` tells which closures the DNR lists for this trail, and `names` is what it calls the trail. That is None for a
@@ -1617,6 +1615,7 @@ class Build:
         `theirs` are the stretches of `whole` that OpenStreetMap drew, or None when it drew all of it. `told` is what the
         DNR's description says about a closure, which its list may not have. `by_map` are the stretches that go where a map
         shows the trail, each with how good that is: a closure as far from one can be on it. `park` is what `_park_says` found.
+        Nothing outside `area` counts, if there is one.
         """
 
         def on_link(line) -> bool:
@@ -1665,9 +1664,9 @@ class Build:
             if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed":
                 if inside(f["g"]) and (listed(f) or on_route(f["g"])) or on_link(f["g"]):
                     shut.append(f)
-                elif shapely.dwithin(whole, f["g"], STEP):
+                elif shapely.dwithin(whole, f["g"], STEP) and (area is None or area.intersects(f["g"])):
                     rest.append(f)
-        shut += on_one_path(whole, rest, shut)
+        shut += on_one_path(whole, rest)
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
         # The note of a reroute can be about any trail with the name, wherever its line is.
         detours += [f for f in self.reroutes if inside(f["g"]) and (listed(f) or on_route(f["g"]) if chosen else self._trails(f["p"]) & names)]
