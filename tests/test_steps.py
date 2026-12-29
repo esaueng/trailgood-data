@@ -141,5 +141,15 @@ def test_the_daily_check_reads_the_map_again_when_a_hike_asks_for_another_way(tm
     first = key({"id": "a", "also_on": [7]}, {"id": "b"})
     assert key({"id": "a", "also_on": [7, 8]}, {"id": "b"}) != first
     assert key({"id": "a", "also_on": [7], "note": "New."}, {"id": "c", "also_on": [7]}) == first
-    kept = re.search(r"- id: slow\n.*?\n +key: (.*?)\n", daily, re.S)[1]
-    assert "${{ steps.asked.outputs.ways }}" in kept and daily.index("- id: asked") < daily.index("- id: slow")
+    slow, refresh = (re.search(rf"- id: {name}\n(.*?)\n      - ", daily, re.S)[1] for name in ("slow", "refresh"))
+    assert daily.index("- id: asked") < daily.index("- id: slow") < daily.index("- id: refresh")
+    names = re.findall(r"slow-.*", slow)
+    ways = "-${{ steps.asked.outputs.ways }}-"
+    assert names[0].endswith(ways + "${{ steps.week.outputs.week }}") and names[1].endswith(ways) and names[-1] == "slow-"
+    # Without a copy of just that name it reads all again. When that fails or takes too long, the last copy will do.
+    assert re.findall(r"^ +(if|continue-on-error|run|timeout-minutes): (.*)", refresh, re.M) == [
+        ("if", "steps.slow.outputs.cache-hit != 'true'"),
+        ("continue-on-error", "${{ steps.slow.outputs.cache-matched-key != '' }}"),
+        ("timeout-minutes", "30"),
+        ("run", "python -m trailgood fetch"),
+    ]
