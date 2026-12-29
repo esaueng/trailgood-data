@@ -1,4 +1,13 @@
 {
   "about": "Lengths other people publish. Used only to test our numbers, never copied into the data.",
-  "claims": []
+  "claims": [
+    {"hikes": ["grace-creek-overlook"], "miles": 1.8, "measures": "total", "url": "https://www.nps.gov/thingstodo/hike-to-grace-creek-overlook.htm", "quote": "1.8 miles from Windigo to overlook"},
+    {"hikes": ["scoville-point-loop"], "miles": 4.2, "measures": "total", "url": "http://home.nps.gov/isro/planyourvisit/upload/ISRO_Web_Accessible_Rock_Harbor_Area_Guide_2024.pdf", "quote": "Scoville Point Length: 4.2 miles loop"},
+    {"hikes": ["suzys-cave-loop"], "miles": 3.8, "measures": "total", "url": "https://www.nps.gov/thingstodo/hike-to-suzy-s-cave.htm", "quote": "about 3.8 miles (via Rock Harbor and Tobin Harbor Trails)"}
+  ],
+  "left_out": [
+    {"hike": "feldtmann-loop", "why": "The page says about 30.1 miles with the spurs to the campgrounds, which are not part of this: https://www.nps.gov/tripideas/backpack-the-feldtmann-loop.htm", "remark": "The National Park Service says about 30.1 miles with the spurs to the campgrounds, which are not part of this"},
+    {"hike": "lookout-louise", "why": "The page gives 2 miles for the way there and back. A claim is compared with the way there only."},
+    {"hike": "mount-franklin", "why": "The page gives 10 miles for the way there and back. A claim is compared with the way there only."}
+  ]
 }

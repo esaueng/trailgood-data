@@ -13,6 +13,7 @@
     {"hikes": ["cross-trail"], "miles": 3.8, "measures": "total", "map": "porcupine-mountains", "quote": "CROSS TRAIL - 3.8 MILES"},
     {"hikes": ["escarpment-trail"], "miles": 4.3, "measures": "total", "record": "86c1e7ce-c313-4a19-a4b5-9e8126ae4015", "quote": "start to finish, you must travel 4.3 miles in and 4.3 miles back, however it can"},
     {"hikes": ["escarpment-trail"], "miles": 3.7, "measures": "total", "map": "porcupine-mountains", "quote": "ESCARPMENT TRAIL - 3.7 MILES"},
+    {"hikes": ["escarpment-trail-lake-of-the-clouds"], "miles": 4.3, "measures": "total", "record": "86c1e7ce-c313-4a19-a4b5-9e8126ae4015", "quote": "you must travel 4.3 miles in and 4.3 miles back"},
     {"hikes": ["forest-trail"], "miles": 2.5, "measures": "total", "record": "3d42dacb-4674-467e-840b-0e96eb3ccbcb", "quote": "Located within Lake Gogebic State Park, this 2.5-mile trail offers year-round adventure, whether you're on foot or skis"},
     {"hikes": ["government-peak-trail"], "miles": 6.4, "measures": "total", "map": "porcupine-mountains", "quote": "GOVERNMENT PEAK TRAIL - 6.4 MILES"},
     {"hikes": ["lake-superior-trail"], "miles": 16.6, "measures": "total", "record": "c4099db5-923e-4f49-8b59-2a49240d0750", "quote": "This out-and-back, 16.6-mile trail will give you a picturesque view of the lake and several chances to view wildlife in the area"},
@@ -41,7 +42,14 @@
   ],
   "left_out": [
     {"hike": "beaver-creek-trail", "why": "The page gives the length of a way to Lily Pond that takes other trails too."},
+    {"hike": "estivant-pines-loop", "why": "The fact sheet says 2.5 miles for its two loops together, of 1 and 1.2 miles. This goes around the outside of both, 2.0 miles with the way from the road.", "remark": "The Michigan Nature Association says 2.5 miles for its two loops together. This goes around the outside of both"},
+    {"hike": "gorge-falls-trail", "why": "The page about the falls, updated on November 21, 2026, says that \"parts of the Potawatomi, Gorge and Rainbow trails may close while crews work\": https://blackriverscenicbyway.org/hiking/", "remark": "In November 2026 parts of this trail could be closed: the Forest Service is replacing platforms, stairs and boardwalks along the Black River until fall 2027"},
+    {"hike": "hungarian-falls", "why": "The brochure gives 2 miles for all of the gorge, up and down."},
+    {"hike": "hunters-point", "why": "The page gives 0.9 miles for a loop. This is the way along the shore to the tip."},
     {"hike": "porcupine-mountain-wilderness-east-and-west-river-trails", "why": "The DNR's map gives 1.4 miles for the East River Trail alone, and this has paths to the parking lots too."},
+    {"hike": "potawatomi-and-gorge-falls", "why": "The page about the falls, updated on November 21, 2026, says that \"parts of the Potawatomi, Gorge and Rainbow trails may close while crews work\": https://blackriverscenicbyway.org/hiking/", "remark": "In November 2026 parts of this trail could be closed: the Forest Service is replacing platforms, stairs and boardwalks along the Black River until fall 2027"},
+    {"hike": "rainbow-falls-black-river", "why": "The page about the falls, updated on November 21, 2026, says that \"parts of the Potawatomi, Gorge and Rainbow trails may close while crews work\": https://blackriverscenicbyway.org/hiking/", "remark": "In November 2026 parts of this trail could be closed: the Forest Service is replacing platforms, stairs and boardwalks along the Black River until fall 2027"},
+    {"hike": "sandstone-falls-trail", "why": "The page about the falls, updated on November 21, 2026, says: \"The site is closed while the Forest Service replaces the stairway and builds a new platform\". It expects the work \"to run through fall 2027\": https://blackriverscenicbyway.org/hiking/", "remark": "Closed in November 2026: the Forest Service is replacing the stairs and building a new platform. The work is expected to run through fall 2027"},
     {"hike": "summit-peak-trail", "why": "The DNR's map gives half a mile for the way to the tower only."}
   ]
 }

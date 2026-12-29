@@ -29,6 +29,7 @@
     {"hikes": ["wildwood-hills-pathway"], "miles": 11, "measures": "total", "record": "342bbe5c-baf7-4606-a106-652a1ae2bd34", "quote": "of the Wildwood Hills Pathway, an 11-mile multi-loop trail straddling the Cheboygan-Emmet County border, 6"}
   ],
   "left_out": [
+    {"hike": "avalanche-overlook-loop", "why": "The page gives 2 to 4.2 miles for walks there, and \"Almost 3 miles of trails\", not a length for one loop."},
     {"hike": "deer-flats-nature-trail", "why": "The DNR's map of July 2025 has 1.7 miles for a smaller loop of this name, which its data calls the White Birch Trail. Its description, its data and OpenStreetMap have the loop of 3 miles.", "remark": "The DNR's map of July 2025 gives this name to a smaller loop of 1.7 miles, and does not show the southeast of this one"},
     {"hike": "nebo-trail", "why": "The page gives distances to other trails and routes that include them."},
     {"hike": "north-central-state-trail", "why": "The page contradicts itself: 75 miles in the text, 61.9 when its own sections are added up."},
