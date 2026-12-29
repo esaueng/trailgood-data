@@ -69,12 +69,17 @@ jobs:
           mkdir -p .tools && tar -xzf pmtiles.tar.gz -C .tools pmtiles
       - id: week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      # A copy has only those ways of `also_on` that hikes asked for when it was made. A new one must not wait for next week.
+      - id: asked
+        run: |
+          python -c 'import hashlib; from trailgood.steps import REGIONS, asked
+          print("ways=" + hashlib.sha256(str(sorted(asked(REGIONS))).encode()).hexdigest()[:12])' >> "$GITHUB_OUTPUT"
 
       - id: slow
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.SLOW }}
-          key: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-${{ steps.week.outputs.week }}
+          key: slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-${{ steps.asked.outputs.ways }}-${{ steps.week.outputs.week }}
           # After a change to that code, one from before it: `build` refuses it when it cannot read it.
           restore-keys: |
             slow-${{ hashFiles('regions/**', 'trailgood/osm.py', 'trailgood/steps.py', 'trailgood/sources.py') }}-

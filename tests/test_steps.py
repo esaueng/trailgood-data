@@ -1,8 +1,13 @@
 """Downloading, without the network."""
 
 import json
+import os
+import re
 import runpy
+import shutil
 import subprocess
+import sys
+import textwrap
 import zipfile
 from pathlib import Path
 
@@ -112,3 +117,29 @@ def test_two_hikes_with_one_id_stop_every_build(building, tmp_path, monkeypatch)
     with pytest.raises(SystemExit, match="the id pine"):
         command.main()
     assert building == []
+
+
+def test_the_daily_check_reads_the_map_again_when_a_hike_asks_for_another_way(tmp_path):
+    """Its copy of the map is kept for a week, and has only the ways that hikes asked for when it was made."""
+    root = Path(__file__).parent.parent
+    daily = (root / ".github/workflows/daily.yml").read_text()
+    step = textwrap.dedent(re.search(r"- id: asked\n +run: \|\n(.*?)\n\n", daily, re.S)[1])
+    shutil.copytree(root / "trailgood", tmp_path / "trailgood", ignore=shutil.ignore_patterns("__pycache__"))
+    for folder in ("regions", "hikes"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "regions" / "r.json").write_text("{}")
+    python = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
+
+    def key(*hikes):
+        (tmp_path / "hikes" / "r.json").write_text(json.dumps({"hikes": hikes}))
+        out = tmp_path / "output"
+        out.unlink(missing_ok=True)
+        env = os.environ | {"GITHUB_OUTPUT": str(out), "PATH": python, "PYTHONPATH": str(tmp_path)}
+        subprocess.run(["bash", "-e", "-c", step], check=True, cwd=tmp_path, env=env)
+        return re.fullmatch(r"ways=([0-9a-f]{12})\n", out.read_text())[1]
+
+    first = key({"id": "a", "also_on": [7]}, {"id": "b"})
+    assert key({"id": "a", "also_on": [7, 8]}, {"id": "b"}) != first
+    assert key({"id": "a", "also_on": [7], "note": "New."}, {"id": "c", "also_on": [7]}) == first
+    kept = re.search(r"- id: slow\n.*?\n +key: (.*?)\n", daily, re.S)[1]
+    assert "${{ steps.asked.outputs.ways }}" in kept and daily.index("- id: asked") < daily.index("- id: slow")
