@@ -1511,6 +1511,38 @@ def test_a_closure_of_another_trail_that_covers_the_hike(hike):
     assert hike({"osm": ["A"]}, osm=osm, closures=[across])["access"]["status"] == "unknown"
 
 
+@pytest.mark.parametrize("drawn_by", ["the DNR", "OpenStreetMap"])
+@pytest.mark.parametrize(
+    ("theirs", "metres"),
+    [
+        ([((400, 0), (500, 0), (500, 900))], [100]),
+        ([((400, 900), (400, 6), (500, 6), (500, 900))], [100]),  # drawn a little beside it
+        ([((400, -900), (400, 0), (420, 0)), ((420, 0), (440, 0), (440, 900))], [20, 20]),  # the DNR begins a new line on the way
+        ([((400, 0), (500, 0), (500, 900)), ((450, -300), (450, 300))], [100]),  # the other one only crosses
+        ([((400, 0), (409, 0), (409, 900))], []),  # a junction
+        ([((100, 0), (120, 0), (120, 900)), ((600, 0), (620, 0), (620, 900))], []),  # two of them
+        ([((400, 900), (400, 15), (500, 15), (500, 900))], []),  # another path beside it
+        ([((200, -300), (800, 300))], []),
+    ],
+)
+def test_a_closure_of_another_trail_is_on_the_path_that_both_share(hike, drawn_by, theirs, metres):
+    """And only there. The DNR lists this trail itself as open: the more careful of the two counts."""
+    shut = [dnr("B", *points, number=k, **CLOSED) for k, points in enumerate(theirs, 5)]
+    if drawn_by == "the DNR":
+        found = hike({"dnr": ["A"]}, [dnr("A", (0, 0), (1000, 0))], closures=shut)
+    else:
+        found = hike({"osm": ["A"]}, osm=[way(1, (0, 0), (1000, 0), name="A")], closures=shut)
+    access, sections = found["access"], found["_sections"]
+    assert [to_metres(s["geometry"]).length for s in sections] == pytest.approx(metres, abs=1)
+    if metres:
+        assert (access["status"], access["sections_placed"], access["notes"]) == ("partly_closed", True, ["Bridge out"])
+        assert access["closed_miles"] == round(sum(metres) / 1609.344, 2) and access["as_of"] == "2026-01-01"
+        assert {(s["kind"], s["status"], s["note"], s["on_route"]) for s in sections} == {("closed", "Temporarily Closed", "Bridge out", True)}
+        assert all(to_metres(found["geometry"]).buffer(0.5).covers(to_metres(s["geometry"])) for s in sections)
+    else:
+        assert access["status"] == ("no_closure_listed" if drawn_by == "the DNR" else "unknown") and access["sections_placed"] is None
+
+
 def test_a_closure_at_the_very_limit_counts_in_every_direction():
     # The outline of a slanting line can be drawn a hair further out than the distance says. What it touches counts.
     build = Build.__new__(Build)

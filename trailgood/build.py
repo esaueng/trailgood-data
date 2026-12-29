@@ -54,6 +54,7 @@ PLACES["paths"] = PLACES["sheet"]  # all of these are hikes that are many paths
 COUNTIES = [name for name, *_ in ALSO.values() if name.endswith("County")]
 STEP = 5.0  # m: a step this short from one path onto another is digitising noise
 BESIDE = 200.0  # m: another trail's closure that follows a hike this far is on it. One that crosses it is shorter
+SHARED = 30.0  # m: another trail's closure is on this one from here on, where both are one path. A junction is shorter
 ROUGH = 200.0  # m: how far an agency's rough line may be from a trail that a county and OpenStreetMap have in the same place
 APART = 3000.0  # m: longest way along other open paths and roads between two parts of one trail
 SCRAP = 160.0  # m: shorter bits of path that lead nowhere are left out of a park
@@ -394,6 +395,37 @@ def _stretches(geometry) -> list:
     """The lines that are left after a cut, each from one end or fork to the next."""
     lines = _lines(geometry)
     return _lines(shapely.line_merge(shapely.multilinestrings(lines))) if lines else []
+
+
+def on_one_path(route, closures: list) -> list[dict]:
+    """The `closures` of other trails that `route` shares a path with, each with only that stretch of the route.
+
+    There the two head the same way, within 18 degrees and SNAP of each other, for SHARED or more. How either is cut into lines
+    makes no difference: stretches that follow each other count together, also along several closures.
+    """
+    strips, lines = [f["g"].buffer(SNAP, cap_style="flat") for f in closures], _stretches(shapely.union_all([f["g"] for f in closures]))
+    near, metres = [], []
+    for x in _stretches(shapely.intersection(route, shapely.union_all(strips))):
+        points = shapely.points(shapely.get_coordinates(shapely.segmentize(x, 1.0)))
+        walked, same = shapely.distance(points[1:], points[:-1]), np.zeros(len(points) - 1, dtype=bool)
+        for g in lines:
+            along = abs(np.diff(shapely.line_locate_point(g, points)))
+            same |= (along > 0.95 * walked) & (shapely.distance(points[1:], g) <= SNAP)
+        if same.any():
+            at, (first, *_, last) = np.r_[0, np.cumsum(walked)], np.r_[np.flatnonzero(same), np.flatnonzero(same)]
+            near.append(substring(x, at[first], at[last + 1]))
+            metres.append(walked[same].sum())
+    if not near:
+        return []
+    groups, together = groups_of(len(near), shapely.STRtree(near).query(near, predicate="dwithin", distance=SNAP).T.tolist()), Counter()
+    for group, x in zip(groups, metres, strict=True):
+        together[group] += x
+    shared, found = [x for group, x in zip(groups, near, strict=True) if together[group] >= SHARED], []
+    for f, strip in zip(closures, strips, strict=True):
+        on = [y for x in shared for y in _lines(shapely.intersection(x, strip))]
+        if sum(_beside(g, y)[1] for g in _lines(f["g"]) for y in on) > STEP:  # and does not only cross it there
+            found.append({"p": f["p"], "g": shapely.multilinestrings(on), "placed": True})
+    return found
 
 
 def _ends(lines):
@@ -1622,12 +1654,15 @@ class Build:
         beside = self.dnr_tree.query([x for x, _ in within], predicate="dwithin", distance=[d + 1 for _, d in within])[1] if within else []
         others = [f for i in np.unique(beside) if (f := self.dnr[i])["p"]["OBJECTID"] not in mine and on_link(f["g"])]
         shut += [f for f in others if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"]
-        shut += [
-            f
-            for f in self.closures
-            if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed"
-            and (inside(f["g"]) and (listed(f) or on_route(f["g"])) or on_link(f["g"]))
-        ]
+        rest = []
+        for f in self.closures:
+            if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed":
+                here = inside(f["g"])
+                if here and (listed(f) or on_route(f["g"])) or on_link(f["g"]):
+                    shut.append(f)
+                elif here and shapely.dwithin(whole, f["g"], SNAP):
+                    rest.append(f)
+        shut += on_one_path(whole, rest)
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
         # The note of a reroute can be about any trail with the name, wherever its line is.
         detours += [f for f in self.reroutes if inside(f["g"]) and (listed(f) or on_route(f["g"]) if chosen else self._trails(f["p"]) & names)]
@@ -1645,7 +1680,7 @@ class Build:
             again = [k for k, other in enumerate(every) if _same_segment(other, listed_as)]
             every = [x for k, x in enumerate(every) if k not in again] + [listed_as]
         for kind, f in sorted(every, key=lambda x: (x[0], x[1]["p"]["OBJECTID"], x[1]["g"].wkb)):
-            found = f["g"] if "placed" in f else along(whole, f["g"])  # what a park closes was cut from the route itself
+            found = f["g"] if "placed" in f else along(whole, f["g"])  # some were cut from the route itself
             placed &= found is not None
             line = f["g"] if found is None else found
             if kind == "closed":
