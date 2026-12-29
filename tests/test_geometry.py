@@ -58,9 +58,22 @@ def test_sharp_corner_is_no_way_round():
     assert s.kind == "loop" and s.walk_miles == pytest.approx((600 + 569 + 600) / MILE, rel=0.02)
 
 
+def test_corner_with_two_equal_sides_is_no_way_round():
+    x, y = round(ORIGIN.x), round(ORIGIN.y)  # whole metres, or the sides differ by a hair
+    ring = [[(0, 0), (15, 4)], [(15, 4), (600, 300)], [(0, 0), (15, -4)], [(15, -4), (600, -300), (600, 300)]]
+    s = g.shape_of(shapely.multilinestrings([shapely.LineString([(x + a, y + b) for a, b in p]) for p in ring]))
+    assert s.kind == "loop"
+
+
 def test_short_branch_between_the_same_two_points_stays():
     s = g.shape_of(lines([(-1000, 0), (0, 0)], [(0, 0), (18, 0)], [(0, 0), (9, 4), (18, 0)], [(18, 0), (1000, 0)]))
     assert (s.kind, s.walk) == ("network", None)
+
+
+def test_corner_does_not_hide_a_branch_between_the_same_two_places():
+    corner, *branch = lines([(0, 0), (12, 0)], [(0, 0), (12, 6)], [(0, 0), (4, 8), (12, 6)]).geoms
+    edges = [(0, 1, corner), *((0, 1, line) for line in branch)]
+    assert g._without_corners(edges) == edges[1:]
 
 
 def test_small_way_round_counts_where_it_is_much_of_the_trail():

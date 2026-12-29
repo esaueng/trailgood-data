@@ -286,21 +286,20 @@ def shape_of(geometry) -> Shape:
 
 
 def _without_corners(edges) -> list[tuple]:
-    """Leaves out the longer of two short lines that only closing a gap has made to join the same two places.
+    """Leaves out short lines that only closing a gap has made to join the same two places as others do.
 
     Where a trail leaves a road at a sharp angle, the next end along the road is so near the trail that both sides of
-    the corner do. That is no way round. Two paths that really have both ends in common stay.
+    the corner do. That is no way round. Paths that really have both ends in common stay together, before the shortest.
     """
-    short = defaultdict(list)
-    for a, b, line in edges:
+    short = defaultdict(lambda: defaultdict(list))
+    for n, (a, b, line) in enumerate(edges):
         if line.length < 2 * SNAP:
-            short[min(a, b), max(a, b)].append((line.length, {line.coords[0], line.coords[-1]}))
-
-    def corner(a, b, line):
-        ends = {line.coords[0], line.coords[-1]}
-        return any(length < line.length < 2 * SNAP and other != ends for length, other in short[min(a, b), max(a, b)])
-
-    return [e for e in edges if not corner(*e)]
+            short[min(a, b), max(a, b)][frozenset((line.coords[0], line.coords[-1]))].append(n)
+    left_out = set()
+    for sides in short.values():
+        stays = max(sides.values(), key=lambda side: (len(side), -min(edges[n][2].length for n in side)))
+        left_out.update(n for side in sides.values() if side is not stays for n in side)
+    return [e for n, e in enumerate(edges) if n not in left_out]
 
 
 def _shape(edges) -> Shape:
