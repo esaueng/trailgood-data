@@ -51,6 +51,18 @@ def test_end_against_the_side_of_another_line_is_joined():
     assert (s.kind, s.pieces) == ("network", 1)
 
 
+def test_sharp_corner_is_no_way_round():
+    # The trail curves away from the road. The road's next end, 11 m on, is only 8 m from the trail.
+    road, trail = [[(0, 0), (11, 0)], [(11, 0), (600, 0)]], [(0, 0), (2, 8), (9, 8), (400, 400)]
+    s = g.shape_of(lines(*road, [*trail, (600, 400), (600, 0)]))
+    assert s.kind == "loop" and s.walk_miles == pytest.approx((600 + 569 + 600) / MILE, rel=0.02)
+
+
+def test_small_way_round_counts_where_it_is_much_of_the_trail():
+    road, trail = [[(0, 0), (11, 0)], [(11, 0), (90, 0)]], [(0, 0), (2, 8), (9, 8), (80, 80)]
+    assert g.shape_of(lines(*road, trail)).kind == "network"
+
+
 def test_wider_gap_stays_a_gap():
     s = g.shape_of(lines([(0, 0), (1000, 0)], [(500, 40), (500, 600)]))
     assert (s.kind, s.pieces, s.gap_m) == ("disconnected", 2, 40)

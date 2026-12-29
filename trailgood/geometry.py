@@ -276,7 +276,30 @@ def parts_and_rounds(geometry) -> tuple[int, int]:
 
 def shape_of(geometry) -> Shape:
     edges = _without_stubs(_network(geometry))
+    shape = _shape(edges)
+    if shape.kind == "network":
+        plain = _without_stubs(_without_corners(edges))
+        if sum(e[2].length for e in plain) >= 0.98 * sum(e[2].length for e in edges):
+            other = _shape(plain)
+            return other if other.walk else shape
+    return shape
 
+
+def _without_corners(edges) -> list[tuple]:
+    """Leaves out the longer of two short lines between the same two places.
+
+    Where a trail leaves a road at a sharp angle, the next end along the road is so near the trail that both sides of
+    the corner join the same two places. That is no way round.
+    """
+    shortest = {}
+    for e in edges:
+        ends = min(e[:2]), max(e[:2])
+        if e[2].length < min(2 * SNAP, shortest[ends][2].length if ends in shortest else math.inf):
+            shortest[ends] = e
+    return [e for e in edges if e[2].length >= 2 * SNAP or e is shortest[min(e[:2]), max(e[:2])]]
+
+
+def _shape(edges) -> Shape:
     groups = _pieces(edges)
     if len(groups) > 1:
         shapes = [shapely.union_all([e[2] for e in g]) for g in groups]
