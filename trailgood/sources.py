@@ -217,15 +217,27 @@ def fetch_alerts(cache: Path, seconds: float = 60) -> None:
     part.replace(path)
 
 
-def fetch_timber(cache: Path) -> None:
-    """The DNR's timber sales, for remarks only. When there is a problem with them, the last copy is kept, or they are left out."""
+def fetch_timber(cache: Path, seconds: float = 90) -> None:
+    """The DNR's timber sales, for remarks only. When there is a problem with them, the last copy is kept, or they are left out.
+
+    The closures never wait for this either: what has not come after so many `seconds` has failed.
+    """
     from . import timber  # which needs this module
 
-    path = cache / "dnr_timber.json"
-    try:
-        timber.fetch(cache)
-    except Exception as error:  # whatever is wrong with that server
-        print(f"Keeping the timber sales of {json.loads(path.read_text())['retrieved']}: {error!r}" if path.exists() else f"Going on without the timber sales: {error!r}")
+    path, said = cache / "dnr_timber.json", [f"no answer in {seconds} s"]
+
+    def ask() -> None:
+        try:
+            timber.fetch(cache)
+            said[0] = None
+        except Exception as error:  # whatever is wrong with that server
+            said[0] = repr(error)
+
+    thread = Thread(target=ask, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if why := said[0]:
+        print(f"Keeping the timber sales of {json.loads(path.read_text())['retrieved']}: {why}" if path.exists() else f"Going on without the timber sales: {why}")
 
 
 def fetch_all(cache: Path, quick: bool = False) -> None:

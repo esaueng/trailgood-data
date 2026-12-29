@@ -13,11 +13,12 @@ import json
 import re
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from html import unescape
+from math import isfinite
 from pathlib import Path
+from threading import Lock, Thread
 from urllib.parse import quote, unquote, urljoin
 
 import shapely
@@ -66,8 +67,12 @@ def number(value: int) -> str:
 
 
 def _one(feature: dict) -> tuple[int, dict, shapely.Geometry | None]:
+    """The proposal of a sale, what it is called, and its area in metres, if it has any. Raises when it cannot be read."""
     p, where = feature["properties"], feature["geometry"]
-    return int(p["VMSProposalID"]), {"sale": number(p["SaleNumber"]), "name": " ".join(p["SaleName"].split())}, where and shape(where)
+    area = where and shapely.make_valid(to_metres(shape(where)))
+    if area and not all(map(isfinite, area.bounds)):
+        raise ValueError(f"the area of the sale {p['SaleNumber']} is not on the earth")
+    return int(p["VMSProposalID"]), {"sale": number(p["SaleNumber"]), "name": " ".join(p["SaleName"].split())}, area
 
 
 def text_of(paper: bytes) -> str:
@@ -91,15 +96,20 @@ def terms(text: str, sale: str) -> dict:
 
 
 @cache
-def _results(year: int, month: int) -> dict[str, str]:
-    """The files with the results of all bidding in a month, by the number of the prospectus. The state's year begins in October."""
+def _results(year: int, month: int) -> dict[str, str] | None:
+    """The files with the results of all bidding in a month, by the number of the prospectus, or nothing when it has no folder.
+
+    The state's year begins in October.
+    """
     folder = f"{year + (month >= 10)} Fiscal Year Bid Summaries/_Listed By Date/{year}-{month:02d}-{MONTHS[month - 1]}/"
     try:
         page = sources.get(RESULTS + quote(folder), timeout=20, tries=2).decode("utf-8", "replace")
     except OSError as error:
         if getattr(error, "code", None) == 404:  # nothing was sold in that month so far
-            return {}
+            return None
         raise
+    if "[To Parent Directory]" not in page:  # such as "Down for maintenance"
+        raise ValueError(f"the results of {year}-{month:02d} are not a list of files")
     found = {}
     for link in re.findall(r'(?i)<a href="([^"]+\.csv)"', page):
         if m := re.search(r"Prospectus (\d+)[^/]*$", unquote(link)):
@@ -108,22 +118,31 @@ def _results(year: int, month: int) -> dict[str, str]:
 
 
 def outcome(sale: str, bidding: date, prospectus: str, today: date) -> str:
-    """`bid`, `no bid`, `ahead` before there is a result, or `withdrawn`. Who has bid is nobody's business here.
+    """`bid`, `no bid`, `ahead` before the bidding, `no result yet`, or `withdrawn`. Who has bid is nobody's business here.
 
-    The day of the bidding can be put off, so the two months after it count too.
+    The day of the bidding can be put off, so the two months after it count too. Raises when the server does not say.
     """
     if bidding > today:
         return "ahead"
-    months = [divmod(bidding.year * 12 + bidding.month - 1 + n, 12) for n in range(3)]
-    for year, month in months:
-        if (year, month + 1) > (today.year, today.month) or not (url := _results(year, month + 1).get(prospectus)):
+    lists = []
+    for year, month in (divmod(bidding.year * 12 + bidding.month - 1 + n, 12) for n in range(3)):
+        if (year, month + 1) > (today.year, today.month):
+            break
+        lists.append(files := _results(year, month + 1))
+        if not files or not (url := files.get(prospectus)):
             continue
         rows = csv.DictReader(io.StringIO(sources.get(url, timeout=20, tries=2).decode("utf-8", "replace")))
-        rows = [r for r in rows if sale in (r.get("Sale #") or "")]
+        if not {"Sale #", "No Bid Sale", "Bidder Name"} <= set(rows.fieldnames or ()):
+            raise ValueError(f"{url} has no results")
+        rows = [r for r in rows if sale in (r["Sale #"] or "")]
         if not rows:
             return "withdrawn"
-        return "bid" if any((r.get("Bidder Name") or "").strip() and not (r.get("No Bid Sale") or "").strip() for r in rows) else "no bid"
-    return "withdrawn" if (today - bidding).days > LATE else "ahead"
+        return "bid" if any((r["Bidder Name"] or "").strip() and not (r["No Bid Sale"] or "").strip() for r in rows) else "no bid"
+    if (today - bidding).days <= LATE:
+        return "no result yet"
+    if not any(lists):  # rather another address than months without any sale
+        raise ValueError(f"there are no results of any sale since {bidding}")
+    return "withdrawn"
 
 
 def ask(proposal: int, sale: str, today: date) -> dict:
@@ -152,12 +171,12 @@ class Timber:
         self.folder, self.now, self.today, self.asks = folder / "timber", now, now.date(), asks
         self.retrieved, self.changed = (layer["retrieved"], layer["changed"]) if layer else (None, None)
         self.sales, self.facts, shapes, self.of = {}, {}, [], []
-        around = shapely.box(*box).buffer(0.01)
+        around = to_metres(shapely.box(*box)).buffer(1000)
         for f in layer["features"] if layer else ():
             proposal, sale, area = _one(f)
             if area and shapely.intersects(around, area):
                 self.sales[proposal] = sale
-                shapes.append(shapely.make_valid(to_metres(area)))
+                shapes.append(area)
                 self.of.append(proposal)
         self.tree = shapely.STRtree(shapes)
         self.numbers = {s["sale"] for s in self.sales.values()}
@@ -178,24 +197,35 @@ class Timber:
 
     def learn(self, proposals) -> None:
         """Finds out what is not known yet, or for too long. What cannot be read now, or not in time, stays as it was."""
-        until = time.monotonic() + PATIENCE
+        until, left, lock, found = time.monotonic() + PATIENCE, [], Lock(), {}
+        for proposal in sorted(set(proposals) - self.facts.keys()):
+            self.facts[proposal], good = self._known(proposal)
+            left += [] if good or not self.asks else [proposal]
 
-        def one(proposal: int) -> None:
-            fact, good = self._known(proposal)
-            if not good and self.asks and time.monotonic() < until:
-                sale = self.sales[proposal]["sale"]
+        def work() -> None:
+            while time.monotonic() < until:
+                with lock:
+                    if not left:
+                        return
+                    proposal = left.pop(0)
+                sale, fact = self.sales[proposal]["sale"], self.facts[proposal]
                 try:
                     fact = self.asks(proposal, sale, self.today) | {"sale": sale, "read": self.now.isoformat(timespec="seconds")}
                     self.folder.mkdir(parents=True, exist_ok=True)
                     part = self.folder / f"{proposal}.part"
                     part.write_text(json.dumps(fact))
                     part.replace(self.folder / f"{proposal}.json")
+                    found[proposal] = fact
                 except Exception as error:  # whatever is wrong with that server or paper
                     print(f"{'Keeping' if fact else 'Going on without'} the terms of the timber sale {sale}: {error!r}")
-            self.facts[proposal] = fact
 
-        with ThreadPoolExecutor(3) as pool:
-            list(pool.map(one, sorted(set(proposals) - self.facts.keys())))
+        # Nobody can stop a thread that waits for a server, but nothing has to wait for one like these.
+        workers = [Thread(target=work, daemon=True) for _ in range(3)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(max(until - time.monotonic(), 0))
+        self.facts |= dict(found)  # what comes later is for the next build
 
     def on(self, line, total: float, told=frozenset(), begun: bool = False) -> tuple[str | None, list[dict]]:
         """What to say about logging along a trail of `total` miles, and the sales that it is about.

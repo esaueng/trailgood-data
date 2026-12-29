@@ -3,6 +3,7 @@
 import json
 import re
 import shutil
+import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -177,7 +178,7 @@ def results(monkeypatch):
         if url.endswith(".csv"):
             return (head + rows).encode()
         if "2025-01-January" in url:
-            return b'<A HREF="/ftp/x/2025-01-13%20Gwinn%20Office%20Prospectus%207524.csv">x</A> <A HREF="/ftp/x/2025-01-13%20Prospectus%207524.pdf">x</A>'
+            return b'[To Parent Directory] <A HREF="/ftp/x/2025-01-13%20Gwinn%20Office%20Prospectus%207524.csv">x</A> <A HREF="/ftp/x/2025-01-13%20Prospectus%207524.pdf">x</A>'
         error = OSError("Not Found")
         error.code = 404
         raise error
@@ -198,8 +199,21 @@ def test_the_results_tell_who_was_sold_and_never_to_whom(results):
 def test_a_sale_without_a_result_was_withdrawn_only_after_a_while(results):
     held = date(2024, 12, 10)
     assert outcome("32-001-24", held, "7524", date(2025, 1, 20)) == "bid"  # it was put off to January
-    assert [outcome("32-001-24", held, "1", held + timedelta(days=n)) for n in (-1, 0, 30, 31)] == ["ahead"] * 3 + ["withdrawn"]
+    assert [outcome("32-001-24", held, "1", held + timedelta(days=n)) for n in (-1, 0, 30, 31)] == ["ahead", "no result yet", "no result yet", "withdrawn"]
     assert any("2025%20Fiscal" in url and "2024-12-December" in url for url in results)  # the state's year begins in October
+
+
+@pytest.mark.parametrize("broken", ["2025-01-January/", ".csv"])
+def test_a_page_about_maintenance_does_not_look_like_a_withdrawn_sale(results, monkeypatch, broken):
+    get = sources.get
+    monkeypatch.setattr(sources, "get", lambda url, **_: b"<html>Down for maintenance</html>" if url.endswith(broken) else get(url))
+    with pytest.raises(ValueError):
+        outcome("32-001-24", date(2025, 1, 13), "7524", date(2025, 6, 1))
+
+
+def test_results_at_another_address_do_not_look_like_withdrawn_sales(results):
+    with pytest.raises(ValueError, match="no results of any sale"):
+        outcome("32-001-24", date(2024, 5, 13), "7524", date(2025, 6, 1))
 
 
 def test_a_server_that_fails_does_not_look_like_a_withdrawn_sale(monkeypatch):
@@ -237,6 +251,39 @@ def test_the_last_copy_of_the_map_counts_when_the_new_one_fails(layer, tmp_path,
     monkeypatch.setattr(sources, "get", lambda url: b"<html>")
     sources.fetch_timber(tmp_path)
     assert json.loads(path.read_text()) == kept and "Keeping the timber sales of" in capsys.readouterr().out
+
+
+def test_an_area_that_is_not_on_the_earth_never_gets_into_a_build(layer, tmp_path, capsys):
+    broken = sale(3201826, 0, 1000)
+    broken["geometry"]["coordinates"][0][1][1] = 95
+    layer.append(broken)
+    sources.fetch_timber(tmp_path)
+    assert not (tmp_path / "dnr_timber.json").exists() and "Going on without the timber sales" in capsys.readouterr().out
+
+
+def test_nothing_waits_for_a_map_that_never_ends(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sources, "get", lambda url: time.sleep(5))
+    began = time.monotonic()
+    sources.fetch_timber(tmp_path, seconds=0.1)
+    assert time.monotonic() - began < 2 and "no answer in 0.1 s" in capsys.readouterr().out
+
+
+def test_nothing_waits_for_a_paper_that_never_ends(region, tmp_path, monkeypatch):
+    monkeypatch.setattr(timber, "PATIENCE", 0.3)
+    began, slow, quick = time.monotonic(), sale(3201726, 0, 1000), sale(3201826, 2000, 3000)
+
+    def asks(proposal, *_):
+        time.sleep(5 if proposal == 3201726 else 0)
+        return {"ends": "2030-06-30", "quote": "Q.", "outcome": "bid"}
+
+    made = region(slow, quick, asks=asks)
+    assert time.monotonic() - began < 2 and made.facts[3201726] is None and made.facts[3201826]["outcome"] == "bid"
+    assert "We could not read until when logging is allowed at one of them" in said(made)
+
+
+def test_a_bidding_without_a_result_so_far_is_not_one_without_a_bid(region):
+    assert "bid" not in said(region(sale(3201726, 0, 1000), facts=[("2030-06-30", "no result yet")]))
+    assert "Nobody had bid on it yet" in said(region(sale(3201726, 0, 1000), facts=[("2030-06-30", "ahead")]))
 
 
 def test_the_daily_check_keeps_the_copies_between_runs():
