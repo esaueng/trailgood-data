@@ -397,35 +397,41 @@ def _stretches(geometry) -> list:
     return _lines(shapely.line_merge(shapely.multilinestrings(lines))) if lines else []
 
 
-def on_one_path(route, closures: list) -> list[dict]:
-    """The `closures` of other trails that `route` shares a path with, each with only that stretch of the route.
+def _runs(same, at) -> list[tuple[float, float]]:
+    """From where to where on a line its steps are the `same`, over holes up to STEP. `at` is how far on each step begins and ends."""
+    steps = np.flatnonzero(same)
+    holes = np.flatnonzero(at[steps[1:]] - at[steps[:-1] + 1] > STEP) + 1
+    return [(at[run[0]], at[run[-1] + 1]) for run in np.split(steps, holes) if len(run)]
 
-    There the two head the same way, within 18 degrees and SNAP of each other, for SHARED or more. How either is cut into lines
-    makes no difference: stretches that follow each other count together, also along several closures.
+
+def on_one_path(route, closures: list, counted: list) -> list[dict]:
+    """The `closures` of other trails that `route` shares a path with, each with only the stretch of the route that it closes.
+
+    There the two head the same way, within 18 degrees, no more than STEP from each other, for SHARED or more. How either is cut
+    into lines makes no difference: what follows each other counts together, also with closures that are `counted` already.
     """
-    strips, lines = [f["g"].buffer(SNAP, cap_style="flat") for f in closures], _stretches(shapely.union_all([f["g"] for f in closures]))
-    near, metres = [], []
-    for x in _stretches(shapely.intersection(route, shapely.union_all(strips))):
+    every, runs, own = [*closures, *counted], [], []
+    around = shapely.union_all([f["g"].buffer(SNAP) for f in closures])
+    for x in _stretches(shapely.intersection(route, around.buffer(SHARED))) if closures else []:
         points = shapely.points(shapely.get_coordinates(shapely.segmentize(x, 1.0)))
-        walked, same = shapely.distance(points[1:], points[:-1]), np.zeros(len(points) - 1, dtype=bool)
-        for g in lines:
-            along = abs(np.diff(shapely.line_locate_point(g, points)))
-            same |= (along > 0.95 * walked) & (shapely.distance(points[1:], g) <= SNAP)
-        if same.any():
-            at, (first, *_, last) = np.r_[0, np.cumsum(walked)], np.r_[np.flatnonzero(same), np.flatnonzero(same)]
-            near.append(substring(x, at[first], at[last + 1]))
-            metres.append(walked[same].sum())
-    if not near:
+        walked = shapely.distance(points[1:], points[:-1])
+        at, same = np.r_[0, np.cumsum(walked)], np.zeros((len(every), len(walked)), dtype=bool)
+        for k, f in enumerate(every):
+            if shapely.dwithin(x, f["g"], STEP):
+                off, along = shapely.distance(points, f["g"]), abs(np.diff(shapely.line_locate_point(f["g"], points)))
+                same[k] = (along > 0.95 * walked) & (np.maximum(off[1:], off[:-1]) <= STEP)
+        runs += [substring(x, *run) for run in _runs(same.any(axis=0), at)]
+        done = same[len(closures) :].any(axis=0)
+        for k, f in enumerate(closures):
+            if walked[same[k] & ~done].sum() > STEP:  # or it adds nothing
+                own += [(k, substring(x, *run)) for run in _runs(same[k], at)]
+    if not own:
         return []
-    groups, together = groups_of(len(near), shapely.STRtree(near).query(near, predicate="dwithin", distance=SNAP).T.tolist()), Counter()
-    for group, x in zip(groups, metres, strict=True):
-        together[group] += x
-    shared, found = [x for group, x in zip(groups, near, strict=True) if together[group] >= SHARED], []
-    for f, strip in zip(closures, strips, strict=True):
-        on = [y for x in shared for y in _lines(shapely.intersection(x, strip))]
-        if sum(_beside(g, y)[1] for g in _lines(f["g"]) for y in on) > STEP:  # and does not only cross it there
-            found.append({"p": f["p"], "g": shapely.multilinestrings(on), "placed": True})
-    return found
+    group = np.array(groups_of(len(runs), shapely.STRtree(runs).query(runs, predicate="dwithin", distance=STEP).T.tolist()))
+    metres = np.bincount(group, shapely.length(runs))[group]
+    shared = shapely.union_all([x for x, m in zip(runs, metres, strict=True) if m >= SHARED]).buffer(TOUCH, cap_style="flat")
+    found = [(f, [x for n, x in own if n == k and shapely.intersection(x, shared).length > STEP]) for k, f in enumerate(closures)]
+    return [{"p": f["p"], "g": shapely.multilinestrings(on), "placed": True} for f, on in found if on]
 
 
 def _ends(lines):
@@ -1657,12 +1663,11 @@ class Build:
         rest = []
         for f in self.closures:
             if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "closed":
-                here = inside(f["g"])
-                if here and (listed(f) or on_route(f["g"])) or on_link(f["g"]):
+                if inside(f["g"]) and (listed(f) or on_route(f["g"])) or on_link(f["g"]):
                     shut.append(f)
-                elif here and shapely.dwithin(whole, f["g"], SNAP):
+                elif shapely.dwithin(whole, f["g"], STEP):
                     rest.append(f)
-        shut += on_one_path(whole, rest)
+        shut += on_one_path(whole, rest, shut)
         detours = [f for f in dnr if closure_kind(f["p"].get("OpenClosedStatusNonmotor")) == "reroute"]
         # The note of a reroute can be about any trail with the name, wherever its line is.
         detours += [f for f in self.reroutes if inside(f["g"]) and (listed(f) or on_route(f["g"]) if chosen else self._trails(f["p"]) & names)]

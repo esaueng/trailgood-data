@@ -1516,11 +1516,17 @@ def test_a_closure_of_another_trail_that_covers_the_hike(hike):
     ("theirs", "metres"),
     [
         ([((400, 0), (500, 0), (500, 900))], [100]),
-        ([((400, 900), (400, 6), (500, 6), (500, 900))], [100]),  # drawn a little beside it
+        ([((400, 900), (400, 4), (500, 4), (500, 900))], [100]),  # drawn a little beside it
         ([((400, -900), (400, 0), (420, 0)), ((420, 0), (440, 0), (440, 900))], [20, 20]),  # the DNR begins a new line on the way
+        ([((400, 900), (400, 0), (425, 0)), ((425, 0), (440, 0))], [25, 15]),  # all of the second is on it, so it counts by itself
         ([((400, 0), (500, 0), (500, 900)), ((450, -300), (450, 300))], [100]),  # the other one only crosses
+        ([((300, 0), (400, 0), (400, 900)), ((370, -900), (370, 0), (400, 0), (400, -900))], [100, 30]),
+        ([((0, 0), (500, 0)), ((300, 0), (312, 0), (312, 900))], [500]),  # a junction on a closed stretch
         ([((400, 0), (409, 0), (409, 900))], []),  # a junction
+        ([((400, 900), (400, 0), (424, 0), (424, 900))], []),  # a longer one, near this trail for 34 m, but along it for 24
         ([((100, 0), (120, 0), (120, 900)), ((600, 0), (620, 0), (620, 900))], []),  # two of them
+        ([((400, 900), (400, 0), (418, 0), (418, 900)), ((432, 900), (432, 0), (450, 0), (450, 900))], []),  # close together
+        ([((500, 0), (618, 23), (618, 900))], []),  # a fork at 11 degrees
         ([((400, 900), (400, 15), (500, 15), (500, 900))], []),  # another path beside it
         ([((200, -300), (800, 300))], []),
     ],
@@ -1536,7 +1542,8 @@ def test_a_closure_of_another_trail_is_on_the_path_that_both_share(hike, drawn_b
     assert [to_metres(s["geometry"]).length for s in sections] == pytest.approx(metres, abs=1)
     if metres:
         assert (access["status"], access["sections_placed"], access["notes"]) == ("partly_closed", True, ["Bridge out"])
-        assert access["closed_miles"] == round(sum(metres) / 1609.344, 2) and access["as_of"] == "2026-01-01"
+        shut = shapely.union_all([to_metres(s["geometry"]) for s in sections], grid_size=0.1).length
+        assert access["closed_miles"] == pytest.approx(shut / 1609.344, abs=0.006) and access["as_of"] == "2026-01-01"
         assert {(s["kind"], s["status"], s["note"], s["on_route"]) for s in sections} == {("closed", "Temporarily Closed", "Bridge out", True)}
         assert all(to_metres(found["geometry"]).buffer(0.5).covers(to_metres(s["geometry"])) for s in sections)
     else:
@@ -2115,6 +2122,13 @@ def test_a_small_gap_in_the_lines_is_not_drawn(hike):
     paths = [dnr("A", (0, 0), (1000, 0)), dnr("A", (1008, 0), (2000, 0), (2000, 900))]
     found = hike(NORTH, paths, picture=DRAWN)
     assert found["shape"] == "one_way" and not to_metres(found["geometry"]).dwithin(shapely.Point(ORIGIN.x + 1004, ORIGIN.y), 3.5)
+
+
+def test_a_closure_of_another_trail_on_a_short_stretch_of_a_pictured_trail_counts(hike):
+    theirs = ((1200, 900), (1200, 4), (1235, 4), (1235, 900))
+    found = hike(NORTH, PATHS, closures=[dnr("Z", *theirs, number=5, **CLOSED)], picture=DRAWN)
+    assert found["access"]["status"] == "partly_closed" and found["access"]["sections_placed"]
+    assert [to_metres(s["geometry"]).length for s in found["_sections"]] == pytest.approx([35], abs=2)
 
 
 def test_a_closed_link_of_a_pictured_trail_counts(hike):
