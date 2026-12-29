@@ -5,9 +5,11 @@ import os
 import re
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import textwrap
+import time
 import zipfile
 from pathlib import Path
 
@@ -35,7 +37,9 @@ def cache(tmp_path, monkeypatch):
     (tmp_path / "r").mkdir()
     for name in FILES:
         (tmp_path / "r" / name).write_text("old")
-    return tmp_path / "r"
+    before = signal.getsignal(signal.SIGTERM)
+    yield tmp_path / "r"
+    signal.signal(signal.SIGTERM, before)
 
 
 def test_a_failed_download_leaves_every_file_as_it_was(cache, monkeypatch):
@@ -51,6 +55,18 @@ def test_a_failed_download_leaves_every_file_as_it_was(cache, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda command, **_: Path(command[3]).write_text("new"))
     steps.fetch(["r"])
     assert {p.name: p.read_text() for p in cache.iterdir()} == dict.fromkeys(FILES, "new")
+
+
+def test_a_time_limit_leaves_no_mix_of_old_and_new(cache, monkeypatch):
+    def stop(*_):
+        raise TimeoutError
+
+    signal.signal(signal.SIGTERM, stop)
+    move = Path.replace
+    monkeypatch.setattr(subprocess, "run", lambda command, **_: Path(command[3]).write_text("new"))
+    monkeypatch.setattr(Path, "replace", lambda *a: (move(*a), os.kill(os.getpid(), signal.SIGTERM))[0])
+    steps.fetch(["r"])
+    assert [(cache / name).read_text() for name in FILES] == ["new"] * 3
 
 
 def test_a_region_without_hikes_yet_asks_for_no_ways(cache):
@@ -143,13 +159,30 @@ def test_the_daily_check_reads_the_map_again_when_a_hike_asks_for_another_way(tm
     assert key({"id": "a", "also_on": [7], "note": "New."}, {"id": "c", "also_on": [7]}) == first
     slow, refresh = (re.search(rf"- id: {name}\n(.*?)\n      - ", daily, re.S)[1] for name in ("slow", "refresh"))
     assert daily.index("- id: asked") < daily.index("- id: slow") < daily.index("- id: refresh")
-    names = re.findall(r"slow-.*", slow)
     ways = "-${{ steps.asked.outputs.ways }}-"
-    assert names[0].endswith(ways + "${{ steps.week.outputs.week }}") and names[1].endswith(ways) and names[-1] == "slow-"
-    # Without a copy of just that name it reads all again. When that fails or takes too long, the last copy will do.
-    assert re.findall(r"^ +(if|continue-on-error|run|timeout-minutes): (.*)", refresh, re.M) == [
-        ("if", "steps.slow.outputs.cache-hit != 'true'"),
-        ("continue-on-error", "${{ steps.slow.outputs.cache-matched-key != '' }}"),
-        ("timeout-minutes", "30"),
-        ("run", "python -m trailgood fetch"),
-    ]
+    assert re.search(r" key: (.*)", slow)[1].endswith(ways + "${{ steps.week.outputs.week }}")
+    older = re.findall(r"^ {12}(.*)", slow.split("restore-keys: |\n")[1], re.M)
+    assert older[0].startswith("slow-") and older[0].endswith(ways) and older[-1] == "slow-"
+    # Without a copy of just that name it reads all again. When that fails, the last copy will do.
+    assert "if: steps.slow.outputs.cache-hit != 'true'\n" in refresh
+    assert "continue-on-error: ${{ steps.slow.outputs.cache-matched-key != '' }}\n" in refresh
+
+
+def test_the_time_limit_of_the_map_ends_all_that_it_started(tmp_path):
+    """Or it would write the same files as the reading of the closures that comes next."""
+    daily = (Path(__file__).parent.parent / ".github/workflows/daily.yml").read_text()
+    step = re.search(r"- id: refresh\n.*?\n +run: (.*?)\n", daily, re.S)[1]
+    assert step.endswith(" python -m trailgood fetch")
+    python, written = tmp_path / "python", tmp_path / "written"
+    env = os.environ | {"LIMIT": "0.5", "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+
+    def run(does):
+        python.write_text(f"#!/bin/bash\n{does}\n")
+        python.chmod(0o755)
+        return subprocess.run(["bash", "-e", "-c", step], cwd=tmp_path, env=env, timeout=30).returncode
+
+    assert run("(for i in {1..600}; do echo >> written; sleep 0.05; done) & wait") != 0
+    size = written.stat().st_size
+    time.sleep(0.3)
+    assert written.stat().st_size == size > 0
+    assert run("trap '' TERM; for i in {1..20}; do sleep 0.05; done") == 0  # what `fetch` does with its last step

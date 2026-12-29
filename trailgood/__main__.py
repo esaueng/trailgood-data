@@ -3,6 +3,7 @@
 import argparse
 import json
 import shutil
+import signal
 import sys
 import time
 from collections import Counter
@@ -33,6 +34,8 @@ def main() -> int:
             sources.fetch_all(CACHE, quick=True)
         else:
             fetch(names)
+            if args.step == "all":
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)  # which the end of `fetch` ignores
     if args.step == "propose":
         land = [CACHE / f"{name}.json" for name in (*sources.LAND, "landmarks", "grounds")]
         if not all(p.exists() and time.time() - p.stat().st_mtime < 30 * 86400 for p in land):
