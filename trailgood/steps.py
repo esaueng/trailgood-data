@@ -6,6 +6,7 @@ They are not in __main__.py because other processes, which do most of the work, 
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import zipfile
@@ -54,7 +55,9 @@ def fetch(names: list[str]) -> None:
         for job in jobs:
             job.result()
     osm.extract(CACHE / "osm.pbf", {CACHE / name / "osm.new.json": region(name) for name in names}, official_lines(CACHE), asked(names))
-    # Only when all of it has arrived. A mix of old and new would not match the maps that are published.
+    # Only when all of it has arrived. A mix of old and new would not match the maps that are published, so the time limit of the
+    # daily check cannot stop it any more from here on.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     for name in names:
         for new in (*(f"{kind}.new.pmtiles" for kind in maps), "osm.new.json"):
             (CACHE / name / new).replace(CACHE / name / new.replace(".new", ""))
