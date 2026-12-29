@@ -1498,6 +1498,28 @@ def test_a_long_trail_shows_only_the_closures_of_its_own_region(hike):
     assert hike(part, trails, closures=[far, near])["access"]["closed_miles"] == pytest.approx(0.62, abs=0.01)
 
 
+@pytest.mark.parametrize(("shared", "metres"), [(20, []), (40, [40])])
+def test_a_closure_on_one_leg_of_a_hairpin_counts_once(hike, shared, metres):
+    """The way back is 4 m beside it."""
+    osm = [way(1, (0, 0), (1000, 0), (1000, 4), (0, 4), name="A")]
+    found = hike({"osm": ["A"]}, osm=osm, closures=[dnr("B", (1000 - shared, -900), (1000 - shared, 0), (1000, 0), (1900, 0), **CLOSED)])
+    assert [to_metres(s["geometry"]).length for s in found["_sections"]] == pytest.approx(metres, abs=2)
+
+
+def test_a_closure_that_changes_over_to_the_other_leg_of_a_hairpin_closes_no_more_than_that(hike):
+    """It goes along one leg for 40 m, over to the other, and back along that. The turn is 500 m away."""
+    osm = [way(1, (0, 0), (1000, 0), (1000, 4), (0, 4), name="A")]
+    found = hike({"osm": ["A"]}, osm=osm, closures=[dnr("B", (460, -900), (460, 0), (500, 0), (501, 4), (460, 4), (460, 900), **CLOSED)])
+    assert [to_metres(s["geometry"]).length for s in found["_sections"]] == pytest.approx([80], abs=4)
+
+
+def test_a_closure_on_a_path_with_a_junction_of_this_trail_counts(hike):
+    """The trail forks in the middle of the 40 m that both share."""
+    osm = [way(1, (0, 0), (420, 0), name="A"), way(2, (420, 0), (1000, 0), name="A"), way(3, (420, 0), (420, -800), name="A")]
+    found = hike({"osm": ["A"]}, osm=osm, closures=[dnr("B", (400, 900), (400, 2), (440, 2), (440, 900), **CLOSED)])
+    assert [to_metres(s["geometry"]).length for s in found["_sections"]] == pytest.approx([40], abs=2)
+
+
 def test_a_closure_just_outside_the_region_is_not_on_the_part_of_a_trail_in_it(hike):
     """The region ends at 9000 m. This trail goes along the border inside, and the other one outside."""
     trails = [dnr("A", (0, 8998), (3000, 8998)), dnr("A", (3000, 8998), (3000, 12000), number=2)]
