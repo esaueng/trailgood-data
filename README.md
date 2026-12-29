@@ -374,7 +374,9 @@ Such a line is held to the same checks as any other, and its closures count.
 - `climb_ft`: estimated from elevation data, in the direction the line is drawn. A bridge counts as the ground under it, except in the [files for an app](#heights-along-the-trails).
 - `access.status`: `no_closure_listed` means the DNR lists no closure. It does not promise the trail is open.
   `unknown` means no source reports closures for this trail. A status we don't recognise counts as closed. So does a
-  closure listed for another trail that runs along this one. A detour of another trail does not. When only the DNR's
+  closure listed for another trail that runs along this one, also where the DNR lists this one as open. Where the two only share
+  a path for 30 to 200 m, drawn at most 5 m apart, that stretch alone is closed here. Less is a junction. A detour of another trail does not
+  count. When only the DNR's
   description says that a trail is closed, the hike is `partly_closed`, `access.notes` has the sentence, and nobody knows where.
   In a national park, [its alerts](#closures-in-national-parks) count too. Without one that closes a trail, it stays `unknown`.
 - `access.sections_placed`: `true` when every listed closure and reroute was found on the route, `false` when one was
