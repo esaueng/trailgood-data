@@ -123,6 +123,18 @@ def test_every_build_removes_what_an_earlier_one_made_for_the_app(building, tmp_
     assert command.main() == 0 and not (tmp_path / "built.json").exists()
 
 
+@pytest.mark.parametrize("before", [signal.SIG_DFL, signal.SIG_IGN])
+def test_only_the_download_alone_ends_deaf_to_a_time_limit(cache, building, tmp_path, monkeypatch, before):
+    (tmp_path / "dnr_places.json").write_text('{"features": []}')
+    monkeypatch.setattr(command, "ROOT", Path(__file__).parent.parent)
+    monkeypatch.setattr(command, "fetch", lambda _: signal.signal(signal.SIGTERM, signal.SIG_IGN))
+    monkeypatch.setattr(command.claims, "check", lambda *_: [])
+    for step, after in (("fetch", signal.SIG_IGN), ("all", before)):
+        signal.signal(signal.SIGTERM, before)
+        monkeypatch.setattr("sys.argv", ["trailgood", step, "--regions-only"])
+        assert command.main() == 0 and signal.getsignal(signal.SIGTERM) == after
+
+
 def test_two_hikes_with_one_id_stop_every_build(building, tmp_path, monkeypatch):
     (tmp_path / "hikes").mkdir()
     for name in ("east", "west"):
@@ -159,10 +171,9 @@ def test_the_daily_check_reads_the_map_again_when_a_hike_asks_for_another_way(tm
     assert key({"id": "a", "also_on": [7], "note": "New."}, {"id": "c", "also_on": [7]}) == first
     slow, refresh = (re.search(rf"- id: {name}\n(.*?)\n      - ", daily, re.S)[1] for name in ("slow", "refresh"))
     assert daily.index("- id: asked") < daily.index("- id: slow") < daily.index("- id: refresh")
-    ways = "-${{ steps.asked.outputs.ways }}-"
-    assert re.search(r" key: (.*)", slow)[1].endswith(ways + "${{ steps.week.outputs.week }}")
-    older = re.findall(r"^ {12}(.*)", slow.split("restore-keys: |\n")[1], re.M)
-    assert older[0].startswith("slow-") and older[0].endswith(ways) and older[-1] == "slow-"
+    ways, week = "${{ steps.asked.outputs.ways }}-", "${{ steps.week.outputs.week }}"
+    code = re.search(r" key: (slow-\$\{\{ hashFiles\(.*\) \}\}-)" + re.escape(ways + week) + "\n", slow)[1]
+    assert re.findall(r"^ {12}(.*)", slow.split("restore-keys: |\n")[1], re.M) == [code + ways, code, "slow-"]
     # Without a copy of just that name it reads all again. When that fails, the last copy will do.
     assert "if: steps.slow.outputs.cache-hit != 'true'\n" in refresh
     assert "continue-on-error: ${{ steps.slow.outputs.cache-matched-key != '' }}\n" in refresh
@@ -172,7 +183,8 @@ def test_the_time_limit_of_the_map_ends_all_that_it_started(tmp_path):
     """Or it would write the same files as the reading of the closures that comes next."""
     daily = (Path(__file__).parent.parent / ".github/workflows/daily.yml").read_text()
     step = re.search(r"- id: refresh\n.*?\n +run: (.*?)\n", daily, re.S)[1]
-    assert step.endswith(" python -m trailgood fetch")
+    # Never by force, which would cut off the swap of the files as well.
+    assert step == 'timeout --preserve-status "$LIMIT" python -m trailgood fetch'
     python, written = tmp_path / "python", tmp_path / "written"
     env = os.environ | {"LIMIT": "0.5", "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
 

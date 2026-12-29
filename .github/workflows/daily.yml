@@ -108,8 +108,9 @@ jobs:
       - id: refresh
         if: steps.slow.outputs.cache-hit != 'true'
         continue-on-error: ${{ steps.slow.outputs.cache-matched-key != '' }}
-        # `timeout` also ends what it has started, which a limit of the step would leave running. 0 is no limit.
-        run: timeout --preserve-status --kill-after=1m "$LIMIT" python -m trailgood fetch
+        # `timeout` also ends what it has started, which a limit of the step would leave running. 0 is no limit. It must never use
+        # force (`--kill-after`): that would cut off the end of `fetch`, which puts the new files in place, on a machine that hangs.
+        run: timeout --preserve-status "$LIMIT" python -m trailgood fetch
         env:
           LIMIT: ${{ steps.slow.outputs.cache-matched-key != '' && '30m' || '0' }}
       - if: steps.refresh.outcome == 'success'
