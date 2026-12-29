@@ -276,39 +276,7 @@ def parts_and_rounds(geometry) -> tuple[int, int]:
 
 def shape_of(geometry) -> Shape:
     edges = _without_stubs(_network(geometry))
-    shape = _shape(edges)
-    if shape.kind == "network":
-        plain = _without_stubs(_without_corners(edges))
-        if len(plain) < len(edges) and sum(e[2].length for e in plain) >= 0.98 * sum(e[2].length for e in edges):
-            other = _shape(plain)
-            if other.walk and _rounds_fit(geometry, 0 if other.kind in ("one_way", "near_loop") else 1):
-                return other
-    return shape
 
-
-def _without_corners(edges) -> list[tuple]:
-    """Leaves out all but the shortest of the short lines that join the same two places.
-
-    Where a trail leaves a road at a sharp angle, the next end along the road is so near the trail that both sides of
-    the corner do, once gaps are closed. That is no way round.
-    """
-    short = defaultdict(list)
-    for n, (a, b, line) in enumerate(edges):
-        if line.length < 2 * SNAP:
-            short[min(a, b), max(a, b)].append((line.length, n))
-    longer = {n for found in short.values() for _, n in sorted(found)[1:]}
-    return [e for n, e in enumerate(edges) if n not in longer]
-
-
-def _rounds_fit(geometry, most: int) -> bool:
-    """Whether the lines have no more ways round than this before any gap is closed, and no small one, such as an island."""
-    drawn = shapely.union_all(shapely.get_parts(geometry), grid_size=0.01)
-    found = shapely.length(shapely.get_parts(shapely.polygonize(shapely.get_parts(drawn))))
-    found = found[found >= 2 * SNAP]  # shorter ones are never counted, see _network()
-    return len(found) <= most and bool(np.all(found >= 8 * SNAP))
-
-
-def _shape(edges) -> Shape:
     groups = _pieces(edges)
     if len(groups) > 1:
         shapes = [shapely.union_all([e[2] for e in g]) for g in groups]

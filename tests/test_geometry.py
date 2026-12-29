@@ -51,43 +51,6 @@ def test_end_against_the_side_of_another_line_is_joined():
     assert (s.kind, s.pieces) == ("network", 1)
 
 
-def test_sharp_corner_is_no_way_round():
-    # The trail curves away from the road. The road's next end, 11 m on, is only 8 m from the trail.
-    road, trail = [[(0, 0), (11, 0)], [(11, 0), (600, 0)]], [(0, 0), (2, 8), (9, 8), (400, 400)]
-    s = g.shape_of(lines(*road, [*trail, (600, 400), (600, 0)]))
-    assert s.kind == "loop" and s.walk_miles == pytest.approx((600 + 569 + 600) / MILE, rel=0.02)
-
-
-def test_corner_with_two_equal_sides_is_no_way_round():
-    x, y = round(ORIGIN.x), round(ORIGIN.y)  # whole metres, or the sides differ by a hair
-    ring = [[(0, 0), (15, 4)], [(15, 4), (600, 300)], [(0, 0), (15, -4)], [(15, -4), (600, -300), (600, 300)]]
-    s = g.shape_of(shapely.multilinestrings([shapely.LineString([(x + a, y + b) for a, b in p]) for p in ring]))
-    assert s.kind == "loop"
-
-
-def test_short_branch_between_the_same_two_points_stays():
-    s = g.shape_of(lines([(-1000, 0), (0, 0)], [(0, 0), (18, 0)], [(0, 0), (9, 4), (18, 0)], [(18, 0), (1000, 0)]))
-    assert (s.kind, s.walk) == ("network", None)
-
-
-@pytest.mark.parametrize("ends", [[(15, 4), (15, -4)], [(15, 4), (15, 0), (15, -4)], [(15, 4), (17, 0), (15, -4)]])
-def test_small_island_with_a_mapped_way_across_stays(ends):
-    arms = [(0, 0), (15, 4)], [(0, 0), (15, -4)]
-    s = g.shape_of(lines([(-1000, 0), (0, 0)], *arms, ends, [(ends[len(ends) // 2][0] if len(ends) == 3 else 15, 0), (1000, 0)]))
-    assert (s.kind, s.walk) == ("network", None)
-
-
-def test_corner_beside_a_real_branch_does_not_hide_it():
-    branch = [(0, 0), (12, 6)], [(0, 0), (4, 8), (12, 6)]
-    s = g.shape_of(lines([(-1000, 0), (0, 0)], *branch, [(12, 6), (700, 700)], [(0, 0), (12, 0)], [(12, 0), (700, 0), (700, 700)]))
-    assert (s.kind, s.walk) == ("network", None)
-
-
-def test_small_way_round_counts_where_it_is_much_of_the_trail():
-    road, trail = [[(0, 0), (11, 0)], [(11, 0), (90, 0)]], [(0, 0), (2, 8), (9, 8), (80, 80)]
-    assert g.shape_of(lines(*road, trail)).kind == "network"
-
-
 def test_wider_gap_stays_a_gap():
     s = g.shape_of(lines([(0, 0), (1000, 0)], [(500, 40), (500, 600)]))
     assert (s.kind, s.pieces, s.gap_m) == ("disconnected", 2, 40)
