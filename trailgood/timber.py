@@ -39,6 +39,7 @@ BESIDE = 30.0  # m: a sale this close to a trail is told of. Trees fall that far
 MONTHS = "January February March April May June July August September October November December".split()
 ENDS = re.compile(r"Operations on the contract issued will terminate on (\d\d)/(\d\d)/(\d{4})\.")
 HELD = re.compile(r"\(local time\) on ([A-Z][a-z]+) (\d{1,2}), (\d{4})")
+NEARBY = 0.02  # degrees around a region, more than a kilometre, in which its sales are looked for
 LOGGED = re.compile(r"(?i)timber|logging")  # in what the DNR says about a closure
 NUMBER = re.compile(r"TIMBER SALE PROSPECTUS #\s*(\d+)")
 
@@ -173,12 +174,14 @@ class Timber:
     def __init__(self, folder: Path, box: list[float], now: datetime, asks: Callable[[int, str, date], dict] | None = None):
         self.folder, self.now, self.today, self.asks = folder / "timber", now, now.date(), asks
         self.retrieved, self.changed, self.sales, self.facts, self.of, shapes = None, None, {}, {}, [], []
+        self.numbers = set()  # of all sales on the map, wherever they are
         path, (west, south, east, north) = folder / "dnr_timber.json", box
         try:
             layer = json.loads(path.read_text()) if path.exists() else None
             for f in layer["features"] if layer else ():
                 proposal, sale, area = _one(f)
-                if area and (b := area.bounds)[0] < east + 0.01 and b[2] > west - 0.01 and b[1] < north + 0.01 and b[3] > south - 0.01:
+                self.numbers.add(sale["sale"])
+                if area and (b := area.bounds)[0] < east + NEARBY and b[2] > west - NEARBY and b[1] < north + NEARBY and b[3] > south - NEARBY:
                     shapes.append(_metres(area))
                     self.sales[proposal] = sale
                     self.of.append(proposal)
@@ -187,7 +190,6 @@ class Timber:
             print(f"Going on without the timber sales: {error!r}")
             self.sales, self.of, shapes = {}, [], []
         self.tree = shapely.STRtree(shapes)
-        self.numbers = {s["sale"] for s in self.sales.values()}
 
     def near(self, line) -> list[int]:
         """The sales that a trail crosses or passes."""

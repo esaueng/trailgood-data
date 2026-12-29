@@ -281,7 +281,13 @@ def test_a_sale_at_the_very_edge_of_a_region_counts(tmp_path):
     feature = sale(3201726, 0, 1000) | {"geometry": {"type": "Polygon", "coordinates": [ring]}}
     (tmp_path / "dnr_timber.json").write_text(json.dumps({"retrieved": NOW.isoformat(), "changed": "2026-11-30", "features": [feature]}))
     box = json.loads((Path(__file__).parent.parent / "regions/western-upper-peninsula.json").read_text())["bbox"]
-    assert Timber(tmp_path, box, NOW).numbers == {"32-017-26"}
+    assert list(Timber(tmp_path, box, NOW).sales) == [3201726]
+
+
+def test_a_remark_by_hand_stays_while_its_sale_is_anywhere_on_the_map(region):
+    """Trails go on beyond the box of their region."""
+    made = region(sale(3201726, 200_000, 201_000))
+    assert not made.sales and holds({"sales": ["32-017-26"], "until": "2026-12-29"}, made) and not holds({"sales": ["32-018-26"], "until": "2026-12-29"}, made)
 
 
 def test_python_ends_although_the_map_never_does(tmp_path):
