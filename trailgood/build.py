@@ -400,36 +400,28 @@ def _stretches(geometry) -> list:
 def on_one_path(route, closures: list) -> list[dict]:
     """The `closures` of other trails that `route` shares a path with, each with only the stretch of the route that it closes.
 
-    There the two head the same way, within 18 degrees, no more than STEP from each other, for SHARED or more. How either is cut
-    into lines makes no difference: what follows each other counts together, over gaps up to STEP, which do not count.
+    There the two head the same way, within 18 degrees, no more than STEP from each other, for SHARED or more. Each closure has to
+    do that by itself: next to another one, the start of a path that forks off would look like more of the same.
     """
-    runs, metres, own = [], [], []
-    for x in _stretches(shapely.intersection(route, shapely.union_all([f["g"].buffer(SNAP) for f in closures]))):
-        points = shapely.points(shapely.get_coordinates(shapely.segmentize(x, 1.0)))
-        walked = shapely.distance(points[1:], points[:-1])
-        at, same = np.r_[0, np.cumsum(walked)], np.zeros((len(closures), len(walked)), dtype=bool)
-
-        def stretches(steps) -> list:
-            """Which of its steps make a stretch, and that stretch."""
-            found = np.flatnonzero(steps)
-            parts = np.split(found, np.flatnonzero(at[found[1:]] - at[found[:-1] + 1] > STEP) + 1)
-            return [(n, substring(x, at[n[0]], at[n[-1] + 1])) for n in parts if len(n)]
-
-        for k, f in enumerate(closures):
-            if shapely.dwithin(x, f["g"], STEP):
-                off, along = shapely.distance(points, f["g"]), abs(np.diff(shapely.line_locate_point(f["g"], points)))
-                same[k] = (along > 0.95 * walked) & (np.maximum(off[1:], off[:-1]) <= STEP)
-                own += [(k, line) for _, line in stretches(same[k])]
-        for steps, line in stretches(same.any(axis=0)):
-            runs.append(line)
-            metres.append(walked[steps].sum())
-    if not runs:
-        return []
-    group = np.array(groups_of(len(runs), shapely.STRtree(runs).query(runs, predicate="dwithin", distance=STEP).T.tolist()))
-    together = np.bincount(group, metres)[group]
-    shared = shapely.union_all([x for x, m in zip(runs, together, strict=True) if m >= SHARED]).buffer(TOUCH, cap_style="flat")
-    found = [(f, [x for n, x in own if n == k and shapely.intersection(x, shared).length > STEP]) for k, f in enumerate(closures)]
-    return [{"p": f["p"], "g": shapely.multilinestrings(on), "placed": True} for f, on in found if on]
+    found = []
+    for f in closures:
+        runs, metres = [], []
+        for x in _stretches(shapely.intersection(route, f["g"].buffer(SNAP))):
+            points = shapely.points(shapely.get_coordinates(shapely.segmentize(x, 1.0)))
+            walked, off = shapely.distance(points[1:], points[:-1]), shapely.distance(points, f["g"])
+            along, at = abs(np.diff(shapely.line_locate_point(f["g"], points))), np.r_[0, np.cumsum(walked)]
+            same = np.flatnonzero((along > 0.95 * walked) & (np.maximum(off[1:], off[:-1]) <= STEP))
+            for steps in np.split(same, np.flatnonzero(at[same[1:]] - at[same[:-1] + 1] > STEP) + 1):
+                if len(steps):
+                    runs.append(substring(x, at[steps[0]], at[steps[-1] + 1]))
+                    metres.append(walked[steps].sum())
+        if sum(metres) < SHARED:
+            continue
+        # The route can be cut where it forks. What is next to each other counts together.
+        group = np.array(groups_of(len(runs), shapely.STRtree(runs).query(runs, predicate="dwithin", distance=STEP).T.tolist()))
+        if on := [x for x, together in zip(runs, np.bincount(group, metres)[group], strict=True) if together >= SHARED]:
+            found.append({"p": f["p"], "g": shapely.multilinestrings(on), "placed": True})
+    return found
 
 
 def _ends(lines):
