@@ -10,6 +10,7 @@ Everything here can be missing. Closures never wait for it.
 import csv
 import io
 import json
+import os
 import re
 import time
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from functools import cache
 from html import unescape
 from math import isfinite
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Lock, Thread, get_ident
 from urllib.parse import quote, unquote, urljoin
 
 import shapely
@@ -52,11 +53,12 @@ def fetch(cache_folder: Path) -> None:
     """The shapes of all sales, and when the DNR last changed them."""
     about = json.loads(sources.get(f"{LAYER}?f=json"))
     changed = datetime.fromtimestamp(about["editingInfo"]["dataLastEditDate"] / 1000, UTC).date().isoformat()
-    features = sources.arcgis_features(LAYER, {"outFields": FIELDS}, "OBJECTID")
+    features = sources.arcgis_features(LAYER, {"outFields": FIELDS}, "OBJECTID", at_once=1)
     if not features:
         raise ValueError(f"{LAYER}: no timber sales at all")
     for f in features:  # so that a map that nobody can read never takes the place of the last good one
-        _one(f)
+        if area := _one(f)[2]:
+            _metres(area)
     save(cache_folder / "dnr_timber.json", LAYER, features, changed=changed)
 
 
@@ -67,12 +69,15 @@ def number(value: int) -> str:
 
 
 def _one(feature: dict) -> tuple[int, dict, shapely.Geometry | None]:
-    """The proposal of a sale, what it is called, and its area in metres, if it has any. Raises when it cannot be read."""
     p, where = feature["properties"], feature["geometry"]
-    area = where and shapely.make_valid(to_metres(shape(where)))
-    if area and not all(map(isfinite, area.bounds)):
-        raise ValueError(f"the area of the sale {p['SaleNumber']} is not on the earth")
-    return int(p["VMSProposalID"]), {"sale": number(p["SaleNumber"]), "name": " ".join(p["SaleName"].split())}, area
+    return int(p["VMSProposalID"]), {"sale": number(p["SaleNumber"]), "name": " ".join(p["SaleName"].split())}, where and shape(where)
+
+
+def _metres(area) -> shapely.Geometry:
+    made = shapely.make_valid(to_metres(area))
+    if not all(map(isfinite, made.bounds)):
+        raise ValueError("the area of a sale is not on the earth")
+    return made
 
 
 def text_of(paper: bytes) -> str:
@@ -166,18 +171,21 @@ class Timber:
     """The sales of a region. `asks` finds out about one, or nobody does, and only what is known from earlier counts."""
 
     def __init__(self, folder: Path, box: list[float], now: datetime, asks: Callable[[int, str, date], dict] | None = None):
-        path = folder / "dnr_timber.json"
-        layer = json.loads(path.read_text()) if path.exists() else None
         self.folder, self.now, self.today, self.asks = folder / "timber", now, now.date(), asks
-        self.retrieved, self.changed = (layer["retrieved"], layer["changed"]) if layer else (None, None)
-        self.sales, self.facts, shapes, self.of = {}, {}, [], []
-        around = to_metres(shapely.box(*box)).buffer(1000)
-        for f in layer["features"] if layer else ():
-            proposal, sale, area = _one(f)
-            if area and shapely.intersects(around, area):
-                self.sales[proposal] = sale
-                shapes.append(area)
-                self.of.append(proposal)
+        self.retrieved, self.changed, self.sales, self.facts, self.of, shapes = None, None, {}, {}, [], []
+        path, (west, south, east, north) = folder / "dnr_timber.json", box
+        try:
+            layer = json.loads(path.read_text()) if path.exists() else None
+            for f in layer["features"] if layer else ():
+                proposal, sale, area = _one(f)
+                if area and (b := area.bounds)[0] < east + 0.01 and b[2] > west - 0.01 and b[1] < north + 0.01 and b[3] > south - 0.01:
+                    shapes.append(_metres(area))
+                    self.sales[proposal] = sale
+                    self.of.append(proposal)
+            self.retrieved, self.changed = (layer["retrieved"], layer["changed"]) if layer else (None, None)
+        except Exception as error:  # a copy that nobody can read must not stop the closures
+            print(f"Going on without the timber sales: {error!r}")
+            self.sales, self.of, shapes = {}, [], []
         self.tree = shapely.STRtree(shapes)
         self.numbers = {s["sale"] for s in self.sales.values()}
 
@@ -190,9 +198,11 @@ class Timber:
         try:
             fact = json.loads((self.folder / f"{proposal}.json").read_text())
             days = (self.now - datetime.fromisoformat(fact["read"])) / timedelta(days=1)
-            settled = fact.get("outcome") in ("bid", "withdrawn")
+            if fact["outcome"] == "ahead" and fact["bidding"] <= self.today.isoformat():
+                return fact | {"outcome": "no result yet"}, False
+            settled = fact["outcome"] in ("bid", "withdrawn")
             return fact, days < (FRESH + proposal % 6 if settled else UNSURE)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             return None, False
 
     def learn(self, proposals) -> None:
@@ -212,7 +222,7 @@ class Timber:
                 try:
                     fact = self.asks(proposal, sale, self.today) | {"sale": sale, "read": self.now.isoformat(timespec="seconds")}
                     self.folder.mkdir(parents=True, exist_ok=True)
-                    part = self.folder / f"{proposal}.part"
+                    part = self.folder / f"{proposal}.{os.getpid()}-{get_ident()}.part"  # another region can be at the same sale
                     part.write_text(json.dumps(fact))
                     part.replace(self.folder / f"{proposal}.json")
                     found[proposal] = fact

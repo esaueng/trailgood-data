@@ -3,6 +3,8 @@
 import json
 import re
 import shutil
+import subprocess
+import sys
 import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -40,7 +42,7 @@ def region(tmp_path):
             shutil.rmtree(tmp_path / "timber", ignore_errors=True)
         body = {"retrieved": now.isoformat(), "changed": "2026-11-30", "features": list(sales)}
         (tmp_path / "dnr_timber.json").write_text(json.dumps(body))
-        told = {f["properties"]["VMSProposalID"]: {"ends": end, "quote": "Q.", "outcome": how} for f, (end, how) in zip(sales, facts, strict=False)}
+        told = {f["properties"]["VMSProposalID"]: {"ends": end, "quote": "Q.", "outcome": how, "bidding": "2027-01-07"} for f, (end, how) in zip(sales, facts, strict=False)}
         made = Timber(tmp_path, BOX, now, asks or (lambda proposal, *_: told[proposal]))
         made.learn(made.near(TRAIL))
         return made
@@ -232,7 +234,7 @@ def layer(monkeypatch):
     """The DNR's map, with one sale or none, and what it says about itself."""
     about, found = {"editingInfo": {"dataLastEditDate": 1796046753163}}, [sale(3201726, 0, 1000)]
     monkeypatch.setattr(sources, "get", lambda url: json.dumps(about).encode())
-    monkeypatch.setattr(sources, "arcgis_features", lambda url, params, oid: found)
+    monkeypatch.setattr(sources, "arcgis_features", lambda url, params, oid, at_once: found)
     return found
 
 
@@ -261,6 +263,47 @@ def test_an_area_that_is_not_on_the_earth_never_gets_into_a_build(layer, tmp_pat
     assert not (tmp_path / "dnr_timber.json").exists() and "Going on without the timber sales" in capsys.readouterr().out
 
 
+def test_a_copy_of_the_map_that_cannot_be_read_does_not_stop_a_build(region, tmp_path, capsys):
+    far, broken = sale(3201826, 0, 1000), sale(3201926, 0, 1000)
+    broken["geometry"]["coordinates"][0][1][1] = 95
+    far["geometry"]["coordinates"] = [[[-90, 47], [-90, 95], [-89, 47], [-90, 47]]]
+    made = region(sale(3201726, 0, 1000), far, facts=[("2030-06-30", "bid")])  # one in another region is not even looked at
+    assert "until June 30, 2030" in said(made) and "Going on" not in capsys.readouterr().out
+    made = region(sale(3201726, 0, 1000), broken)
+    assert said(made) is None and made.retrieved is None and "Going on without the timber sales" in capsys.readouterr().out
+    (tmp_path / "dnr_timber.json").write_text("{")
+    assert Timber(tmp_path, BOX, NOW).changed is None
+
+
+def test_a_sale_at_the_very_edge_of_a_region_counts(tmp_path):
+    """The edges of a box in degrees are not straight in metres."""
+    ring = [[-89.0046, 45.8899], [-89.0042, 45.8899], [-89.0042, 45.8902], [-89.0046, 45.8902], [-89.0046, 45.8899]]
+    feature = sale(3201726, 0, 1000) | {"geometry": {"type": "Polygon", "coordinates": [ring]}}
+    (tmp_path / "dnr_timber.json").write_text(json.dumps({"retrieved": NOW.isoformat(), "changed": "2026-11-30", "features": [feature]}))
+    box = json.loads((Path(__file__).parent.parent / "regions/western-upper-peninsula.json").read_text())["bbox"]
+    assert Timber(tmp_path, box, NOW).numbers == {"32-017-26"}
+
+
+def test_python_ends_although_the_map_never_does(tmp_path):
+    """The threads of a pool would keep it from that."""
+    code = """if True:
+        import json, sys, time
+        from pathlib import Path
+        from trailgood import sources
+        def get(url, **_):
+            if "query" not in url:
+                return b'{"editingInfo": {"dataLastEditDate": 1796046753163}}'
+            if "returnCountOnly" in url:
+                return b'{"count": 5000}'
+            time.sleep(60)
+        sources.get = get
+        sources.arcgis_features.__defaults__ = tuple(get if callable(d) else d for d in sources.arcgis_features.__defaults__)
+        sources.fetch_timber(Path(sys.argv[1]), seconds=0.5)
+    """
+    done = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, text=True, timeout=30, cwd=Path(__file__).parent.parent)
+    assert done.returncode == 0 and "no answer in 0.5 s" in done.stdout
+
+
 def test_nothing_waits_for_a_map_that_never_ends(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sources, "get", lambda url: time.sleep(5))
     began = time.monotonic()
@@ -284,6 +327,18 @@ def test_nothing_waits_for_a_paper_that_never_ends(region, tmp_path, monkeypatch
 def test_a_bidding_without_a_result_so_far_is_not_one_without_a_bid(region):
     assert "bid" not in said(region(sale(3201726, 0, 1000), facts=[("2030-06-30", "no result yet")]))
     assert "Nobody had bid on it yet" in said(region(sale(3201726, 0, 1000), facts=[("2030-06-30", "ahead")]))
+
+
+def test_from_the_day_of_the_bidding_on_an_older_answer_is_not_told(region, monkeypatch):
+    one, before = sale(3201726, 0, 1000), NOW.replace(year=2027, month=1, day=6)
+    assert "Nobody had bid on it yet" in said(region(one, facts=[("2030-06-30", "ahead")], now=before))
+    calls = []
+
+    def fails(*asked):
+        calls.append(asked)
+        raise OSError("timed out")
+
+    assert "bid" not in said(region(one, asks=fails, now=before + timedelta(hours=14))) and calls  # it is the 7th, after 14 hours
 
 
 def test_the_daily_check_keeps_the_copies_between_runs():

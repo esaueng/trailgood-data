@@ -106,7 +106,7 @@ def download(url: str, target: Path, waits=(10, 60, 180), timeout: float = 60) -
             time.sleep(wait)
 
 
-def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=get) -> list[dict]:
+def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=get, at_once: int = 4) -> list[dict]:
     """Every feature of an ArcGIS layer. Raises unless exactly the advertised number arrives."""
 
     def query(extra: dict) -> dict:
@@ -146,8 +146,12 @@ def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=
         half = size // 2
         return some(offset, half) + some(offset + half, size - half)
 
-    with ThreadPoolExecutor(4) as pool:
-        features = [f for part in pool.map(lambda offset: some(offset, page), range(0, count, page)) for f in part]
+    offsets = range(0, count, page)
+    if at_once == 1:  # without other threads, as Python waits for those of a pool before it ends, whoever has given up on them
+        features = [f for offset in offsets for f in some(offset, page)]
+    else:
+        with ThreadPoolExecutor(at_once) as pool:
+            features = [f for part in pool.map(lambda offset: some(offset, page), offsets) for f in part]
     if len({f["properties"][oid] for f in features}) != count or len(features) != count:
         raise SourceError(f"{layer}: expected {count} features, got {len(features)}")
     return features
