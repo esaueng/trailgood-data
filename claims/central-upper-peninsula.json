@@ -3,6 +3,7 @@
   "claims": [
     {"hikes": ["anderson-lake-pathway", "flacks-lake-pathway"], "miles": 6, "measures": "total", "record": "933bac6f-6eed-4365-a672-1a4404d69d25", "quote": "With 6 miles of trails and three loops ranging from 2.5"},
     {"hikes": ["blueberry-ridge-pathway"], "miles": 13.7, "measures": "total", "record": "7a311915-71d0-40b0-850e-3a9164aaca2c", "quote": "Its 13.7 miles of trails weave through scenic jack pine forests and blueberry patches, offering seven distinct loops for all skill levels"},
+    {"hikes": ["blueberry-ridge-pathway-lighted-loop"], "miles": 1.7, "measures": "total", "record": "7a311915-71d0-40b0-850e-3a9164aaca2c", "quote": "Enjoy evening outings on a 1.7-mile loop, illuminated nightly"},
     {"hikes": ["cedar-river-pathway"], "miles": 7.8, "sum": true, "measures": "total", "map": "cedar-river", "quote": "0.6 mi. 1.0 mi. 0.5 mi. 0.4 mi. 0.7 mi. 0.3 mi. 0.5 mi. 1.0 mi. 1.8 mi. 0.8 mi. 0.2 mi."},
     {"hikes": ["cedar-river-trail"], "miles": 1.4, "measures": "total", "map": "wells", "quote": "TIMBER TRAIL RIDGEWOOD TRAIL CEDAR RIVER TRAIL EVERGREEN LOOP 1.50 MILES 0.75 MILES 1.40 MILES 1.00 MILES"},
     {"hikes": ["chapel-and-mosquito-loop"], "miles": 10.5, "measures": "total", "url": "https://www.nps.gov/piro/planyourvisit/hikes.htm", "quote": "Full loop, including Mosquito Falls, is 10.5 miles"},

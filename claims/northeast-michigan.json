@@ -1,6 +1,9 @@
 {
   "about": "Lengths other people publish. Used only to test our numbers, never copied into the data. `quote` must appear word for word on the page; `python -m trailgood claims` checks that.",
   "claims": [
+    {"hikes": ["buttles-road-pathway-middle-loop"], "miles": 3.1, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/buttles-road-pathway/", "quote": "two crossover spurs for shorter loops of 2 miles and 3.1 miles"},
+    {"hikes": ["buttles-road-pathway-outer-loop"], "miles": 6, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/buttles-road-pathway/", "quote": "The pathway is basically a 6-mile loop from the trailhead off Buttles Road"},
+    {"hikes": ["buttles-road-pathway-short-loop"], "miles": 2, "measures": "total", "url": "https://www.michigantrailmaps.com/member-detail/buttles-road-pathway/", "quote": "two crossover spurs for shorter loops of 2 miles"},
     {"hikes": ["chippewa-hills-pathway"], "miles": 14, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "Over 14 miles of hilly, heavily wooded terrain await you on this trail"},
     {"hikes": ["chippewa-hills-pathway"], "miles": 6.6, "measures": "total", "url": "https://www.visitalpena.com/?p=2371", "quote": "Chippewa Hills Pathway is a 6.6 mile groomed trail"},
     {"hikes": ["norway-ridge-pathway"], "miles": 10, "measures": "total", "url": "https://www.visitalpena.com/adventures/parks-beaches/", "quote": "features 10 miles of forgiving, groomed terrain"},
