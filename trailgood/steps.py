@@ -14,7 +14,7 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
-from . import osm, output, pack, sources
+from . import osm, output, pack, sources, timber
 from .build import Build, official_lines
 from .files import CACHE, OUT, ROOT
 
@@ -65,7 +65,7 @@ def fetch(names: list[str]) -> None:
 
 def build(name: str) -> tuple[str, list[str]]:
     """Build one region. Returns what to print and what is not accounted for."""
-    made = Build(ROOT, name)
+    made = Build(ROOT, name, timber.ask)
     hikes, unassigned = made.run(), made.unassigned()
     if faults := made.faults(hikes):
         raise RuntimeError("\n".join([f"{name} contradicts itself:", *faults]))

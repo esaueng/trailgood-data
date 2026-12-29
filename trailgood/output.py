@@ -7,6 +7,8 @@ from pathlib import Path
 
 import shapely
 
+from .timber import lines_of
+
 CREDIT = (
     "© OpenStreetMap contributors; Michigan DNR; USDA Forest Service; National Park Service; Oakland County; "
     "U.S. Fish and Wildlife Service; data provided by Ottawa County, Michigan (Geospatial Insights & Solutions), "
@@ -84,6 +86,10 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=(), unus
         text += ["", "## Hikes that no source shows as open to walkers any more", "", *(f"- `{i}`" for i in gone)]
     if unused:
         text += ["", "## Closures in a national park that no hike shows", "", *(f"- {n}" for n in unused)]
+    if logged := [h for h in hikes if h.get("_timber")]:
+        text += ["", "## Timber sales along hikes", "", "Each with what its paper says. Those that a remark by hand speaks of are not here.", ""]
+        for h in logged:
+            text += [f"- **{h['name']}** (`{h['id']}`)", *(f"  - {line}" for line in lines_of(h["_timber"]))]
     for level in ORDER:
         group = [h for h in hikes if h["confidence"] == level]
         if not group:

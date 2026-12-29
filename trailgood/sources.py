@@ -106,7 +106,7 @@ def download(url: str, target: Path, waits=(10, 60, 180), timeout: float = 60) -
             time.sleep(wait)
 
 
-def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=get) -> list[dict]:
+def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=get, at_once: int = 4) -> list[dict]:
     """Every feature of an ArcGIS layer. Raises unless exactly the advertised number arrives."""
 
     def query(extra: dict) -> dict:
@@ -146,15 +146,19 @@ def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=
         half = size // 2
         return some(offset, half) + some(offset + half, size - half)
 
-    with ThreadPoolExecutor(4) as pool:
-        features = [f for part in pool.map(lambda offset: some(offset, page), range(0, count, page)) for f in part]
+    offsets = range(0, count, page)
+    if at_once == 1:  # without other threads, as Python waits for those of a pool before it ends, whoever has given up on them
+        features = [f for offset in offsets for f in some(offset, page)]
+    else:
+        with ThreadPoolExecutor(at_once) as pool:
+            features = [f for part in pool.map(lambda offset: some(offset, page), offsets) for f in part]
     if len({f["properties"][oid] for f in features}) != count or len(features) != count:
         raise SourceError(f"{layer}: expected {count} features, got {len(features)}")
     return features
 
 
-def save(path: Path, url: str, features: list[dict]) -> None:
-    body = {"source": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), "features": features}
+def save(path: Path, url: str, features: list[dict], **more) -> None:
+    body = {"source": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), **more, "features": features}
     part = path.with_suffix(".part")
     part.write_text(json.dumps(body))
     part.replace(path)
@@ -217,12 +221,36 @@ def fetch_alerts(cache: Path, seconds: float = 60) -> None:
     part.replace(path)
 
 
+def fetch_timber(cache: Path, seconds: float = 90) -> None:
+    """The DNR's timber sales, for remarks only. When there is a problem with them, the last copy is kept, or they are left out.
+
+    The closures never wait for this either: what has not come after so many `seconds` has failed.
+    """
+    from . import timber  # which needs this module
+
+    path, said = cache / "dnr_timber.json", [f"no answer in {seconds} s"]
+
+    def ask() -> None:
+        try:
+            timber.fetch(cache)
+            said[0] = None
+        except Exception as error:  # whatever is wrong with that server
+            said[0] = repr(error)
+
+    thread = Thread(target=ask, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if why := said[0]:
+        print(f"Keeping the timber sales of {json.loads(path.read_text())['retrieved']}: {why}" if path.exists() else f"Going on without the timber sales: {why}")
+
+
 def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from.
 
     The closures must not wait for the descriptions or the Forest Service, which are on other servers, or for the map of a
-    whole route. When there is a problem with one of these, the last copy is kept. Far fewer descriptions are a problem for
-    `quick`, but the full download, once a week, believes it. A build works without that map.
+    whole route, or for the timber sales. When there is a problem with one of these, the last copy is kept. Far fewer
+    descriptions are a problem for `quick`, but the full download, once a week, believes it. A build works without that map
+    and without the sales.
     """
     cache.mkdir(parents=True, exist_ok=True)
     forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
@@ -272,5 +300,6 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
             download(MICHIGAN_OSM, target)
 
     with ThreadPoolExecutor(5) as pool:
-        for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs), pool.submit(fetch_alerts, cache)]:
+        others = [pool.submit(fetch_alerts, cache), pool.submit(fetch_timber, cache)]
+        for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs), *others]:
             done.result()

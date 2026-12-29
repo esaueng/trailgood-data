@@ -118,7 +118,8 @@ def main(old: Path, new: Path, report: Path) -> None:
     # Like any change, this is said until it is published. A hold repeats it, as `publish_anyway` can end one at any time.
     if late or away:
         said = [f"- {quoted(s)} could not be read since {day}" for s, day in sorted(late.items())]
-        said += [f"- {quoted(s)} could not be read, and there is no copy of it. Its closures are missing" for s in sorted(away)]
+        missing = {"dnr_timber": "The remarks about logging"}
+        said += [f"- {quoted(s)} could not be read, and there is no copy of it. {missing.get(s, 'Its closures')} are missing" for s in sorted(away)]
         text = "\n".join(["# Old copies\n", *said, "", text])
     hold = next((why for _, why in found.values() if why), None)
     top = f"**Not published.** {hold} Check the DNR's list, then run the workflow by hand with `publish_anyway`.\n\n" if hold else ""

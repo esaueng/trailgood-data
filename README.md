@@ -423,7 +423,22 @@ Such a line is held to the same checks as any other, and its closures count.
   - It is not in the `digest`, so a review of the trail says nothing about it.
 - `remarks`: what a source says that is left out on purpose, what the owner of the land asks of walkers, what only OpenStreetMap
   shows of an agency's trail, and how the separate parts of a trail lie. For a trail that a map tells from others, or where a map
-  settles a disagreement, which map that was, and of when if it is a picture.
+  settles a disagreement, which map that was, and of when if it is a picture. Also [where logging is allowed](#logging) along the trail.
+
+### Logging
+
+The DNR sells timber along many trails. A remark tells of every sale on the DNR's map of timber sales that a trail crosses or passes
+within 30 m: how many there are, along how many miles, until when their terms allow logging, and on how many nobody had bid yet. It does
+not change `access.status`, as none of these sources says whether logging has begun. Where the DNR has closed a trail for it, its list of
+closures says so.
+
+- The day is from the paper that bidders get, one for each sale. `report.md` has its words and its address.
+- A sale that was withdrawn before the bidding is left out. The results of that day do not have it.
+- The DNR's map drops a sale when its contract is closed. One past its day that is still there may go on, as the DNR can extend a contract.
+  The remark says so for a year. A sale that nobody bid on goes away with its day.
+- The map covers state forests, state game areas, and the sales that the DNR runs in national forests. For other land nothing is known.
+- A remark written by hand, in `claims/`, takes the place of this one for its `sales`, `until` its day, or until the DNR's map drops one of them.
+- Names of bidders are never kept.
 
 ### Closures in national parks
 
@@ -460,7 +475,7 @@ Where a park is comes from its outline in OpenStreetMap.
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
 | `surveys/` | Paths that OpenStreetMap lacks, followed in a survey of the ground such as a laser scan from the air, each file with its source, terms, method and accuracy. A hike that takes one needs a person's review |
-| `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. Where a map prints a length at each stretch of a trail, the quote has all of them and `miles` is their `sum`. `left_out` says which were not used, and why, and may have a `remark` for the hike |
+| `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. Where a map prints a length at each stretch of a trail, the quote has all of them and `miles` is their `sum`. `left_out` says which were not used, and why, and may have a `remark` for the hike, which counts `until` a day if it has one. `sales` are the timber sales that it is about |
 | `lakes/` | Where the [height lines](#height-lines) stop at the Great Lakes |
 | `keys/` | The public keys that the indexes for the app can be signed with |
 | `cloudflare/` | The job that copies every edition to [the app's own server](#the-apps-own-server) |
@@ -518,6 +533,7 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [U.S. Fish and Wildlife Service trails](https://www.arcgis.com/home/item.html?id=a0120cfde3dd4082bbee9deb280f2cfa) | Confirming mapped trails in wildlife refuges | US government data |
 | [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |
 | National Park Service alerts, such as [those of Isle Royale](https://www.nps.gov/isro/park-alerts-isro.json) | [Closures in national parks](#closures-in-national-parks) | Public domain |
+| Michigan DNR [map of timber sales](https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/MichiganDNRAdministeredTimberSales/FeatureServer/0), and the [papers and results](https://www2.dnr.state.mi.us/ftp/forestry/tsreports/) of the bidding | [Remarks on logging](#logging) | The map: public record, no restriction on use or redistribution. The papers and results are public notices that name no terms |
 | [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
 | [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines, the shores of the Great Lakes, and golf courses, camps and the like, whose paths are left out | ODbL |
