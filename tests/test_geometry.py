@@ -70,10 +70,17 @@ def test_short_branch_between_the_same_two_points_stays():
     assert (s.kind, s.walk) == ("network", None)
 
 
-def test_corner_does_not_hide_a_branch_between_the_same_two_places():
-    corner, *branch = lines([(0, 0), (12, 0)], [(0, 0), (12, 6)], [(0, 0), (4, 8), (12, 6)]).geoms
-    edges = [(0, 1, corner), *((0, 1, line) for line in branch)]
-    assert g._without_corners(edges) == edges[1:]
+@pytest.mark.parametrize("ends", [[(15, 4), (15, -4)], [(15, 4), (15, 0), (15, -4)], [(15, 4), (17, 0), (15, -4)]])
+def test_small_island_with_a_mapped_way_across_stays(ends):
+    arms = [(0, 0), (15, 4)], [(0, 0), (15, -4)]
+    s = g.shape_of(lines([(-1000, 0), (0, 0)], *arms, ends, [(ends[len(ends) // 2][0] if len(ends) == 3 else 15, 0), (1000, 0)]))
+    assert (s.kind, s.walk) == ("network", None)
+
+
+def test_corner_beside_a_real_branch_does_not_hide_it():
+    branch = [(0, 0), (12, 6)], [(0, 0), (4, 8), (12, 6)]
+    s = g.shape_of(lines([(-1000, 0), (0, 0)], *branch, [(12, 6), (700, 700)], [(0, 0), (12, 0)], [(12, 0), (700, 0), (700, 700)]))
+    assert (s.kind, s.walk) == ("network", None)
 
 
 def test_small_way_round_counts_where_it_is_much_of_the_trail():
