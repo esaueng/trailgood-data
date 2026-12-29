@@ -1668,6 +1668,19 @@ def test_an_agency_can_confirm_a_hike_through_given_points(hike):
     assert hike({"through": line((2000, 0), (2900, 0)), "miles": 0.56}, osm=osm, closures=[shut])["access"]["status"] != "partly_closed"
 
 
+def test_a_hike_through_given_points_keeps_off_a_cycle_track_with_a_path_beside_it(hike):
+    osm = [way(1, (0, 0), (1000, 0)), way(2, (1000, 0), (1020, 60), (1980, 60), (2000, 0)), way(4, (2000, 0), (3000, 0))]
+    track = way(3, (1000, 0), (2000, 0), highway="cycleway", foot="use_sidepath")
+    street = way(5, (1000, 0), (2000, 0), highway="residential", foot="use_sidepath")
+    walk = {"through": line((0, 0), (3000, 0))}
+    beside = pytest.approx((2960 + 2 * 4000**0.5) / 1609.344, abs=0.01)
+    assert hike({**walk, "miles": 1.92}, osm=[*osm, track])["trail_miles"] == beside
+    assert hike({**walk, "miles": 1.92, "on_roads": True}, osm=[*osm, track])["trail_miles"] == beside
+    # A street like that has a sidewalk, and a hike can still name the track.
+    assert hike({**walk, "miles": 1.86, "on_roads": True}, osm=osm, streets=[street])["trail_miles"] == 1.86
+    assert hike({**walk, "miles": 1.86, "also_on": [3]}, osm=[*osm, track], asked=[track])["trail_miles"] == 1.86
+
+
 def test_a_hike_through_given_points_has_the_notices_for_the_trails_it_follows(hike):
     osm = [way(1, (0, 0), (3000, 0), name="Shore Trail")]
     walk = {"through": line((500, 0), (1500, 0)), "miles": 0.62}

@@ -1715,10 +1715,11 @@ class Build:
         """The paths of a hike that goes through given points, and which of them are roads, how many miles are not open to everyone, and
         what only a survey shows, with how good that is.
 
-        It keeps off roads unless it says otherwise. What is in `also_on` it may take whatever it is: a park's drive without
+        It keeps off roads unless it says otherwise, and off cycle tracks with a path for walkers beside them. What is in `also_on` it may take whatever it is: a park's drive without
         a name, or a path that OpenStreetMap calls private and the agency does not.
         """
         ways = [(t["tags"], g) for t, g in zip(self.osm, self.osm_lines, strict=True) if on_foot(t["tags"]) and not road(t["tags"])]
+        ways = [(tags, g) for tags, g in ways if tags.get("foot") != "use_sidepath"]
         if h.get("on_roads"):
             every = [*zip(self.open_ways, self.paths["road"][0].geometries, strict=True)]
             every += [(t["tags"], g) for t, g in zip(*self.streets, strict=True)]

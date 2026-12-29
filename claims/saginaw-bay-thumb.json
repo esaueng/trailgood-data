@@ -13,7 +13,8 @@
     {"hikes": ["pine-haven-pathway"], "miles": 10, "measures": "total", "record": "84bbba6d-528d-4f43-af8f-aa4d80d3887f", "quote": "The 10-mile Pine Haven Pathway is a beautifully wooded trail among some of the most diverse terrain in Midland County"},
     {"hikes": ["port-crescent-day-use-trail"], "miles": 2.3, "measures": "total", "record": "2ec73909-cc41-49b0-9839-b1a9e778c72c", "quote": "The 2.3-mile Day-Use Trail takes visitors through wooded areas of pine and oak and rolling sand dunes"},
     {"hikes": ["tobico-lagoon-trail"], "miles": 1, "measures": "total", "record": "6e8e7fc1-2371-494a-a986-508f2d9cc640", "quote": "The 1-mile Tobico Lagoon Trail is perfect for a quick stroll, circling the lagoon and providing beach access"},
-    {"hikes": ["tobico-marsh-trail"], "miles": 3.5, "measures": "total", "record": "4c602909-9986-486b-9537-08c7f9e5a6ad", "quote": "The 3.5-mile Tobico Marsh Trail winds through the expansive Tobico Marsh, one of the largest remaining coastal wetlands on the Great Lakes"}
+    {"hikes": ["tobico-marsh-trail"], "miles": 3.5, "measures": "total", "record": "4c602909-9986-486b-9537-08c7f9e5a6ad", "quote": "The 3.5-mile Tobico Marsh Trail winds through the expansive Tobico Marsh, one of the largest remaining coastal wetlands on the Great Lakes"},
+    {"hikes": ["tobico-lagoon-loop"], "miles": 1, "measures": "total", "record": "6e8e7fc1-2371-494a-a986-508f2d9cc640", "quote": "The 1-mile Tobico Lagoon Trail"}
   ],
   "left_out": [
     {"hike": "andersen-nature-trail", "why": "The page gives the length of the longer trail it belongs to."}
