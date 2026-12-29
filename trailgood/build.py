@@ -42,6 +42,7 @@ from .geometry import (
 from .matching import along_paths
 from .osm import FORMAT, bridge, informal, on_foot, road, street, walkable
 from .sources import ALSO
+from .timber import LOGGED, Timber, holds
 
 NEAR = 25.0  # m: two sources show the same trail when their lines are this close
 AGREE = 0.90  # share of a trail another source must show
@@ -588,7 +589,8 @@ class Gone(RuntimeError):
 
 
 class Build:
-    def __init__(self, root: Path, region_id: str):
+    def __init__(self, root: Path, region_id: str, asks=None):
+        """`asks` finds out about a timber sale that is not known yet, as `timber.ask` does. Without it nothing is downloaded."""
         self.cache = root / ".cache"
         local = self.cache / region_id
 
@@ -730,6 +732,10 @@ class Build:
         self.retrieved = {name: d["retrieved"] for name, d in (downloads | {"dnr_places": places}).items()}
         self.retrieved |= {f"nps_{code}": said["retrieved"] for code, said in self.told_by_parks.items()}
         self.listed = {name: len(d["features"]) for name, d in downloads.items()}
+        # Now is when the closures were read, as for the alerts below.
+        self.timber = Timber(self.cache, self.region["bbox"], datetime.fromisoformat(self.retrieved["dnr_closures"]).astimezone(parks.MICHIGAN), asks)
+        if self.timber.retrieved:
+            self.retrieved["dnr_timber"] = self.timber.retrieved
 
     def _read_alerts(self, osm: dict) -> None:
         """What the National Park Service closes now in the park of this region, and where that park is, if there is one.
@@ -1218,10 +1224,17 @@ class Build:
                     h["remarks"].append(f"The DNR's description says {claim['miles']:g} mi{all_of}. Two maps agree on {ours:.1f} mi")
                 elif issue:
                     h["_issues"].append(issue)
+        by_hand = {}  # the timber sales that a remark speaks of
         for x in self.told:
-            for h in (h for h in built if h["id"] == x["hike"]):
-                h["remarks"].append(x["remark"])
+            if holds(x, self.timber):
+                for h in (h for h in built if h["id"] == x["hike"]):
+                    h["remarks"].append(x["remark"])
+                    by_hand.setdefault(h["id"], set()).update(x.get("sales", ()))
+        self.timber.learn({sale for h in built for sale in self.timber.near(h["_g"])})
         for h in built:
+            begun = any(LOGGED.search(x) for x in (*h["access"]["reasons"], *h["access"]["notes"]))
+            said, h["_timber"] = self.timber.on(h["_g"], h["trail_miles"], by_hand.get(h["id"], ()), begun)
+            h["remarks"] += [said] if said else []
             mark = digest(h["geometry"], h["access"], h["_sections"], h["_surveyed"])
             sources, shown = len(h["sources"]), h["_shown"]
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)

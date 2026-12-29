@@ -104,6 +104,14 @@ jobs:
           path: .cache/nps_alerts.json
           key: nps-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: nps-
+      # The timber sales, and what the papers of those along hikes say, which are read again only every two weeks or so.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/dnr_timber.json
+            .cache/timber
+          key: timber-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: timber-
       # When one of them is down or slow, an older copy will do: closures must not wait for a base map. It takes 5 minutes.
       - id: refresh
         if: steps.slow.outputs.cache-hit != 'true'

@@ -153,8 +153,8 @@ def arcgis_features(layer: str, params: dict, oid: str, page: int = 2000, fetch=
     return features
 
 
-def save(path: Path, url: str, features: list[dict]) -> None:
-    body = {"source": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), "features": features}
+def save(path: Path, url: str, features: list[dict], **more) -> None:
+    body = {"source": url, "retrieved": datetime.now(UTC).isoformat(timespec="seconds"), **more, "features": features}
     part = path.with_suffix(".part")
     part.write_text(json.dumps(body))
     part.replace(path)
@@ -217,12 +217,24 @@ def fetch_alerts(cache: Path, seconds: float = 60) -> None:
     part.replace(path)
 
 
+def fetch_timber(cache: Path) -> None:
+    """The DNR's timber sales, for remarks only. When there is a problem with them, the last copy is kept, or they are left out."""
+    from . import timber  # which needs this module
+
+    path = cache / "dnr_timber.json"
+    try:
+        timber.fetch(cache)
+    except Exception as error:  # whatever is wrong with that server
+        print(f"Keeping the timber sales of {json.loads(path.read_text())['retrieved']}: {error!r}" if path.exists() else f"Going on without the timber sales: {error!r}")
+
+
 def fetch_all(cache: Path, quick: bool = False) -> None:
     """Everything, or with `quick` only what the agencies say, which is what closures come from.
 
     The closures must not wait for the descriptions or the Forest Service, which are on other servers, or for the map of a
-    whole route. When there is a problem with one of these, the last copy is kept. Far fewer descriptions are a problem for
-    `quick`, but the full download, once a week, believes it. A build works without that map.
+    whole route, or for the timber sales. When there is a problem with one of these, the last copy is kept. Far fewer
+    descriptions are a problem for `quick`, but the full download, once a week, believes it. A build works without that map
+    and without the sales.
     """
     cache.mkdir(parents=True, exist_ok=True)
     forests = {"where": " OR ".join(f"admin_org LIKE '{f}%'" for f in FORESTS)}
@@ -272,5 +284,6 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
             download(MICHIGAN_OSM, target)
 
     with ThreadPoolExecutor(5) as pool:
-        for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs), pool.submit(fetch_alerts, cache)]:
+        others = [pool.submit(fetch_alerts, cache), pool.submit(fetch_timber, cache)]
+        for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs), *others]:
             done.result()
