@@ -1,8 +1,17 @@
 # Sources
 
-Where open data about trails in Michigan can come from, checked on 2026-12-26. A source is used only when its terms allow
-copying, changing and sharing under the [Open Database License](LICENSE-DATA.md). When its terms are missing or unclear, it is
-not used until its owner says yes.
+Where open data about trails in Michigan can come from, checked on 2026-12-26. There are two rules:
+
+- **Data, lines, maps, pictures and text** are taken only from a source whose terms allow copying, changing and sharing under the
+  [Open Database License](LICENSE-DATA.md). When its terms are missing or unclear, none of these are used until its owner says yes.
+- **A single fact**, such as a length, a fee, opening hours, a rule for dogs or a closure, can come from any public page of those who run or know
+  the place, when that page lets us read it. Hikers get the fact in our own words with the address of the page, never the words of the page. The
+  few words that prove it are kept beside its address in `claims/`, `hikes/`, or `pages.json` and `readings.json` in the release `readings`, so
+  that a check can find them again. They are no part of the hiking data.
+
+Text that is in the public domain or that its terms let us share, such as the DNR's descriptions and the alerts of federal agencies, can be quoted.
+
+Closed services such as AllTrails and Google Maps are not used for either, see [below](#never).
 
 The sources the build already uses are also listed in the [README](README.md#sources).
 
@@ -38,7 +47,8 @@ The web pages and map files on michigan.gov and fs.usda.gov refuse automated req
 
 ## Read for single facts
 
-What these say is quoted with a link in `claims/` or `hikes/`. No line, map or text of theirs is copied.
+What these say is quoted with a link in `claims/` or `hikes/`, as proof. Hikers get it in our own words. No line, map or text of theirs is copied. The pages behind
+the [rules of parks](README.md#rules-of-parks) are used the same way, and each is named in its remark.
 
 | Source | What it tells | Terms, in its own words |
 |---|---|---|

@@ -472,7 +472,7 @@ After a change to what the AI is asked, raise `VERSION` in [`trailgood/papers.py
 ### Rules of parks
 
 Most hikes lie in a park or preserve of a county, a town, a land trust or a national agency, whose web pages say who may walk there, whether dogs are allowed, what it
-costs and when it is open. A remark tells each of these with a quote, the address of the page and the day it was read. `access.status` and `dogs` stay as they are.
+costs and when it is open. A remark tells each of these in our own words, with the address of the page and the day it was read. `access.status` and `dogs` stay as they are.
 
 A hike gets the remarks of the smallest park in OpenStreetMap that at least half of it is in, so each remark names the park. Land of the state and the
 national forests is left out, as the websites of both refuse automated requests.
@@ -485,13 +485,14 @@ Each daily check on `main` does the next part of this, after everything else is 
 - The model reads them twice, apart, and fills in a form with words from a list, page numbers and quotes. Code looks for each quote on its page, letter for letter, and
   whether it speaks of dogs, of money or of hours at all. Code writes the remark.
 - Only a rule for the whole park that both readings give is told. That other rules may hold in a part of it, or for some visitors, is only hinted at. But when both
-  took the same words for a part where dogs are not allowed, these follow.
-- Hours are told in the words of the page. They are left out when they are only for now, or when two pages differ.
+  took the same words for a part where dogs are not allowed, the remark says so.
+- The words of a page belong to those who wrote it, so no remark has its quote. Code takes hours, the price of a day for a car, and the parts where dogs are not allowed
+  out of the quote, when it knows every word of it. Else the remark only says that the page has them. Hours are left out when they are only for now, or when two pages differ.
 - An old notice of a closure can stay on a page for years. So a closure is never told, nor that a park is not open at all. An issue labelled
   `official-pages` asks a person about both, and about a park for members or by permission. This is no watch for closures: the pages are only read again as below.
 - Every month or so code looks whether the quotes are still on their pages. When one is gone, its remark is gone too, and the pages are read again. All are searched for and read
   anew after a year. What nobody could look at for 90 days is left out.
-- `pages.json` in the release `readings` has all of it. It is not a part of the hiking data.
+- `pages.json` in the release `readings` has all of it, with the quotes. It is not a part of the hiking data.
 - It stops before a month costs more than $80 (`LIMIT`), which makes $100 with the papers above. A park costs about 8 cents, and one whose quotes are still there nothing.
   While it does not work, an issue labelled `pages-failing` is open, and nothing else waits for it.
 
@@ -591,7 +592,7 @@ michigan.gov refuse automated requests. A person saved them by hand.
 | [National Park Service maps](https://www.nps.gov/npgallery/AssetDetail/480ece0a-3901-4981-add3-1b1f4c70a099) of Isle Royale, Pictured Rocks and Sleeping Bear Dunes | Confirming mapped trails | Public domain |
 | National Park Service alerts, such as [those of Isle Royale](https://www.nps.gov/isro/park-alerts-isro.json) | [Closures in national parks](#closures-in-national-parks) | Public domain |
 | Michigan DNR [map of timber sales](https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/MichiganDNRAdministeredTimberSales/FeatureServer/0), and the [papers and results](https://www2.dnr.state.mi.us/ftp/forestry/tsreports/) of the bidding | [Remarks on logging](#logging) | The map: public record, no restriction on use or redistribution. The papers and results are public notices that name no terms |
-| The web pages of those who run a park or preserve, each named in its remark | [Rules of parks](#rules-of-parks) | Only facts, each with a short quote and the address |
+| The web pages of those who run a park or preserve, each named in its remark | [Rules of parks](#rules-of-parks) | Only facts, in our own words, each with the address |
 | [Oakland County trails](https://www.arcgis.com/home/item.html?id=52c5053ee17646f991a3329b7d3cd9c7) | Confirming mapped trails | Free to copy, change and share |
 | [Ottawa County pathways](https://www.arcgis.com/home/item.html?id=f608eb5fd7d845c882a6b48e4b106541) | Confirming mapped trails | Free to copy, change and share with credit, a note of changes and the retrieval date |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/) | Comparison, other trails, parking, county lines, the shores of the Great Lakes, and golf courses, camps and the like, whose paths are left out | ODbL |

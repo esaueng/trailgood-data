@@ -84,7 +84,7 @@ for a part of the fall. The others should have it in time for the fall of 2027.
       area and 45 through a restricted one. Read its terms first, as for every source.
 - [ ] State game and wildlife areas: 142 hikes touch the land on the DNR's
       [map of them](https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/DNRWILDLandsOPENDATA/FeatureServer/1).
-- [ ] State and national forests: find a source that can be quoted.
+- [ ] State and national forests: find a source that can be cited.
 - [ ] The dates of the seasons, each year, with a source. michigan.gov refuses automated requests, so a person has to open
       the page.
 
@@ -157,8 +157,8 @@ New fields are added beside the old ones, so that no app breaks. A field that ge
 ## What stays as it is
 
 - No fact without a source. Where there is none, the data says `unknown`.
-- Nothing from AllTrails, Google Maps or other closed sources, and nothing from sources whose terms are missing or unclear.
-  [SOURCES.md](SOURCES.md) lists them.
+- Nothing from AllTrails, Google Maps or other closed sources. No line, map or text from sources whose terms are missing or
+  unclear, and only single facts from them, in our own words with a link. [SOURCES.md](SOURCES.md) lists them.
 - What an AI reads never counts by itself. Code looks for each quote on its page, and an AI never says that a trail is closed.
 - AI may cost $100 a month at most. Good information comes before saving money, within that.
 - No check is loosened to make a hike pass.
