@@ -170,9 +170,9 @@ def hours(quotes: list[str], name: str = "") -> str | None:
 
 
 def price(quote: str) -> str | None:
-    """What a car pays for a day, when a quote gives that and no other price."""
+    """What a car pays for a day, when a quote gives that and no other price. It has to name the car, as "daily admission: $5" may be for each person."""
     m = _PRICE.fullmatch(" " + _simple(_OR_BOATS.sub("", quote)))
-    return f"${(m['first'] or m['last']).removesuffix('.00')}" if m else None
+    return f"${(m['first'] or m['last']).removesuffix('.00')}" if m and re.search(r"\b(?:vehicle|car)\b", m[0]) else None
 
 
 def barred(quote: str) -> str | None:

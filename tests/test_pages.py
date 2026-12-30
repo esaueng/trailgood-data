@@ -652,6 +652,8 @@ def test_a_name_is_neither_a_season_nor_a_time(quote):
         ("Vehicle passes are $35. Each day", None),
         ("Entrance fee is $5 per vehicle per day.", "$5"),
         ("The daily vehicle fee is $8.", "$8"),
+        ("Daily admission: $5.", None),
+        ("Park fees: $5 daily", None),
         ("Daily or annual vehicle passes: $35", None),
         ("Vehicles daily annual: $35", None),
         ("Vehicle permit: $30", None),
