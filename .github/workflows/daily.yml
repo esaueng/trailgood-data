@@ -711,6 +711,30 @@ jobs:
               --body "Closures and everything else go out as usual. Rules of parks that nobody has looked at for 90 days are left out. First failed run: $run"
           fi
 
+  # Needs none of the data, so it waits for nothing and nothing waits for it. Installs nothing.
+  ending:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ask a person about the remarks by hand that end soon
+        run: |
+          gh label create notes-ending --description "A remark written by hand ends soon" --color 1D76DB --force
+          gh issue list --label notes-ending --state all --limit 1000 --json body > told.json
+          python3 -m trailgood.ending claims told.json ending.md
+          if [ -f ending.md ]; then
+            gh issue create --title "Remarks that end soon, $(date -u +%F)" --label notes-ending --body-file ending.md
+          fi
+
   # A check that stops quietly would leave old closures looking new. Not failure(), which may leave out a job that
   # took too long.
   alarm:
