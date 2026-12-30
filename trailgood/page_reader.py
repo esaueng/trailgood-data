@@ -30,11 +30,12 @@ import urllib.parse
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 
 from .pages import AGAIN, FORMAT, RARELY, SOON, VERSION, YEAR, age, fits, later, start, unknown, wanted
 from .papers import MONTHS, PHONE
-from .reader import CALL, LONGEST, MODEL, PRICE, Purse, Unclear, _list, _object, reply_to
+from .reader import CALL, LONGEST, MODEL, PRICE, Purse, Unclear, _list, _object, release, reply_to, reserve, write
 
 LIMIT = 80.0  # dollars in a month. With that of reader.py it is $100
 MOST = 60  # places in one run whose pages are searched for
@@ -91,7 +92,11 @@ SPEAKS = {  # what a quote has to have, all of it, to show a rule or hours
 }
 SPEAKS = {rule: [re.compile(words, re.IGNORECASE) for words in every] for rule, every in SPEAKS.items()}
 # What holds for a while only, or what a page changes from day to day.
-NOW = re.compile(r"\b(?:currently|today|tonight|tomorrow|this (?:week|month|weekend|season|year)|until further|temporar\w*|holidays?|christmas|thanksgiving|new year'?s?|20\d\d)\b", re.IGNORECASE)
+NOW = re.compile(
+    r"\b(?:currently|today|tonight|tomorrow|this (?:week|month|weekend|season|year)|until further|temporar\w*|holidays?|christmas|thanksgiving|new year'?s?|20\d\d"
+    r"|closed (?:for|due|because|until|while|during)|closures?|construction|repairs?|reopen\w*|re-open\w*)\b",
+    re.IGNORECASE,
+)
 SEASON = re.compile(rf"\b(?:sept|{'|'.join(m[:3] + (f'(?:{m[3:]})?' if m[3:] else '') for m in MONTHS)}|spring|summer|fall|autumn|winter|season\w*|memorial day|labor day|daylight saving\w*)\b", re.IGNORECASE)
 # A quote with this is only about a part of a place, whatever an answer says of it: "within the wilderness zone", but not "on our trails".
 _PART = re.compile(
@@ -160,14 +165,20 @@ def _rule(one: dict, two: dict, kind: str, urls: list[str]) -> dict | None:
     if rules[0] != rules[1] or len(rules[0]) != 1:
         return None
     [rule] = rules[0]
-    said = [{(e["page"], e["quote"]) for e in _whole(a, kind) if quotable(rule, e["quote"]) and not NOW.search(e["quote"]) and not (rule in STRICT and _PART.search(e["quote"]))} for a in (one, two)]
+    said = [{(e["page"], e["quote"]) for e in _whole(a, kind) if quotable(rule, e["quote"]) and not (rule in STRICT and _PART.search(e["quote"]))} for a in (one, two)]
+    if rule not in SHUT:  # of these a person hears in any case
+        said = [{x for x in some if not NOW.search(x[1])} for some in said]
     if not all(said):
         return None
     page, quote = min(said[0] & said[1] or said[0] | said[1], key=lambda x: (len(x[1]), x))
-    parts = [{(e["rule"], e["quote"]) for e in a[kind] if not e["everywhere"] and e["rule"] != rule} for a in (one, two)]
-    # Where a leash is not enough. The same quote can be the one for the whole place.
-    barred = [q for part, q in sorted(parts[0] & parts[1], key=lambda x: (-len(x[1]), x)) if part == "no" and q != quote and quotable("no", q)] if kind == "dogs" else []
-    return {"kind": kind, "rule": rule, "quotes": [quote], "url": urls[page - 1], "parts": sorted({part for some in parts for part, _ in some}), "but": barred[:1]}
+    parts = [[e for e in a[kind] if not e["everywhere"] and e["rule"] != rule] for a in (one, two)]
+    # Where a leash is not enough, when both readings have such a part. The same quote can be the one for the whole place.
+    barred = [{(e["page"], e["quote"]) for e in some if e["rule"] == "no" and e["quote"] != quote and quotable("no", e["quote"]) and not NOW.search(e["quote"])} for some in parts]
+    but = None
+    if all(barred):
+        there, words = min(barred[0] & barred[1] or barred[0] | barred[1], key=lambda x: (x[0] != page, -len(x[1]), x))
+        but = {"quote": words, "url": urls[there - 1]}
+    return {"kind": kind, "rule": rule, "quotes": [quote], "url": urls[page - 1], "parts": sorted({e["rule"] for some in parts for e in some}), "but": but}
 
 
 def _hours(one: dict, two: dict, texts: list[dict]) -> dict | None:
@@ -191,11 +202,11 @@ def _hours(one: dict, two: dict, texts: list[dict]) -> dict | None:
     if len(times) > 1 or len(quotes) > 4 or (len(quotes) > 1 and not seasonal):
         return None
     other = any(not e["everywhere"] for a in (one, two) for e in a["hours"])
-    return {"kind": "hours", "rule": None, "quotes": quotes, "url": texts[page - 1]["url"], "parts": ["other"] * other, "but": []}
+    return {"kind": "hours", "rule": None, "quotes": quotes, "url": texts[page - 1]["url"], "parts": ["other"] * other, "but": None}
 
 
 def settle(one: dict, two: dict, texts: list[dict], today: date) -> tuple[list[dict], list[str]]:
-    """What two readings agree on, and what a person has to look at."""
+    """What two readings agree on, and what a person has to look at. That a place is not open is only asked: it can be closed for a while."""
     urls = [t["url"] for t in texts]
     facts = [f for f in (*(_rule(one, two, kind, urls) for kind in RULES), _hours(one, two, texts)) if f]
     asks = [f"It is {f['rule']}: {f['quotes'][0]} ({f['url']})" for f in facts if f["rule"] in SHUT]
@@ -204,9 +215,9 @@ def settle(one: dict, two: dict, texts: list[dict], today: date) -> tuple[list[d
         about = _WAY.search(e["quote"]) and not _NOT_WALKED.search(e["quote"])
         same = about and any(e["page"] == x["page"] and (e["quote"] in x["quote"] or x["quote"] in e["quote"]) for x in two["closures"])
         if same and (not years or max(years) >= today.year):
-            quote = "[left out, as it speaks of somebody to call]" if CALL.search(e["quote"]) else e["quote"]
+            quote = "[left out, as it speaks of somebody to call]" if CALL.search(e["quote"]) else PHONE.sub("[number]", e["quote"])
             asks.append(f"It may be closed: {quote} ({urls[e['page'] - 1]})")
-    return facts, list(dict.fromkeys(asks))
+    return [f for f in facts if f["rule"] != "not open" and not any(NOW.search(q) for q in f["quotes"])], list(dict.fromkeys(asks))
 
 
 def read(texts: list[dict], asks: Callable[[], dict], today: date) -> tuple[list[dict], list[str]]:
@@ -222,17 +233,22 @@ def read(texts: list[dict], asks: Callable[[], dict], today: date) -> tuple[list
     raise wrong
 
 
+def _sources(fact: dict) -> set[tuple[str, str]]:
+    """Each quote of a rule, with the address of its page."""
+    return {(fact["url"], q) for q in fact["quotes"]} | ({(fact["but"]["url"], fact["but"]["quote"])} if fact["but"] else set())
+
+
 def without_gone(entry: dict, pages: list[dict]) -> dict:
     """What is known of a place without the rules whose quote is no longer on its page. Then all of it is to be read anew."""
     there = {p["url"]: plain(p["text"]) for p in pages if "text" in p}
-    left = [f for f in entry["facts"] if f["url"] not in there or all(q in there[f["url"]] for q in f["quotes"])]
+    left = [f for f in entry["facts"] if all(quote in there.get(url, quote) for url, quote in _sources(f))]
     return entry if left == entry["facts"] else entry | {"facts": left, "read": ""}
 
 
 def look(place: dict, entry: dict, pages: list[dict], asks: Callable[[list[dict]], dict], today: date) -> dict:
     """What is known of a place after its pages were loaded. Nobody reads them while everything that they said is still there."""
     texts, entry = [p for p in pages if "text" in p], without_gone(entry, pages)
-    silent = not {f["url"] for f in entry["facts"]} <= {t["url"] for t in texts}
+    silent = not {url for f in entry["facts"] for url, _ in _sources(f)} <= {t["url"] for t in texts}
     current = entry["version"] == VERSION and age(entry["read"], today) < YEAR
     if silent and age(entry["checked"], today) < 2 * AGAIN:  # that server may only be down
         return entry | {"next": later(today, SOON)}
@@ -303,19 +319,21 @@ def main(what: str, out: Path, *paths: Path) -> int:
         if text:
             to.write_text(text)
         return 0
-    path, folder = paths
+    path, *folder = paths
     start(path)
-    key, now, state = os.environ["OPENAI_API_KEY"].strip(), datetime.now(UTC), json.loads(path.read_text())
+    now, state = datetime.now(UTC), json.loads(path.read_text())
     if state["format"] != FORMAT:
         raise SystemExit(f"{path} has another format")
-
-    def keep() -> None:
-        part = path.with_suffix(".part")
-        part.write_text(json.dumps(state, indent=1, ensure_ascii=False))
-        part.replace(path)
-
+    keep = partial(write, path, state)
+    if what == "reserve":
+        reserve(state, f"{now:%Y-%m}", LIMIT)
+        keep()
+        return 0
+    release(state)
+    keep()
+    key = os.environ["OPENAI_API_KEY"].strip()
     purse = Purse(state["spent"], f"{now:%Y-%m}", keep, LIMIT)
-    loaded = [json.loads(f.read_text()) for f in sorted(folder.glob("*.json"))]
+    loaded = [json.loads(f.read_text()) for f in sorted(folder[0].glob("*.json"))]
     read_, found, failed = run(places, state, loaded, key, purse, now.date())
     keep()
     left = len(unknown(places, state["places"], now.date()))

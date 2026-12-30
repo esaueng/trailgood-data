@@ -426,6 +426,12 @@ jobs:
           python3 -m venv papers-venv
           papers-venv/bin/pip install --quiet --require-hashes --only-binary :all: -r papers.txt
           papers-venv/bin/python -m trailgood.papers out readings.json papers
+      # All that this run can spend is written down first. If the machine is lost, the next run finds this copy.
+      - run: python3 -m trailgood.reader reserve out readings.json
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: readings.json
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}-held
       # The key is for this step alone, which needs only Python's standard library. The limits of the steps leave the job enough time
       # to keep what was spent and read, whatever hangs.
       - name: Read them
@@ -517,6 +523,12 @@ jobs:
           path: pages.json
           key: pages-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: pages-
+      # As for the papers: all that this run can spend is kept first.
+      - run: python3 -m trailgood.page_reader reserve out pages.json
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages.json
+          key: pages-${{ github.run_id }}-${{ github.run_attempt }}-held
       # The key is for this step alone, which needs only Python's standard library.
       - name: Read them
         timeout-minutes: 18

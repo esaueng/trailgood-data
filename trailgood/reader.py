@@ -30,6 +30,7 @@ import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from threading import RLock
 
@@ -195,6 +196,28 @@ class Purse:
             self.add(most)
 
 
+def reserve(state: dict, month: str, limit: float) -> None:
+    """Writes down all that a run can spend, before it begins. A copy with this is kept elsewhere, for when the machine is lost with what it spent.
+
+    What a lost run had reserved stays spent.
+    """
+    spent = state["spent"]
+    state["held"] = {"month": month, "cost": round(max(min(RUN, limit - spent.get(month, 0)), 0), 6)}
+    spent[month] = round(spent.get(month, 0) + state["held"]["cost"], 6)
+
+
+def release(state: dict) -> None:
+    """From here on the run writes down each request."""
+    if held := state.pop("held", None):
+        state["spent"][held["month"]] = round(state["spent"][held["month"]] - held["cost"], 6)
+
+
+def write(path: Path, state: dict) -> None:
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(state, indent=1, ensure_ascii=False))
+    part.replace(path)
+
+
 class _Stay(urllib.request.HTTPRedirectHandler):
     """The key goes to one address. Python would send it on to wherever that points."""
 
@@ -347,16 +370,18 @@ def main(what: str, out: Path, *paths: Path) -> int:
         if text:
             to.write_text(text)
         return 0
-    path, folder = paths
-    key, now, readings = os.environ["OPENAI_API_KEY"].strip(), datetime.now(UTC), json.loads(path.read_text())
-
-    def keep() -> None:
-        part = path.with_suffix(".part")
-        part.write_text(json.dumps(readings, indent=1, ensure_ascii=False))
-        part.replace(path)
-
+    path, *folder = paths
+    now, readings = datetime.now(UTC), json.loads(path.read_text())
+    keep = partial(write, path, readings)
+    if what == "reserve":
+        reserve(readings, f"{now:%Y-%m}", LIMIT)
+        keep()
+        return 0
+    release(readings)
+    keep()
+    key = os.environ["OPENAI_API_KEY"].strip()
     purse = Purse(readings["spent"], f"{now:%Y-%m}", keep)
-    texts = {n: (folder / f"{n}.txt").read_text() for n in unread(sales, readings["sales"]) if (folder / f"{n}.txt").exists()}
+    texts = {n: (folder[0] / f"{n}.txt").read_text() for n in unread(sales, readings["sales"]) if (folder[0] / f"{n}.txt").exists()}
     done, failed = run(sales, readings, texts, lambda text: ask(text, key, purse), purse, now)
     keep()
     left = len(unread(sales, readings["sales"]))

@@ -218,6 +218,20 @@ def test_what_a_request_can_cost_is_written_down_before_it_is_sent(monkeypatch):
     assert kept[0] == kept[-1] == spent["2026-12"] > 0.2
 
 
+def test_what_a_run_can_spend_is_written_down_before_it_begins():
+    state = {"spent": {"2026-12": 13.5}}
+    reader.reserve(state, "2026-12", 20)
+    assert state["spent"] == {"2026-12": 20.0}
+    once = json.loads(json.dumps(state))
+    reader.release(state)
+    assert state == {"spent": {"2026-12": 13.5}}
+    reader.reserve(once, "2027-01", 20)  # the run before was lost with its machine
+    assert once["spent"] == {"2026-12": 20.0, "2027-01": 10.0}
+    reader.release(once)
+    reader.release(once)
+    assert once == {"spent": {"2026-12": 20.0, "2027-01": 0.0}}
+
+
 def test_the_key_goes_nowhere_else():
     seen = []
 
@@ -404,6 +418,9 @@ def test_nothing_installed_runs_beside_the_key():
         [step] = [s for s in job.split("\n      - ") if "secrets.OPENAI_API_KEY" in s]
         assert step.split("\n        run: ")[1].split("\n")[0] == command
         assert "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in job
+        # What the run can spend is kept before the key is there, for when the machine is lost.
+        held, kept, reads = (job.index(x) for x in (command.replace(" read out ", " reserve out ").rsplit(" ", 1)[0], "-held\n", "secrets.OPENAI_API_KEY"))
+        assert held < kept < reads and "actions/cache/save@" in job[held:kept]
         # A job that is cut off does not keep what it has spent, but one whose step is cut off does.
         limits = [int(n) for n in re.findall(r"^        timeout-minutes: (\d+)", job, re.M)]
         assert len(limits) == 3 and sum(limits) + 10 <= int(re.search(r"^    timeout-minutes: (\d+)", job, re.M)[1])

@@ -24,7 +24,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
-from http.client import HTTPException
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from threading import Lock
 
@@ -165,17 +165,43 @@ class Refused(RuntimeError):
     """A server does not want to be asked by a program, or nobody may ask it."""
 
 
-def _public(host: str) -> None:
-    """Raises when a name leads to a machine that is not on the public internet."""
-    if not all(ipaddress.ip_address(a[4][0].split("%")[0]).is_global for a in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)):
+def _connect(address: tuple[str, int], *rest) -> socket.socket:
+    """A connection to a machine on the public internet. Its name is only looked up here, so that it cannot lead elsewhere a moment later."""
+    host, port = address
+    found = [a[4][0] for a in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    if not found or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
         raise Refused(f"{host} is no public address")
+    for number in found:
+        try:
+            return socket.create_connection((number, port), *rest)
+        except OSError as error:
+            problem = error
+    raise problem
+
+
+def _guarded(kind: type) -> type:
+    class Guarded(kind):
+        def __init__(self, *args, **more):
+            super().__init__(*args, **more)
+            self._create_connection = _connect  # what connect() of http.client calls
+
+    return Guarded
+
+
+class _Http(urllib.request.HTTPHandler):
+    def http_open(self, request):
+        return self.do_open(_guarded(HTTPConnection), request)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, request):
+        return self.do_open(_guarded(HTTPSConnection), request)
 
 
 def ask(url: str) -> tuple[bytes, str]:
     """One answer, and its Content-Type. A redirect is an HTTPError."""
-    _public(urllib.parse.urlsplit(url).hostname)
     request = urllib.request.Request(url, headers={**sources.AGENT, "Accept": "text/html,application/pdf,*/*;q=0.5"})
-    with urllib.request.build_opener(_Stay).open(request, timeout=30) as r:
+    with urllib.request.build_opener(_Stay, _Http, _Https, urllib.request.ProxyHandler({})).open(request, timeout=30) as r:
         body = r.read(BIGGEST + 1)
         if len(body) > BIGGEST:
             raise ValueError("it is too large")

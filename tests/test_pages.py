@@ -4,7 +4,7 @@ import io
 import json
 import re
 import urllib.error
-from datetime import date
+from datetime import UTC, date, datetime
 from email.message import Message
 from pathlib import Path
 
@@ -67,10 +67,31 @@ def test_an_address_that_is_left_alone(url):
     assert not fits(url)
 
 
-def test_a_name_that_leads_into_a_private_network_is_not_asked(monkeypatch):
-    monkeypatch.setattr(pages.socket, "getaddrinfo", lambda *_, **__: [(2, 1, 6, "", ("93.184.216.34", 443)), (2, 1, 6, "", ("169.254.169.254", 443))])
+PUBLIC, PRIVATE = [(2, 1, 6, "", ("93.184.216.34", 443))], [(2, 1, 6, "", ("169.254.169.254", 443))]
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_a_name_that_leads_into_a_private_network_is_not_asked(monkeypatch, scheme):
+    monkeypatch.setattr(pages.socket, "getaddrinfo", lambda *_, **__: PUBLIC + PRIVATE)
+    monkeypatch.setattr(pages.socket, "create_connection", lambda *_: pytest.fail("connected"))
     with pytest.raises(Refused, match="no public address"):
-        pages.ask("https://parks.example.org/")
+        pages.ask(f"{scheme}://parks.example.org/")
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_a_name_cannot_lead_elsewhere_after_it_was_checked(monkeypatch, scheme):
+    looked, asked = [PUBLIC, PRIVATE, PRIVATE], []
+
+    def connect(address, *_):
+        asked.append(address)
+        raise ConnectionRefusedError
+
+    monkeypatch.setenv(f"{scheme}_proxy", "http://10.0.0.1:3128")  # which would look the name up by itself
+    monkeypatch.setattr(pages.socket, "getaddrinfo", lambda *_, **__: looked.pop(0))
+    monkeypatch.setattr(pages.socket, "create_connection", connect)
+    with pytest.raises(urllib.error.URLError):
+        pages.ask(f"{scheme}://parks.example.org/")
+    assert asked == [("93.184.216.34", {"http": 80, "https": 443}[scheme])] and len(looked) == 2
 
 
 def test_the_words_of_a_page():
@@ -168,10 +189,10 @@ def test_which_places_are_due(out):
 def test_what_two_readings_agree_on():
     facts, asks = settle(FULL, FULL, TEXTS, TODAY)
     assert facts == [
-        {"kind": "walkers", "rule": "open", "quotes": [OPEN], "url": URL, "parts": [], "but": []},
-        {"kind": "dogs", "rule": "on a leash", "quotes": [LEASH], "url": RULES_URL, "parts": [], "but": []},
-        {"kind": "fees", "rule": "each car pays", "quotes": [FEE], "url": RULES_URL, "parts": [], "but": []},
-        {"kind": "hours", "rule": None, "quotes": [HOURS], "url": URL, "parts": [], "but": []},
+        {"kind": "walkers", "rule": "open", "quotes": [OPEN], "url": URL, "parts": [], "but": None},
+        {"kind": "dogs", "rule": "on a leash", "quotes": [LEASH], "url": RULES_URL, "parts": [], "but": None},
+        {"kind": "fees", "rule": "each car pays", "quotes": [FEE], "url": RULES_URL, "parts": [], "but": None},
+        {"kind": "hours", "rule": None, "quotes": [HOURS], "url": URL, "parts": [], "but": None},
     ]
     assert asks == []
 
@@ -190,10 +211,19 @@ def test_what_only_one_reading_says_of_the_whole_place_is_not_told(dogs):
 
 def test_another_rule_in_a_part_is_told_of():
     beach = FULL | {"dogs": [*FULL["dogs"], entry("No dogs on the beach.", 2, "no", everywhere=False)]}
-    assert [(f["parts"], f["but"]) for f in settle(FULL, beach, TEXTS, TODAY)[0]] == [([], []), (["no"], []), ([], []), ([], [])]
-    assert settle(beach, beach, TEXTS, TODAY)[0][1]["but"] == ["No dogs on the beach."]
+    assert [(f["parts"], f["but"]) for f in settle(FULL, beach, TEXTS, TODAY)[0]] == [([], None), (["no"], None), ([], None), ([], None)]
+    assert settle(beach, beach, TEXTS, TODAY)[0][1]["but"] == {"quote": "No dogs on the beach.", "url": RULES_URL}
     both = FULL | {"dogs": [entry(LEASH, 2, "on a leash", False), entry("No dogs on the beach.", 2, "no", False)]}
     assert "dogs" not in [f["kind"] for f in settle(both, both, TEXTS, TODAY)[0]]
+
+
+def test_two_readings_can_take_other_words_for_where_dogs_are_not_allowed():
+    """Both have such a part, and each quote is on its page. The one on the page of the rule is taken, else its own address goes with it."""
+    trails, beach = ([*FULL["dogs"], entry(quote, page, "no", everywhere=False)] for page, quote in ((1, "No dogs on nature trails."), (2, "No dogs on the beach.")))
+    [but] = [f["but"] for f in settle(FULL | {"dogs": trails}, FULL | {"dogs": beach}, TEXTS, TODAY)[0] if f["kind"] == "dogs"]
+    assert but == {"quote": "No dogs on the beach.", "url": RULES_URL}
+    [but] = [f["but"] for f in settle(FULL | {"dogs": trails}, FULL | {"dogs": trails}, TEXTS, TODAY)[0] if f["kind"] == "dogs"]
+    assert but == {"quote": "No dogs on nature trails.", "url": URL}
 
 
 def test_a_quote_has_to_be_on_its_page_and_the_page_official():
@@ -285,6 +315,24 @@ def test_a_closure_is_a_question_and_never_a_remark():
     assert settle(golf, golf, TEXTS, TODAY)[1] == []
 
 
+def test_a_place_that_is_closed_for_a_while_is_never_told_as_its_rule():
+    quote = "The entire preserve is closed for bridge repairs."
+    for rule in ("not open", "with permission"):
+        shut = answer(walkers=[entry(quote, rule=rule)], closures=[entry(quote, what="all")])
+        facts, asks = settle(shut, shut, [{"url": URL, "text": quote}], TODAY)
+        assert facts == [] and asks == [f"It is {rule}: {quote} ({URL})", f"It may be closed: {quote} ({URL})"]
+    always = answer(walkers=[entry("The preserve is not open to the public.", rule="not open")])
+    facts, [question] = settle(always, always, TEXTS, TODAY)
+    assert facts == [] and question.startswith("It is not open: ")
+    half = answer(walkers=[entry("Our trails are open. The bridge is closed until May.", rule="open")])
+    assert settle(half, half, TEXTS, TODAY)[0] == []
+
+
+def test_no_telephone_number_is_written_down():
+    shut = FULL | {"closures": [entry("The bridge is closed. Updates at 906-555-0100.", what="bridge")]}
+    assert settle(shut, shut, TEXTS, TODAY)[1] == [f"It may be closed: The bridge is closed. Updates at [number]. ({URL})"]
+
+
 def test_a_place_that_is_not_for_everybody_is_told_and_asked_about():
     texts = [{"url": URL, "text": "The trails are open to members only."}]
     members = answer(walkers=[entry("The trails are open to members only.", rule="members only")])
@@ -296,7 +344,7 @@ def test_a_place_that_is_not_for_everybody_is_told_and_asked_about():
 
 
 def fact(**more):
-    return {"kind": "dogs", "rule": "on a leash", "quotes": [LEASH], "url": RULES_URL, "parts": [], "but": []} | more
+    return {"kind": "dogs", "rule": "on a leash", "quotes": [LEASH], "url": RULES_URL, "parts": [], "but": None} | more
 
 
 def nobody(*_):
@@ -362,6 +410,13 @@ def test_a_rule_is_gone_with_its_quote_also_when_nothing_can_be_read(out, monkey
     assert "::warning title=The pages of a place were not read::way/7" in capsys.readouterr().out
 
 
+def test_a_rule_is_gone_with_the_quote_of_its_exception():
+    beach = fact(parts=["no"], but={"quote": "No dogs on the beach.", "url": RULES_URL})
+    assert page_reader.without_gone(known(facts=[beach]), TEXTS)["facts"] == [beach]
+    assert page_reader.without_gone(known(facts=[beach]), [TEXTS[0], TEXTS[1] | {"text": LEASH}])["facts"] == []
+    assert page_reader.without_gone(known(facts=[beach | {"but": beach["but"] | {"url": URL}}]), TEXTS)["facts"] == []
+
+
 def test_the_website_in_openstreetmap_is_taken_when_a_search_finds_none(monkeypatch):
     monkeypatch.setattr(page_reader, "reply_to", lambda *_: {"right_place": False, "pages": ["https://other.example.org/"]})
     assert page_reader._search(PLACE | {"website": "www.example.org/pine"}, "sk", None) == ["https://www.example.org/pine"]
@@ -385,6 +440,22 @@ def test_a_search_is_paid_for_with_its_results(monkeypatch):
 
 def test_both_readers_together_stay_within_a_hundred_dollars():
     assert reader.LIMIT + page_reader.LIMIT == 100
+
+
+def test_a_run_that_is_lost_with_its_machine_stays_paid_for(out, tmp_path, monkeypatch):
+    path, now = tmp_path / "pages.json", f"{datetime.now(UTC):%Y-%m}"
+    spent = lambda: json.loads(path.read_text())["spent"]  # noqa: E731
+    path.write_text(json.dumps({"format": 1, "spent": {now: 65.0}, "places": {}}))
+    assert page_reader.main("reserve", out, path) == 0 and spent() == {now: 75.0}
+    lost = path.read_bytes()  # this copy is kept before the key is there
+    monkeypatch.setattr(page_reader, "BEGIN", date.max)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk")
+    (tmp_path / "loaded").mkdir()
+    assert page_reader.main("read", out, path, tmp_path / "loaded") == 0 and spent() == {now: 65.0}
+    assert "held" not in json.loads(path.read_text())
+    path.write_bytes(lost)
+    assert page_reader.main("reserve", out, path) == 0 and spent() == {now: 80.0}
+    assert page_reader.main("read", out, path, tmp_path / "loaded") == 0 and spent() == {now: 75.0}
 
 
 def test_the_steps_from_the_build_to_the_file(out, tmp_path, monkeypatch, capsys):
@@ -451,7 +522,7 @@ def test_the_remarks_have_a_quote_an_address_and_a_day(tmp_path):
     some = [fact(kind="walkers", rule="open", quotes=[OPEN], url=URL), fact(parts=["without a leash"]), fact(kind="hours", rule=None, quotes=['Summer "late" 9 p.m.', "Winter 5 p.m."], url=URL)]
     found = made(tmp_path, some)
     assert found.says(found.of(trail(100, 900))) == [
-        f'Dogs must be on a leash in Pine Park: "{LEASH}" Other rules hold in a part of it or for some visitors. An AI read this on December 30, 2026: {RULES_URL}',
+        f'Dogs must be on a leash in Pine Park: "{LEASH}" Other rules may hold in a part of it or for some visitors. An AI read this on December 30, 2026: {RULES_URL}',
         f"Hours of Pine Park: \"Summer 'late' 9 p.m.\", \"Winter 5 p.m.\" An AI read this on December 30, 2026: {URL}",
         f'Pine Park is open to walkers: "{OPEN}" An AI read this on December 30, 2026: {URL}',
     ]
@@ -460,13 +531,14 @@ def test_the_remarks_have_a_quote_an_address_and_a_day(tmp_path):
 
 
 def test_where_a_leash_is_not_enough_the_remark_says_so(tmp_path):
-    for but, words in (["No dogs on the beach."], 'But not everywhere: "No dogs on the beach."'), ([], "Some parts of it do not allow dogs."):
+    beach, told = {"quote": "No dogs on the beach.", "url": RULES_URL}, 'But not everywhere: "No dogs on the beach."'
+    for but, words in (beach, told), (beach | {"url": URL}, f"{told} ({URL})"), (None, "Other rules may hold in a part of it or for some visitors."):
         found = made(tmp_path, [fact(parts=["no", "without a leash"], but=but)])
         assert found.says(found.of(trail(100, 900)))[0].startswith(f'Dogs must be on a leash in Pine Park: "{LEASH}" {words} An AI')
 
 
 def test_every_rule_has_words():
-    assert set(places.SAYS) == {(kind, rule) for kind, rules in page_reader.RULES.items() for rule in rules} | {("hours", None)}
+    assert set(places.SAYS) == {(kind, rule) for kind, rules in page_reader.RULES.items() for rule in rules} - {("walkers", "not open")} | {("hours", None)}
     assert set(page_reader.SPEAKS) == {rule for rules in page_reader.RULES.values() for rule in rules} | {"hours"}
 
 

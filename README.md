@@ -456,7 +456,7 @@ build on `main`, the job `read` of the daily check gives those that are new or h
 - A paper that has changed is read again. Until then its old reading does not count.
 - `readings.json` in the release `readings` has all of it, with the quotes. It is not a part of the hiking data.
 - The part of a paper that names people to call is not sent, and telephone numbers are taken out. A quote that speaks of calling or contacting somebody is not published.
-- It stops before a month costs more than $20 (`LIMIT`) or a run more than $10 (`RUN`), and writes down what a request can cost before it is sent. A paper costs
+- It stops before a month costs more than $20 (`LIMIT`) or a run more than $10 (`RUN`), and writes down what a run and each request can cost before it begins. A paper costs
   about 3 cents, and only new ones are read.
 - Closures, dates and the app never wait for it. While it does not work, an issue labelled `papers-failing` is open.
 
@@ -479,11 +479,11 @@ Each daily check on `main` does the next part of this, after everything else is 
 - The job `load_places` loads these pages, one a second from each server, as its robots.txt allows. It opens files from anywhere, so it has no key and cannot write.
 - The model reads them twice, apart, and fills in a form with words from a list, page numbers and quotes. Code looks for each quote on its page, letter for letter, and
   whether it speaks of dogs, of money or of hours at all. Code writes the remark.
-- Only a rule for the whole park that both readings give is told. That other rules hold in a part of it, or for some visitors, is mentioned without them. But where dogs
-  are not allowed in a part, the remark says so, with the quote if both readings chose the same.
+- Only a rule for the whole park that both readings give is told. That other rules may hold in a part of it, or for some visitors, is only hinted at. But when both
+  found a part where dogs are not allowed, a quote of that follows.
 - Hours are told in the words of the page. They are left out when they are only for now, or when two pages differ.
-- An old notice of a closure can stay on a page for years. So a closure is never told. An issue labelled `official-pages` asks a person, also about a park that is not open to
-  everyone. This is no watch for closures: the pages are only read again as below.
+- An old notice of a closure can stay on a page for years. So a closure is never told, nor that a park is not open at all. An issue labelled
+  `official-pages` asks a person about both, and about a park for members or by permission. This is no watch for closures: the pages are only read again as below.
 - Every month or so code looks whether the quotes are still on their pages. When one is gone, its remark is gone too, and the pages are read again. All are searched for and read
   anew after a year. What nobody could look at for 90 days is left out.
 - `pages.json` in the release `readings` has all of it. It is not a part of the hiking data.

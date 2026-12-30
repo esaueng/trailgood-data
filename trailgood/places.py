@@ -30,7 +30,6 @@ _COUNTY = re.compile(r"(?i)county|city|township|village|metropark")
 SAYS = {
     ("walkers", "with permission"): "{} is open only with permission",
     ("walkers", "members only"): "{} is open only to members",
-    ("walkers", "not open"): "{} is not open to the public",
     ("dogs", "no"): "No dogs in {}",
     ("dogs", "on a leash"): "Dogs must be on a leash in {}",
     ("dogs", "allowed"): "Dogs are allowed in {}",
@@ -59,8 +58,10 @@ def _read(state: dict) -> dict[str, dict]:
     found = {}
     for number, place in state["places"].items():
         for f in place["facts"]:
-            if (f["kind"], f["rule"]) not in SAYS or not f["quotes"] or not all(isinstance(q, str) and q.isprintable() for q in (*f["quotes"], *f["but"], *f["parts"])) or not fits(f["url"]):
+            if (f["kind"], f["rule"]) not in SAYS or not f["quotes"] or not all(isinstance(q, str) and q.isprintable() for q in (*f["quotes"], *f["parts"])) or not fits(f["url"]):
                 raise ValueError(f"what was read of {number} is not like the others")
+            if f["but"] and not (f["but"]["quote"].isprintable() and fits(f["but"]["url"])):
+                raise ValueError(f"where dogs are not allowed in {number} is not like the others")
         if place["facts"]:
             found[number] = {"facts": place["facts"], "read": date.fromisoformat(place["read"] or place["checked"]), "checked": date.fromisoformat(place["checked"])}
     return found
@@ -110,9 +111,10 @@ class Places:
         for f in sorted(known["facts"], key=lambda f: order.index((f["kind"], f["rule"]))):
             if limited and f["rule"] == "open":
                 continue
-            parts = f" Other {'hours hold in a part of it' if f['kind'] == 'hours' else 'rules hold in a part of it or for some visitors'}." if f["parts"] else ""
-            if f["kind"] == "dogs" and "no" in f["parts"]:  # a leash is not enough there
-                parts = f" But not everywhere: {_quoted(*f['but'])}" if f["but"] else " Some parts of it do not allow dogs."
+            # That one of the readings found more is no fact, so the remark only says that there may be more.
+            parts = f" Other {'hours may hold in a part of it' if f['kind'] == 'hours' else 'rules may hold in a part of it or for some visitors'}." if f["parts"] else ""
+            if but := f["but"]:  # a leash is not enough there
+                parts = f" But not everywhere: {_quoted(but['quote'])}" + f" ({but['url']})" * (but["url"] != f["url"])
             text.append(f"{SAYS[f['kind'], f['rule']].format(named(place['tags']))}: {_quoted(*f['quotes'])}{parts} An AI read this on {_day(known['read'].isoformat())}: {f['url']}")
         return text
 
