@@ -13,8 +13,8 @@ themselves.
 
 | Of 3,420 hikes | Hikes |
 |---|---|
-| Checked by a person | 60 |
-| Two sources agree | 640 |
+| Checked by a person | 82 |
+| Two sources agree | 618 |
 | Nothing disagrees, but nothing confirms it | 2,677 |
 | Something disagrees, needs review | 43 |
 
@@ -59,7 +59,7 @@ nobody tells us.
 
 ## 2. Check the hikes people walk most
 
-- [ ] 100 hikes checked by a person, with some in every region. Now it is 60. Only Isle Royale has none. Two sources
+- [ ] 100 hikes checked by a person, with some in every region. Now it is 82. Only Isle Royale has none. Two sources
       agree on four of its hikes, but the park is closed until April 15, and a review ends when the access changes. So they
       wait until it is open.
 
