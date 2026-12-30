@@ -47,7 +47,7 @@ SAYS = {
 
 _TO = r" ?(?:-to-|-|\bto\b|\buntil\b|\btill\b|\bthrough\b) ?"
 _CLOCK = r"\b(?:\d{1,2}(?::[0-5]\d)? ?[ap]m|noon|midnight|dawn|dusk|sunrise|sunset|dark)\b"
-_DATE = rf"\b(?:(?:{'|'.join(m[:3].lower() + (f'(?:{m[3:]})?' if m[3:] else '') for m in MONTHS)}|sept)\b\.?(?: \d{{1,2}}(?:st|nd|rd|th)?\b)?|(?:memorial|labor) day\b)"
+_DATE = rf"\b(?:(?:{'|'.join(m[:3].lower() + (f'(?:{m[3:]})?' if m[3:] else '') for m in MONTHS)}|sept)\b\.?(?: \d{{1,2}}(?:st|nd|rd|th)?\b(?!:\d| ?[ap]m))?|(?:memorial|labor) day\b)"
 _DAY = r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weekdays|weekends)\b"
 _HOURS = re.compile(
     rf"(?P<season>{_DATE}{_TO}{_DATE}|\b(?:spring|summer|fall|autumn|winter)\b)|(?P<days>{_DAY}(?:{_TO}{_DAY})?)"
@@ -65,15 +65,21 @@ _BARRED = {
     "in picnic shelters": r"(?:picnic )?(?:shelters?|pavilions?)",
     "on golf courses": r"golf courses?",
 }
-_PARTS = re.compile("|".join(rf"(?P<p{i}>\b(?:{words})\b)" for i, words in enumerate(_BARRED.values())))
 _BAN = re.compile(r"(?i)\bno (?:(?:dogs?|pets?|animals?|other|or|and|are) )+(?:allowed\b|permitted\b)?|\bnot (?:be )?(?:allowed|permitted)\b|\bprohibited\b")
+_WHERE = r"(?:(?:in|on|at|or|the|any|our) )*"
+_PART = rf"\b(?:{'|'.join(_BARRED.values())})\b"
+# What is left after the ban: only parts, one beside the other. "Shelters on the beach" and "beaches are for dogs" are something else.
+_LIST = re.compile(rf"(?:(?:other|dogs?|pets?|animals?|or|and|are|is) )*{_WHERE}{_PART}(?:(?:,|,? (?:or|and)) {_WHERE}{_PART})*(?: at any time)? ?[.!]?")
 # Words that change nothing of what the others say. With any other word, such as "except" or "closed", code does not know what a quote says.
 _COMMON = set("a all and are at each every for in is of on or our the".split())
-_AROUND_HOURS = _COMMON | set("activities approved area areas daily day days enter free from grounds hours lakeshore open outdoor park parks preserve public refuge round to trails use viewing visitors year".split())
-_AROUND_PRICE = _COMMON | set("admission annual boat car cars daily day entrance entry fee fees park pass passes per permit permits vehicle vehicles".split())
-_AROUND_PARTS = _COMMON | set("animals any dog dogs park pet pets time".split())
-_ALL_PARKS = re.compile(r"(?i)\ball (?:\w+ ){0,3}parks\b|\b(?:7|seven|365) days (?:a|per) (?:week|year)\b")
+_AROUND_HOURS = _COMMON | set("daily day days from grounds hours lakeshore open park parks preserve public refuge round to trails visitors year".split())
+_AROUND_PRICE = _COMMON | set("admission annual car cars daily day entrance entry fee fees park pass passes per permit permits vehicle vehicles".split())
+# Whole phrases that change nothing either, though a word of them could: "viewing areas" after the trails, but not alone.
+_OF_ALL = re.compile(r"(?i)\ball (?:(?:\w+ ){0,2}(?:township|county|city|village) )?parks\b|\b(?:7|seven|365) days (?:a|per) (?:week|year)\b|(?<=trails), and viewing areas\b|\bare free to enter and\b")
+_OR_BOATS = re.compile(r"(?i)(?<=vehicle) or boat\b")
 _NOT_DOGS = re.compile(r"(?i)(?:,| and|, and) (?:bicycles|bikes|horses|running)\b")
+_ONLY_FOR = re.compile(r"(?i)\bfor (?:all )?approved (?:outdoor )?activities\b")
+_A_DAY = re.compile(r"(?i)\$ ?[\d.]+ (?:(?:per|a|each) (?:vehicle|car) )?(?:daily|(?:per|a|each) day)\b|\bdaily (?:(?!or\b|and\b|annual\b)\w+ )*(?:(?!annual)\w+: ?)?\$ ?[\d.]+(?![\d.]| ?annual)")
 
 
 def fetch(cache_folder: Path) -> None:
@@ -111,10 +117,13 @@ def refuses(tags: dict) -> bool:
     return bool(_STATE.search(own)) or bool(_NAMES.search(tags["name"]) and not _COUNTY.search(f"{tags['name']} {own}"))
 
 
+def _simple(quote: str) -> str:
+    return " ".join(re.sub(r"[\u2010-\u2015]", "-", quote.lower()).split())
+
+
 def _found(what: re.Pattern, quote: str, around: set[str]) -> list[re.Match]:
     """All that `what` finds in a quote. Nothing when there is any word or sign beside it that is not in `around`."""
-    said = re.sub(r"[\u2010-\u2015]", "-", quote.lower())
-    said = re.sub(r"(\d):00\b", r"\1", re.sub(r"\b([ap])\. ?m\b\.?", r"\1m", said))
+    said = re.sub(r"(\d):00\b", r"\1", re.sub(r"\b([ap])\. ?m\b\.?", r"\1m", _simple(quote)))
     beside = set(re.findall(r"[^\W_]+|[^\w\s.,:;!()-]", what.sub(" ", said)))
     return [] if beside - around else list(what.finditer(said))
 
@@ -130,11 +139,14 @@ def _spelled(words: str) -> str:
 
 def hours(quotes: list[str], name: str = "") -> str | None:
     """The hours that quotes give, in our own words. None unless they give one time for each part of the year and of the week."""
-    text, around = {}, _AROUND_HOURS | set(re.findall(r"\w+", name.lower()))
+    text, words, only = {}, name.split(), any(_ONLY_FOR.search(q) for q in quotes)
     for quote in quotes:
+        quote = _ONLY_FOR.sub("", _OF_ALL.sub("", quote))
+        for n in range(len(words), min(len(words), 2) - 1, -1):  # "Spring Lake Park" is no season, and "Pine Center hours" may be those of a building
+            quote = re.sub(rf"(?i)\b{re.escape(' '.join(words[:n]))}(?!\w)", "", quote)
         season = days = ""
         waits = True  # for a time
-        for m in _found(_HOURS, _ALL_PARKS.sub("", quote), around):
+        for m in _found(_HOURS, quote, _AROUND_HOURS):
             if m["season"] or m["days"]:
                 if waits and (days or (season and m["season"])):
                     return None
@@ -149,22 +161,23 @@ def hours(quotes: list[str], name: str = "") -> str | None:
             return None
     if any(len(some) > 1 and "" in some for some in (text, *text.values())):
         return None
-    return "; ".join(f"{season}{':' * (' to ' in season)} " * bool(season) + ", ".join(f"{days} {told}".strip() for days, told in some.items()) for season, some in text.items())
+    return "; ".join(f"{season}{':' * (' to ' in season)} " * bool(season) + ", ".join(f"{days} {told}".strip() for days, told in some.items()) for season, some in text.items()) + ", for approved activities" * only
 
 
 def price(quote: str) -> str | None:
     """What a car pays for a day, when a quote gives that and no other price."""
-    found = _found(_PRICE, quote, _AROUND_PRICE)
-    return f"${found[0]['dollars'].removesuffix('.00')}" if len(found) == 1 and re.search(r"(?i)\bdaily\b|\b(?:a|per|each) day\b", quote) else None
+    found = _found(_PRICE, _OR_BOATS.sub("", quote), _AROUND_PRICE)
+    return f"${found[0]['dollars'].removesuffix('.00')}" if len(found) == 1 and _A_DAY.search(quote) else None
 
 
 def barred(quote: str) -> str | None:
-    """The parts of a place that a quote bars dogs from: "on beaches or in buildings"."""
-    words, (rest, bans) = list(_BARRED), _BAN.subn(" ", _NOT_DOGS.sub("", quote))
-    if bans != 1:
+    """The parts of a place that a quote bars dogs from: "on beaches or in buildings". None unless it is one ban and only names parts."""
+    rest, bans = _BAN.subn(" ", _NOT_DOGS.sub("", quote))
+    if bans != 1 or not _LIST.fullmatch(rest := _simple(rest)):
         return None
-    found = list(dict.fromkeys(words[int(m.lastgroup[1:])] for m in _found(_PARTS, rest, _AROUND_PARTS)))
-    return " or ".join(x for x in (", ".join(found[:-1]), found[-1]) if x) if found else None
+    where = {m.start(): told for told, words in reversed(_BARRED.items()) for m in re.finditer(rf"\b(?:{words})\b", rest)}
+    found = list(dict.fromkeys(told for _, told in sorted(where.items())))
+    return " or ".join(x for x in (", ".join(found[:-1]), found[-1]) if x)
 
 
 class Places:

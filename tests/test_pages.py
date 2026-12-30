@@ -592,8 +592,15 @@ def test_where_a_leash_is_not_enough_the_remark_says_so(tmp_path):
         (["Parks are free to enter and are open from 8 a.m. to 8 p.m. or dusk, whichever comes first, every day."], "8 am to 8 pm, or to dusk if that is earlier"),
         (["Nov. 1st - March 31: 7am-8pm", "April 1 - October 31: Weekdays: 6 a.m. - 10 p.m. Weekends: 6 a.m. - 11 p.m."], "November 1 to March 31: 7 am to 8 pm; April 1 to October 31: weekdays 6 am to 10 pm, weekends 6 am to 11 pm"),
         (["Memorial Day through Labor Day 8 am - 9 pm"], "Memorial Day to Labor Day: 8 am to 9 pm"),
+        (["Open October - April 8 am - 5 pm"], "October to April: 8 am to 5 pm"),
         (["Monday - Friday: 8 am - noon"], "Monday to Friday 8 am to noon"),
+        (["The refuge is open daily from dawn to dusk for all approved outdoor activities."], "dawn to dusk, for approved activities"),
+        (["Park open 24 hours a day for approved activities."], "open 24 hours a day, for approved activities"),
         # What is not all told would be wrong, so none of it is.
+        (["Viewing areas are open 24 hours a day"], None),
+        (["Day use area: 6 am - 10 pm"], None),
+        (["Free daily from 8 am to 10 am"], None),
+        (["Marsh Center: 8 am to 5 pm"], None),
         (["Open dawn to dusk except on holidays"], None),
         (["Closed from dusk to dawn"], None),
         (["The park is not open from dusk to dawn"], None),
@@ -615,7 +622,14 @@ def test_where_a_leash_is_not_enough_the_remark_says_so(tmp_path):
     ],
 )
 def test_hours_in_our_own_words(quotes, told):
-    assert places.hours(quotes, "Pine Marsh") == told
+    assert places.hours(quotes, "Pine Marsh Preserve") == told
+
+
+@pytest.mark.parametrize("quote", ["Spring Lake Park is open year-round from dawn to dusk.", "Spring Lake is open from dawn to dusk", "Park hours: dawn to dusk"])
+def test_a_name_is_neither_a_season_nor_a_time(quote):
+    assert places.hours([quote], "Spring Lake Park") == "dawn to dusk"
+    assert places.hours([quote.replace("Spring", "Sunset")], "Sunset Lake Park") == "dawn to dusk"
+    assert places.hours(["Spring: 8 am - 5 pm"], "Spring Lake Park") == "spring 8 am to 5 pm"
 
 
 @pytest.mark.parametrize(
@@ -624,6 +638,14 @@ def test_hours_in_our_own_words(quotes, told):
         ("Park Fees: $10 Daily or Annual Vehicle Pass", "$10"),
         ("Daily Permits are $6.00 per vehicle", "$6"),
         ("$7.50 per car per day", "$7.50"),
+        ("Park Fees: $10 Daily Vehicle or Boat Pass OR Annual Passes", "$10"),
+        ("Daily vehicle pass: $9", "$9"),
+        ("Daily vehicle passes or $35 annual vehicle passes.", None),
+        ("Daily $35 annual pass", None),
+        ("Annual vehicle pass $35, daily pass", None),
+        ("Boat permit: $5 daily", None),
+        ("Daily or annual vehicle passes: $35", None),
+        ("Vehicles daily annual: $35", None),
         ("Vehicle permit: $30", None),
         ("Private Vehicle $25.00 This pass is for seven days", None),
         ("$5 daily, $30 annual", None),
@@ -652,6 +674,12 @@ def test_what_a_car_pays_for_a_day(quote, told):
         ("No dogs on beaches, allowed in buildings", None),
         ("No dogs on beaches. Dogs are not allowed in buildings", None),
         ("No dogs running on beaches", None),
+        ("Dogs are not permitted in picnic shelters on the beach.", None),
+        ("Dogs on the beach are not allowed in buildings", None),
+        ("No dogs in buildings, beaches are for dogs", None),
+        ("No dogs in buildings. Dogs on beaches", None),
+        ("No dogs in the park on beaches", None),
+        ("Dogs are not permitted in picnic shelters or on the beach.", "in picnic shelters or on beaches"),
         ("No dogs", None),
     ],
 )
