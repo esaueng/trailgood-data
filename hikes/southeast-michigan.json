@@ -21,7 +21,7 @@
     {"id": "baker-woods-preserve-trails", "name": "Baker Woods Preserve trails", "place": "Washtenaw County", "park": "way/664493700"},
     {"id": "bald-eagle-trail", "name": "Bald Eagle Trail", "place": "Crosswinds Marsh Preserve", "osm": ["Bald Eagle Trail"], "near": [-83.4511, 42.092, 0.9]},
     {"id": "bald-mountain-state-recreation-area-trails", "name": "Bald Mountain State Recreation Area trails", "place": "Oakland County", "park": "relation/9088456"},
-    {"id": "bald-mountain-white-and-blue-loop", "name": "White and Blue Loop", "place": "Bald Mountain Recreation Area", "through": [[-83.197285, 42.783253], [-83.211044, 42.785019], [-83.214629, 42.780658], [-83.212446, 42.777437], [-83.21222, 42.777308], [-83.197248, 42.78314], [-83.197285, 42.783253]], "miles": 3.31},
+    {"id": "bald-mountain-white-and-blue-loop", "name": "White and Blue Loop", "place": "Bald Mountain Recreation Area", "through": [[-83.197285, 42.783253], [-83.211044, 42.785019], [-83.214629, 42.780658], [-83.214894, 42.776516], [-83.197248, 42.78314], [-83.197285, 42.783253]], "miles": 3.4},
     {"id": "balduck-memorial-park-trails", "name": "Balduck Memorial Park trails", "place": "Wayne County", "park": "relation/8032709"},
     {"id": "barber-memorial-park-trails", "name": "Barber Memorial Park trails", "place": "Genesee County", "park": "way/585720546"},
     {"id": "barton-argo-loop-trail", "name": "Barton-Argo Loop Trail", "place": "Argo Park & Nature Area", "osm": ["Barton-Argo Loop Trail"], "near": [-83.743, 42.2983, 0.9]},
