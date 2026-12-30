@@ -480,7 +480,7 @@ Each daily check on `main` does the next part of this, after everything else is 
 - The model reads them twice, apart, and fills in a form with words from a list, page numbers and quotes. Code looks for each quote on its page, letter for letter, and
   whether it speaks of dogs, of money or of hours at all. Code writes the remark.
 - Only a rule for the whole park that both readings give is told. That other rules may hold in a part of it, or for some visitors, is only hinted at. But when both
-  found a part where dogs are not allowed, a quote of that follows.
+  took the same words for a part where dogs are not allowed, these follow.
 - Hours are told in the words of the page. They are left out when they are only for now, or when two pages differ.
 - An old notice of a closure can stay on a page for years. So a closure is never told, nor that a park is not open at all. An issue labelled
   `official-pages` asks a person about both, and about a park for members or by permission. This is no watch for closures: the pages are only read again as below.

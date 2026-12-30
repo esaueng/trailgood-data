@@ -206,10 +206,15 @@ def reserve(state: dict, month: str, limit: float) -> None:
     spent[month] = round(spent.get(month, 0) + state["held"]["cost"], 6)
 
 
-def release(state: dict) -> None:
-    """From here on the run writes down each request."""
-    if held := state.pop("held", None):
+def release(state: dict, month: str) -> bool:
+    """From here on the run writes down each request. False when another month has begun, for which nothing was reserved."""
+    held = state.pop("held", None)
+    if held:
         state["spent"][held["month"]] = round(state["spent"][held["month"]] - held["cost"], 6)
+    if held and held["month"] != month:
+        print(f"Another month has begun since the money for {held['month']} was reserved. The next run reads the rest.")
+        return False
+    return True
 
 
 def write(path: Path, state: dict) -> None:
@@ -377,8 +382,10 @@ def main(what: str, out: Path, *paths: Path) -> int:
         reserve(readings, f"{now:%Y-%m}", LIMIT)
         keep()
         return 0
-    release(readings)
+    ready = release(readings, f"{now:%Y-%m}")
     keep()
+    if not ready:
+        return 0
     key = os.environ["OPENAI_API_KEY"].strip()
     purse = Purse(readings["spent"], f"{now:%Y-%m}", keep)
     texts = {n: (folder[0] / f"{n}.txt").read_text() for n in unread(sales, readings["sales"]) if (folder[0] / f"{n}.txt").exists()}

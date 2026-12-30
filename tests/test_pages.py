@@ -218,12 +218,17 @@ def test_another_rule_in_a_part_is_told_of():
 
 
 def test_two_readings_can_take_other_words_for_where_dogs_are_not_allowed():
-    """Both have such a part, and each quote is on its page. The one on the page of the rule is taken, else its own address goes with it."""
-    trails, beach = ([*FULL["dogs"], entry(quote, page, "no", everywhere=False)] for page, quote in ((1, "No dogs on nature trails."), (2, "No dogs on the beach.")))
-    [but] = [f["but"] for f in settle(FULL | {"dogs": trails}, FULL | {"dogs": beach}, TEXTS, TODAY)[0] if f["kind"] == "dogs"]
-    assert but == {"quote": "No dogs on the beach.", "url": RULES_URL}
-    [but] = [f["but"] for f in settle(FULL | {"dogs": trails}, FULL | {"dogs": trails}, TEXTS, TODAY)[0] if f["kind"] == "dogs"]
-    assert but == {"quote": "No dogs on nature trails.", "url": URL}
+    """One can take more of them than the other. A quote on the page of the rule comes first, else its own address goes with it."""
+    trails, beach, more = ([*FULL["dogs"], entry(quote, page, "no", False)] for page, quote in ((1, "No dogs on nature trails."), (2, "No dogs on the beach."), (2, "Rules: No dogs on the beach.")))
+
+    def but(one, two):
+        [found] = [f for f in settle(FULL | {"dogs": one}, FULL | {"dogs": two}, TEXTS, TODAY)[0] if f["kind"] == "dogs"]
+        assert found["parts"] == ["no"]
+        return found["but"]
+
+    assert but(beach, more) == but(more, beach) == {"quote": "Rules: No dogs on the beach.", "url": RULES_URL}
+    assert but(trails, trails) == {"quote": "No dogs on nature trails.", "url": URL} and but([*trails, beach[-1]], [*beach, trails[-1]])["url"] == RULES_URL
+    assert but(trails, beach) is None  # each of them only one has found
 
 
 def test_a_quote_has_to_be_on_its_page_and_the_page_official():
@@ -321,6 +326,9 @@ def test_a_place_that_is_closed_for_a_while_is_never_told_as_its_rule():
         shut = answer(walkers=[entry(quote, rule=rule)], closures=[entry(quote, what="all")])
         facts, asks = settle(shut, shut, [{"url": URL, "text": quote}], TODAY)
         assert facts == [] and asks == [f"It is {rule}: {quote} ({URL})", f"It may be closed: {quote} ({URL})"]
+    week = answer(walkers=[entry("The preserve is closed on weekdays. Entry on weekends is by permission only.", rule="with permission")])
+    facts, [question] = settle(week, week, TEXTS, TODAY)
+    assert facts == [] and question.startswith("It is with permission: The preserve is closed on weekdays.")
     always = answer(walkers=[entry("The preserve is not open to the public.", rule="not open")])
     facts, [question] = settle(always, always, TEXTS, TODAY)
     assert facts == [] and question.startswith("It is not open: ")
@@ -328,9 +336,11 @@ def test_a_place_that_is_closed_for_a_while_is_never_told_as_its_rule():
     assert settle(half, half, TEXTS, TODAY)[0] == []
 
 
-def test_no_telephone_number_is_written_down():
-    shut = FULL | {"closures": [entry("The bridge is closed. Updates at 906-555-0100.", what="bridge")]}
+@pytest.mark.parametrize("number", ["906-555-0100", "9065550100", "(906) 555-0100", "906.555.0100", "906 555 0100", "906\u2013555\u20130100", "555-0100"])
+def test_no_telephone_number_is_written_down(number):
+    shut = FULL | {"closures": [entry(f"The bridge is closed. Updates at {number}.", what="bridge")]}
     assert settle(shut, shut, TEXTS, TODAY)[1] == [f"It may be closed: The bridge is closed. Updates at [number]. ({URL})"]
+    assert not quotable("no", f"No dogs. Rules at {number}.") and quotable("hours", "Open 2026-2027 from 8:00 a.m. to 10:00 p.m., 1,200 acres")
 
 
 def test_a_place_that_is_not_for_everybody_is_told_and_asked_about():

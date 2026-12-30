@@ -27,14 +27,14 @@ import re
 import sys
 import time
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 
 from .pages import AGAIN, FORMAT, RARELY, SOON, VERSION, YEAR, age, fits, later, start, unknown, wanted
-from .papers import MONTHS, PHONE
+from .papers import MONTHS
 from .reader import CALL, LONGEST, MODEL, PRICE, Purse, Unclear, _list, _object, release, reply_to, reserve, write
 
 LIMIT = 80.0  # dollars in a month. With that of reader.py it is $100
@@ -108,6 +108,8 @@ STRICT = {"no", "hours", *SHUT, *RULES["fees"]}  # where that would say too much
 _WAY = re.compile(r"\b(?:trails?|paths?|pathways?|bridges?|boardwalks?|loops?|walkways?|preserve|park is|grounds)\b", re.IGNORECASE)
 _NOT_WALKED = re.compile(r"\b(?:golf|sledding|fishing|ski|skiing|beach|pool|campground|restrooms?|dog area|dog park|playground|pavilion|shelter)\b", re.IGNORECASE)
 _YEARS = re.compile(r"\b(?:19|20)\d\d\b")
+_CLOSED = re.compile(r"\bclos(?:ed|es|ing|ures?)\b", re.IGNORECASE)
+PHONE = re.compile(r"\(?\b\d{3}\)?[ .\-\u2010-\u2015/]{0,3}\d{3}[ .\-\u2010-\u2015]{0,3}\d{4}\b|\b\d{3}[.\-\u2010-\u2015]\d{4}\b")
 _LINK = re.compile(r"https?:|www\.|\w\.(?:com|org|gov|net|us|edu)\b", re.IGNORECASE)
 
 
@@ -159,6 +161,17 @@ def _whole(answer: dict, kind: str) -> list[dict]:
     return [e for e in answer[kind] if e["everywhere"]]
 
 
+def _shared(one: Iterable[tuple[int, str]], two: Iterable[tuple[int, str]]) -> set[tuple[int, str]]:
+    """The quotes that both readings took from the same page. When one is a part of the other, the longer one, which says more."""
+    return {max(x, y, key=lambda z: len(z[1])) for x in one for y in two if x[0] == y[0] and (x[1] in y[1] or y[1] in x[1])}
+
+
+def _told(fact: dict) -> bool:
+    """Whether a rule can go to hikers. What may be a closure cannot: a person hears of it."""
+    words = " ".join(fact["quotes"])
+    return fact["rule"] != "not open" and not NOW.search(words) and not (fact["rule"] in SHUT and _CLOSED.search(words))
+
+
 def _rule(one: dict, two: dict, kind: str, urls: list[str]) -> dict | None:
     """The rule for the whole place that both readings give, when there is just one, with a quote. One that both took comes first, then the shortest."""
     rules = [{e["rule"] for e in _whole(a, kind)} for a in (one, two)]
@@ -172,12 +185,11 @@ def _rule(one: dict, two: dict, kind: str, urls: list[str]) -> dict | None:
         return None
     page, quote = min(said[0] & said[1] or said[0] | said[1], key=lambda x: (len(x[1]), x))
     parts = [[e for e in a[kind] if not e["everywhere"] and e["rule"] != rule] for a in (one, two)]
-    # Where a leash is not enough, when both readings have such a part. The same quote can be the one for the whole place.
-    barred = [{(e["page"], e["quote"]) for e in some if e["rule"] == "no" and e["quote"] != quote and quotable("no", e["quote"]) and not NOW.search(e["quote"])} for some in parts]
-    but = None
-    if all(barred):
-        there, words = min(barred[0] & barred[1] or barred[0] | barred[1], key=lambda x: (x[0] != page, -len(x[1]), x))
-        but = {"quote": words, "url": urls[there - 1]}
+    # Where a leash is not enough, when both readings took the same words for it, or one of them more. The same quote can be the one for the whole place.
+    barred = [[(e["page"], e["quote"]) for e in some if e["rule"] == "no" and e["quote"] != quote and quotable("no", e["quote"]) and not NOW.search(e["quote"])] for some in parts]
+    both = _shared(*barred)
+    there, words = min(both, key=lambda x: (x[0] != page, -len(x[1]), x)) if both else (page, "")
+    but = {"quote": words, "url": urls[there - 1]} if both else None
     return {"kind": kind, "rule": rule, "quotes": [quote], "url": urls[page - 1], "parts": sorted({e["rule"] for some in parts for e in some}), "but": but}
 
 
@@ -217,7 +229,7 @@ def settle(one: dict, two: dict, texts: list[dict], today: date) -> tuple[list[d
         if same and (not years or max(years) >= today.year):
             quote = "[left out, as it speaks of somebody to call]" if CALL.search(e["quote"]) else PHONE.sub("[number]", e["quote"])
             asks.append(f"It may be closed: {quote} ({urls[e['page'] - 1]})")
-    return [f for f in facts if f["rule"] != "not open" and not any(NOW.search(q) for q in f["quotes"])], list(dict.fromkeys(asks))
+    return [f for f in facts if _told(f)], list(dict.fromkeys(asks))
 
 
 def read(texts: list[dict], asks: Callable[[], dict], today: date) -> tuple[list[dict], list[str]]:
@@ -329,8 +341,10 @@ def main(what: str, out: Path, *paths: Path) -> int:
         reserve(state, f"{now:%Y-%m}", LIMIT)
         keep()
         return 0
-    release(state)
+    ready = release(state, f"{now:%Y-%m}")
     keep()
+    if not ready:
+        return 0
     key = os.environ["OPENAI_API_KEY"].strip()
     purse = Purse(state["spent"], f"{now:%Y-%m}", keep, LIMIT)
     loaded = [json.loads(f.read_text()) for f in sorted(folder[0].glob("*.json"))]
