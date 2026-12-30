@@ -61,6 +61,7 @@ _PRICE = re.compile(
     rf"(?: the)?{_PASS}:?(?: (?:is|are))?(?:{_SUM.format('first')}{_CAR} (?:daily|(?:per|a|each) day){_CAR}{_PASS}"
     rf"| daily{_PASS}:?(?: (?:is|are))?{_SUM.format('last')}{_CAR})(?: or annual{_PASS})?[.!]?"
 )
+_BOTH = re.compile(r"(?: park)?(?: fees?)?:? \$ ?[\d.]+ daily or annual (?:vehicle|car) (?:pass|permit)")  # where the car is named once for both
 _BARRED = {
     "in nature and farm areas": r"nature and farm areas",
     "on nature trails": r"nature trails?",
@@ -170,9 +171,11 @@ def hours(quotes: list[str], name: str = "") -> str | None:
 
 
 def price(quote: str) -> str | None:
-    """What a car pays for a day, when a quote gives that and no other price. It has to name the car, as "daily admission: $5" may be for each person."""
+    """What a car pays for a day, when a quote gives that and no other price. It has to name the car for that day, as "daily admission: $5" may be for each person."""
     m = _PRICE.fullmatch(" " + _simple(_OR_BOATS.sub("", quote)))
-    return f"${(m['first'] or m['last']).removesuffix('.00')}" if m and re.search(r"\b(?:vehicle|car)\b", m[0]) else None
+    if not m or not (re.search(r"\b(?:vehicle|car)\b", m[0].split(" or annual")[0]) or _BOTH.match(m[0])):
+        return None
+    return f"${(m['first'] or m['last']).removesuffix('.00')}"
 
 
 def barred(quote: str) -> str | None:
