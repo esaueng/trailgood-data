@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import pytest
 import shapely
 from made_up import line
 
-from trailgood import sources, timber
+from trailgood import papers, sources, timber
 from trailgood.geometry import to_metres
 from trailgood.timber import Timber, holds, lines_of, outcome, terms
 
@@ -231,6 +232,29 @@ def test_a_remark_by_hand_counts_for_its_sales_until_its_day(region):
     assert not holds(note | {"until": "2026-12-28"}, made)
     assert not holds(note | {"sales": ["32-017-26", "32-099-26"]}, made)  # its contract is closed
     assert holds(note, Timber(made.folder / "empty", BOX, NOW, None))  # without the map nobody knows
+
+
+def test_only_one_paper_is_open_at_a_time(monkeypatch):
+    """The build reads papers in several threads, and the library for them crashes when two are in it."""
+    inside, most = [], []
+
+    class Paper:
+        def __init__(self, _):
+            inside.append(self)
+            most.append(len(inside))
+
+        def __iter__(self):
+            time.sleep(0.01)
+            most.append(len(inside))
+            return iter(())
+
+        def close(self):
+            inside.remove(self)
+
+    monkeypatch.setattr(pytest.importorskip("pypdfium2"), "PdfDocument", Paper)
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(papers.text_of, [b""] * 8)) == [""] * 8
+    assert set(most) == {1}
 
 
 def test_the_terms_are_in_the_words_of_the_paper():
