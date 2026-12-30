@@ -6,14 +6,18 @@ downloads those that the AI has not read yet (reader.py), as text into FOLDER. `
 along hikes. When there is no file `READINGS`, it takes the published one. Only the standard library and pypdfium2.
 """
 
+import atexit
 import hashlib
 import json
 import re
 import sys
 import urllib.error
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from functools import cache
 from pathlib import Path
+from threading import Lock
 
 from . import sources
 
@@ -31,14 +35,26 @@ UNITS = re.compile(r"PAYMENT UNIT NUMBER PERCENT OF TOTAL SALE VALUE ((?:\d{1,3}
 PHONE = re.compile(r"\(?\b\d{3}\)?[ .-]{1,2}\d{3}[ .-]\d{4}\b")
 
 
+_PDF = Lock()  # pypdfium2 can only do one thing at a time. With two threads in it, the whole build crashes now and then
+
+
+@cache
+def _wait_at_the_end() -> None:
+    """The library ends with the program, which does not wait for its threads. What is registered last comes first, so this has to follow the import."""
+    weakref.finalize(_PDF, int)  # does nothing, but the first one of a program registers the end of them all, and papers have some
+    atexit.register(_PDF.acquire, timeout=10)
+
+
 def text_of(paper: bytes) -> str:
     import pypdfium2  # only this needs it
 
-    pdf = pypdfium2.PdfDocument(paper)
-    try:
-        return " ".join(" ".join(page.get_textpage().get_text_range() for page in pdf).split())
-    finally:
-        pdf.close()
+    with _PDF:
+        _wait_at_the_end()
+        pdf = pypdfium2.PdfDocument(paper)
+        try:
+            return " ".join(" ".join(page.get_textpage().get_text_range() for page in pdf).split())
+        finally:
+            pdf.close()
 
 
 def terms(text: str, sale: str) -> dict:
