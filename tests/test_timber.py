@@ -257,6 +257,35 @@ def test_only_one_paper_is_open_at_a_time(monkeypatch):
     assert set(most) == {1}
 
 
+def test_the_library_does_not_end_while_a_paper_is_open():
+    """The build does not wait for a thread that is late, and so it can end in the middle of a paper."""
+    pytest.importorskip("pypdfium2")
+    code = """
+import atexit, threading, time, pypdfium2
+from trailgood import papers
+
+begun = threading.Event()
+atexit.register(print, "the library ends")
+
+class Paper:
+    def __init__(self, _):
+        begun.set()
+
+    def __iter__(self):
+        time.sleep(0.3)
+        return iter(())
+
+    def close(self):
+        print("the paper is closed")
+
+pypdfium2.PdfDocument = Paper
+threading.Thread(target=papers.text_of, args=(b"",), daemon=True).start()
+begun.wait()
+"""
+    done = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parent.parent, capture_output=True, text=True, check=True, timeout=60)
+    assert done.stdout.splitlines() == ["the paper is closed", "the library ends"]
+
+
 def test_the_terms_are_in_the_words_of_the_paper():
     found = terms(PAPER, "32-003-24")
     quote = "Operations on the contract issued will terminate on 06/30/2028."
