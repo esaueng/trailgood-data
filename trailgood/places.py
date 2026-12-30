@@ -53,7 +53,14 @@ _HOURS = re.compile(
     rf"(?P<season>{_DATE}{_TO}{_DATE}|\b(?:spring|summer|fall|autumn|winter)\b)|(?P<days>{_DAY}(?:{_TO}{_DAY})?)"
     rf"|(?P<start>{_CLOCK}){_TO}(?P<end>{_CLOCK})(?:,? or (?P<earlier>dusk|dark|sunset),? whichever (?:comes|is) (?:first|earlier))?|(?P<always>\b24 hours(?: a day\b)?|\b24/7\b)"
 )
-_PRICE = re.compile(r"\$ ?(?P<dollars>\d+(?:\.\d\d)?)(?![\d.,]*\d)")
+_PASS = r"(?: (?:park|parks|vehicle|car|entry|entrance|admission|pass|passes|permit|permits|fee|fees))*"
+_CAR = r"(?: (?:per|a|each|for a|for each) (?:vehicle|car))?"
+_SUM = r" \$ ?(?P<{}>\d+(?:\.\d\d)?)"
+# The whole quote, so that the price of a year is never one of a day: "$10 daily or annual vehicle pass", "daily permits are $6 per vehicle".
+_PRICE = re.compile(
+    rf"(?: the)?{_PASS}:?(?: (?:is|are))?(?:{_SUM.format('first')}{_CAR} (?:daily|(?:per|a|each) day){_CAR}{_PASS}"
+    rf"| daily{_PASS}:?(?: (?:is|are))?{_SUM.format('last')}{_CAR})(?: or annual{_PASS})?[.!]?"
+)
 _BARRED = {
     "in nature and farm areas": r"nature and farm areas",
     "on nature trails": r"nature trails?",
@@ -73,13 +80,11 @@ _LIST = re.compile(rf"(?:(?:other|dogs?|pets?|animals?|or|and|are|is) )*{_WHERE}
 # Words that change nothing of what the others say. With any other word, such as "except" or "closed", code does not know what a quote says.
 _COMMON = set("a all and are at each every for in is of on or our the".split())
 _AROUND_HOURS = _COMMON | set("daily day days from grounds hours lakeshore open park parks preserve public refuge round to trails visitors year".split())
-_AROUND_PRICE = _COMMON | set("admission annual car cars daily day entrance entry fee fees park pass passes per permit permits vehicle vehicles".split())
 # Whole phrases that change nothing either, though a word of them could: "viewing areas" after the trails, but not alone.
 _OF_ALL = re.compile(r"(?i)\ball (?:(?:\w+ ){0,2}(?:township|county|city|village) )?parks\b|\b(?:7|seven|365) days (?:a|per) (?:week|year)\b|(?<=trails), and viewing areas\b|\bare free to enter and\b")
 _OR_BOATS = re.compile(r"(?i)(?<=vehicle) or boat\b")
 _NOT_DOGS = re.compile(r"(?i)(?:,| and|, and) (?:bicycles|bikes|horses|running)\b")
 _ONLY_FOR = re.compile(r"(?i)\bfor (?:all )?approved (?:outdoor )?activities\b")
-_A_DAY = re.compile(r"(?i)\$ ?[\d.]+ (?:(?:per|a|each) (?:vehicle|car) )?(?:daily|(?:per|a|each) day)\b|\bdaily (?:(?!or\b|and\b|annual\b)\w+ )*(?:(?!annual)\w+: ?)?\$ ?[\d.]+(?![\d.]| ?annual)")
 
 
 def fetch(cache_folder: Path) -> None:
@@ -166,8 +171,8 @@ def hours(quotes: list[str], name: str = "") -> str | None:
 
 def price(quote: str) -> str | None:
     """What a car pays for a day, when a quote gives that and no other price."""
-    found = _found(_PRICE, _OR_BOATS.sub("", quote), _AROUND_PRICE)
-    return f"${found[0]['dollars'].removesuffix('.00')}" if len(found) == 1 and _A_DAY.search(quote) else None
+    m = _PRICE.fullmatch(" " + _simple(_OR_BOATS.sub("", quote)))
+    return f"${(m['first'] or m['last']).removesuffix('.00')}" if m else None
 
 
 def barred(quote: str) -> str | None:
