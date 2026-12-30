@@ -112,6 +112,12 @@ jobs:
             .cache/timber
           key: timber-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: timber-
+      # What was read on the pages of parks. The last copy is for when the release does not answer.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/pages.json
+          key: rules-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: rules-
       # When one of them is down or slow, an older copy will do: closures must not wait for a base map. It takes 5 minutes.
       - id: refresh
         if: steps.slow.outputs.cache-hit != 'true'
@@ -420,6 +426,19 @@ jobs:
           python3 -m venv papers-venv
           papers-venv/bin/pip install --quiet --require-hashes --only-binary :all: -r papers.txt
           papers-venv/bin/python -m trailgood.papers out readings.json papers
+      # All that this run can spend is written down first. If the machine is lost, the next run finds this copy.
+      # Saving a cache can fail without a word, so it is looked up again. Without it nothing is read.
+      - run: python3 -m trailgood.reader reserve out readings.json
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: readings.json
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}-held
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: readings.json
+          key: readings-${{ github.run_id }}-${{ github.run_attempt }}-held
+          lookup-only: true
+          fail-on-cache-miss: true
       # The key is for this step alone, which needs only Python's standard library. The limits of the steps leave the job enough time
       # to keep what was spent and read, whatever hangs.
       - name: Read them
@@ -438,6 +457,108 @@ jobs:
           path: |
             readings.json
             out/*/timber.json
+          retention-days: 7
+
+  # The web pages of those who run the parks along hikes, for the job after this one. They come from anywhere, so this has no key
+  # and cannot write.
+  load_places:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: data
+          path: out
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages.json
+          key: pages-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pages-
+      - name: Load the pages that are due
+        timeout-minutes: 14
+        run: |
+          echo "pypdfium2==5.16.1 --hash=sha256:d0267f03985910f8e43e7b59047a8e89a26c64d842c7f30e3328f560edcb2f98" > pages.txt
+          python3 -m venv pages-venv
+          pages-venv/bin/pip install --quiet --require-hashes --only-binary :all: -r pages.txt
+          pages-venv/bin/python -m trailgood.pages out pages.json loaded
+      # None is due on many days.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loaded
+          path: loaded/*.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # An AI reads there who may walk, dogs, fees and hours, and searches for the pages of new places, which the next run loads. This
+  # job has the key of the AI, and cannot write to the repository. It installs nothing.
+  read_places:
+    needs: [build, load_places]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: ai
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 5
+        with:
+          name: data
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 2
+        with:
+          pattern: loaded
+          path: loaded
+          merge-multiple: true
+      # What was read and spent so far, also when it could not be published. Without a copy the published one is taken.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages.json
+          key: pages-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pages-
+      # As for the papers: all that this run can spend is kept first.
+      - run: python3 -m trailgood.page_reader reserve out pages.json
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages.json
+          key: pages-${{ github.run_id }}-${{ github.run_attempt }}-held
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages.json
+          key: pages-${{ github.run_id }}-${{ github.run_attempt }}-held
+          lookup-only: true
+          fail-on-cache-miss: true
+      # The key is for this step alone, which needs only Python's standard library.
+      - name: Read them
+        timeout-minutes: 18
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python3 -m trailgood.page_reader read out pages.json loaded
+      - if: always() && hashFiles('pages.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: pages.json
+          key: pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages
+          path: |
+            pages.json
+            out/*/places.json
           retention-days: 7
 
   # Installs nothing, and has no key.
@@ -492,6 +613,58 @@ jobs:
             gh issue close "$number" --comment "Working again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           done
 
+  # The same for the pages of parks.
+  publish_places:
+    needs: read_places
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pages
+          path: new
+      # Before publishing: if this fails, the next run finds the same questions again.
+      - name: Ask a person
+        run: |
+          mkdir before
+          # Only a release that does not exist yet may be skipped. Any other error stops here.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/readings" --jq '.assets[] | select(.state == "uploaded") | .name' > names.txt 2> error.txt; then
+            if grep -qxF pages.json names.txt; then gh release download readings --dir before -p pages.json; fi
+          elif ! grep -q "HTTP 404" error.txt; then
+            cat error.txt; exit 1
+          fi
+          python3 -m trailgood.page_reader questions new/out before/pages.json new/pages.json questions.md
+          if [ -f questions.md ]; then
+            gh label create official-pages --description "The page of a park needs a person" --color 1D76DB --force
+            # GitHub allows 65,536 characters.
+            head -c 60000 questions.md > body.md
+            gh issue create --title "Pages of parks to look at, $(date -u +%F)" --label official-pages --body-file body.md
+          fi
+      - name: Publish what was read
+        run: |
+          if cmp -s before/pages.json new/pages.json; then exit 0; fi
+          gh release view readings > /dev/null 2>&1 || gh release create readings --target "$GITHUB_SHA" --latest=false \
+            --title "What an AI read for the remarks" \
+            --notes "Not hiking data. The daily check uses it for remarks. See \"Logging\" and \"Rules of parks\" in the README."
+          gh release upload readings --clobber new/pages.json
+      - name: End the alarm about the pages
+        continue-on-error: true
+        run: |
+          open=$(gh issue list --label pages-failing --state open --json number --jq '.[].number')
+          for number in $open; do
+            gh issue close "$number" --comment "Working again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          done
+
   # Apart from the alarm below, which must not wait for the papers.
   alarm_readings:
     needs: [build, read, publish_readings]
@@ -513,6 +686,29 @@ jobs:
           if [ -z "$open" ]; then
             gh issue create --title "Papers of timber sales are not read" --label papers-failing \
               --body "Closures, dates of logging and everything else go out as usual. Only the months without cutting are missing for new sales. First failed run: $run"
+          fi
+
+  # The same for the pages of parks.
+  alarm_places:
+    needs: [build, load_places, read_places, publish_places]
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.build.result == 'success' && needs.publish_places.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh label create pages-failing --description "The AI does not read the pages of parks" --color D93F0B --force
+          open=$(gh issue list --label pages-failing --state open --json number --jq '.[].number')
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -z "$open" ]; then
+            gh issue create --title "Pages of parks are not read" --label pages-failing \
+              --body "Closures and everything else go out as usual. Rules of parks that nobody has looked at for 90 days are left out. First failed run: $run"
           fi
 
   # A check that stops quietly would leave old closures looking new. Not failure(), which may leave out a job that

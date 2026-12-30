@@ -30,6 +30,7 @@ import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from threading import RLock
 
@@ -40,7 +41,7 @@ MODEL = "gpt-6.2-sol"
 URL = "https://api.openai.com/v1/responses"
 PRICE = 2e-6, 10e-6  # dollars for a token that goes in, and for one that comes out
 LONGEST = 20_000  # tokens of an answer, with what the model thinks
-LIMIT = 100.0  # dollars in a month
+LIMIT = 20.0  # dollars in a month. With that of page_reader.py it is $100
 RUN = 10.0  # dollars in one run, twice what all papers cost
 PATIENCE = 12 * 60  # seconds after which no other paper is begun. The next run goes on with the rest
 
@@ -195,6 +196,33 @@ class Purse:
             self.add(most)
 
 
+def reserve(state: dict, month: str, limit: float) -> None:
+    """Writes down all that a run can spend, before it begins. A copy with this is kept elsewhere, for when the machine is lost with what it spent.
+
+    What a lost run had reserved stays spent.
+    """
+    spent = state["spent"]
+    state["held"] = {"month": month, "cost": round(max(min(RUN, limit - spent.get(month, 0)), 0), 6)}
+    spent[month] = round(spent.get(month, 0) + state["held"]["cost"], 6)
+
+
+def release(state: dict, month: str) -> bool:
+    """From here on the run writes down each request. False when another month has begun, for which nothing was reserved."""
+    held = state.pop("held", None)
+    if held:
+        state["spent"][held["month"]] = round(state["spent"][held["month"]] - held["cost"], 6)
+    if held and held["month"] != month:
+        print(f"Another month has begun since the money for {held['month']} was reserved. The next run reads the rest.")
+        return False
+    return True
+
+
+def write(path: Path, state: dict) -> None:
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(state, indent=1, ensure_ascii=False))
+    part.replace(path)
+
+
 class _Stay(urllib.request.HTTPRedirectHandler):
     """The key goes to one address. Python would send it on to wherever that points."""
 
@@ -209,16 +237,22 @@ def _send(request: urllib.request.Request) -> dict:
 
 def ask(text: str, key: str, purse: Purse, tries: int = 4) -> dict:
     """One reading of a paper by the model."""
-    asked = {"model": MODEL, "store": False, "reasoning": {"effort": "medium"}, "max_output_tokens": LONGEST, "instructions": RULES}
+    asked = {"reasoning": {"effort": "medium"}, "max_output_tokens": LONGEST, "instructions": RULES}
     asked |= {"input": f"<paper>\n{text}\n</paper>", "text": {"format": {"type": "json_schema", "name": "sale", "strict": True, "schema": SCHEMA}}}
-    body, head = json.dumps(asked).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json", **sources.AGENT}
-    most = len(body) / 2 * PRICE[0] + LONGEST * PRICE[1]  # a token is never shorter than two letters on average
+    return reply_to(asked, key, purse, tries=tries)
+
+
+def reply_to(asked: dict, key: str, purse: Purse, tools: float = 0.0, search: float = 0.0, tries: int = 4) -> dict:
+    """What the model answers. `tools` is what its searches can cost at most, with their results, and `search` the price of each."""
+    body, head = json.dumps({"model": MODEL, "store": False} | asked).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json", **sources.AGENT}
+    most = len(body) / 2 * PRICE[0] + LONGEST * PRICE[1] + tools  # a token is never shorter than two letters on average
     for attempt in range(tries):
         purse.hold(most)
         cost = most  # when nobody knows what became of a request, it may have cost all of that
         try:
             reply = _send(urllib.request.Request(URL, body, head))
             cost = reply["usage"]["input_tokens"] * PRICE[0] + reply["usage"]["output_tokens"] * PRICE[1]
+            cost += search * sum(o["type"] == "web_search_call" for o in reply["output"])
             break
         except urllib.error.HTTPError as error:
             cost = 0.0  # a request that is refused costs nothing
@@ -341,16 +375,20 @@ def main(what: str, out: Path, *paths: Path) -> int:
         if text:
             to.write_text(text)
         return 0
-    path, folder = paths
-    key, now, readings = os.environ["OPENAI_API_KEY"].strip(), datetime.now(UTC), json.loads(path.read_text())
-
-    def keep() -> None:
-        part = path.with_suffix(".part")
-        part.write_text(json.dumps(readings, indent=1, ensure_ascii=False))
-        part.replace(path)
-
+    path, *folder = paths
+    now, readings = datetime.now(UTC), json.loads(path.read_text())
+    keep = partial(write, path, readings)
+    if what == "reserve":
+        reserve(readings, f"{now:%Y-%m}", LIMIT)
+        keep()
+        return 0
+    ready = release(readings, f"{now:%Y-%m}")
+    keep()
+    if not ready:
+        return 0
+    key = os.environ["OPENAI_API_KEY"].strip()
     purse = Purse(readings["spent"], f"{now:%Y-%m}", keep)
-    texts = {n: (folder / f"{n}.txt").read_text() for n in unread(sales, readings["sales"]) if (folder / f"{n}.txt").exists()}
+    texts = {n: (folder[0] / f"{n}.txt").read_text() for n in unread(sales, readings["sales"]) if (folder[0] / f"{n}.txt").exists()}
     done, failed = run(sales, readings, texts, lambda text: ask(text, key, purse), purse, now)
     keep()
     left = len(unread(sales, readings["sales"]))

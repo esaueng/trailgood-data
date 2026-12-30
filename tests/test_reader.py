@@ -189,15 +189,15 @@ def test_a_request_and_what_it_costs(server):
 def test_nothing_is_asked_when_the_money_of_the_month_could_run_out(server):
     asked, answers = server
     with pytest.raises(Spent):
-        ask("a paper", "sk", Purse({"2026-12": 99.9}, "2026-12"))
+        ask("a paper", "sk", Purse({"2026-12": reader.LIMIT - 0.1}, "2026-12"))
     assert not asked
     answers.append(reply())
-    ask("a paper", "sk", Purse({"2026-12": 99.9}, "2027-01"))
+    ask("a paper", "sk", Purse({"2026-12": reader.LIMIT - 0.1}, "2027-01"))
     purse = Purse({}, "2026-12", limit=1.0)
     purse.hold(0.6)
     with pytest.raises(Spent):  # what others that wait for an answer may cost counts too
         purse.hold(0.6)
-    purse = Purse({"2026-12": 50.0}, "2026-12")
+    purse = Purse({"2026-12": 50.0}, "2026-12", limit=100)
     purse.hold(reader.RUN)
     with pytest.raises(Spent, match=r"\$60.00"):  # one run cannot take it all
         purse.hold(0.1)
@@ -216,6 +216,28 @@ def test_what_a_request_can_cost_is_written_down_before_it_is_sent(monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         ask("a paper", "sk", purse)
     assert kept[0] == kept[-1] == spent["2026-12"] > 0.2
+
+
+def test_what_a_run_can_spend_is_written_down_before_it_begins():
+    state = {"spent": {"2026-12": 13.5}}
+    reader.reserve(state, "2026-12", 20)
+    assert state["spent"] == {"2026-12": 20.0}
+    once = json.loads(json.dumps(state))
+    assert reader.release(state, "2026-12")
+    assert state == {"spent": {"2026-12": 13.5}}
+    reader.reserve(once, "2027-01", 20)  # the run before was lost with its machine
+    assert once["spent"] == {"2026-12": 20.0, "2027-01": 10.0}
+    assert reader.release(once, "2027-01") and reader.release(once, "2027-01")
+    assert once == {"spent": {"2026-12": 20.0, "2027-01": 0.0}}
+
+
+def test_nothing_is_read_with_money_that_was_reserved_for_another_month(out, tmp_path, monkeypatch, capsys):
+    """Midnight can come between the two steps. What is spent then would be in no copy if the machine is lost."""
+    path = tmp_path / "readings.json"
+    path.write_text(json.dumps({"spent": {"2020-01": 12.0}, "held": {"month": "2020-01", "cost": 10.0}, "sales": {}}))
+    monkeypatch.setattr(reader, "run", lambda *_: pytest.fail("read"))
+    assert reader.main("read", out, path, tmp_path) == 0 and json.loads(path.read_text())["spent"] == {"2020-01": 2.0}
+    assert "Another month has begun" in capsys.readouterr().out
 
 
 def test_the_key_goes_nowhere_else():
@@ -391,22 +413,29 @@ def test_a_question_is_asked_once_and_cannot_call_anybody(out, tmp_path):
 
 
 def test_nothing_installed_runs_beside_the_key():
-    code = "import sys, trailgood.papers, trailgood.reader; print(*sorted({m.split('.')[0] for m in sys.modules} - set(sys.stdlib_module_names)))"
+    code = "import sys, trailgood.pages, trailgood.papers, trailgood.page_reader, trailgood.reader; print(*sorted({m.split('.')[0] for m in sys.modules} - set(sys.stdlib_module_names)))"  # _sysconfigdata… is of Python itself, which does not list it
     done = subprocess.run([sys.executable, "-S", "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
-    assert set(done.stdout.split()) <= {"__main__", "trailgood"}
+    assert {m for m in done.stdout.split() if not m.startswith("_sysconfigdata_")} <= {"__main__", "trailgood"}
     daily = (ROOT / ".github/workflows/daily.yml").read_text()
     jobs = dict(re.findall(r"^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", daily.split("\njobs:\n")[1], re.M | re.S))
-    assert [name for name, job in jobs.items() if "OPENAI_API_KEY" in job] == ["read"]
-    job = jobs["read"]
-    assert daily.count("secrets.OPENAI_API_KEY") == 1 and "    environment: ai\n    permissions:\n      contents: read\n    steps:" in job
-    [step] = [s for s in job.split("\n      - ") if "secrets.OPENAI_API_KEY" in s]
-    assert step.split("\n        run: ")[1].split("\n")[0] == "python3 -m trailgood.reader read out readings.json papers"
-    assert "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in job
-    # A job that is cut off does not keep what it has spent, but one whose step is cut off does.
-    limits = [int(n) for n in re.findall(r"^        timeout-minutes: (\d+)", job, re.M)]
-    assert len(limits) == 3 and sum(limits) + 10 <= int(re.search(r"^    timeout-minutes: (\d+)", job, re.M)[1])
+    runs = {"read": "python3 -m trailgood.reader read out readings.json papers", "read_places": "python3 -m trailgood.page_reader read out pages.json loaded"}
+    assert [name for name, job in jobs.items() if "OPENAI_API_KEY" in job] == list(runs) and daily.count("secrets.OPENAI_API_KEY") == len(runs)
+    for name, command in runs.items():
+        job = jobs[name]
+        assert "    environment: ai\n    permissions:\n      contents: read\n    steps:" in job
+        [step] = [s for s in job.split("\n      - ") if "secrets.OPENAI_API_KEY" in s]
+        assert step.split("\n        run: ")[1].split("\n")[0] == command
+        assert "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in job
+        # What the run can spend is kept before the key is there, for when the machine is lost.
+        held, kept, reads = (job.index(x) for x in (command.replace(" read out ", " reserve out ").rsplit(" ", 1)[0], "-held\n", "secrets.OPENAI_API_KEY"))
+        assert held < kept < reads and "actions/cache/save@" in job[held:kept]
+        sure = job[kept:reads]
+        assert "actions/cache/restore@" in sure and "-held\n          lookup-only: true\n          fail-on-cache-miss: true\n" in sure and "restore-keys" not in sure
+        # A job that is cut off does not keep what it has spent, but one whose step is cut off does.
+        limits = [int(n) for n in re.findall(r"^        timeout-minutes: (\d+)", job, re.M)]
+        assert len(limits) == 3 and sum(limits) + 10 <= int(re.search(r"^    timeout-minutes: (\d+)", job, re.M)[1])
     for name in ("app", "publish", "publish_app", "alarm"):  # closures never wait for the AI
-        assert not re.search(r"needs:.*read", jobs[name])
+        assert not re.search(r"needs:.*(?:read|load)", jobs[name])
 
 
 def test_what_the_build_writes_is_what_the_reader_wants():

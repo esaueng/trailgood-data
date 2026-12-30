@@ -22,7 +22,7 @@ GROUNDS = (
 SHARED = (("landuse", "military"), ("tourism", "camp_site"))  # that a state forest can have in it and still be open
 MARGIN = 0.5  # degrees kept around the region, for trails that leave it
 CLOSE = 0.0014  # degrees: a little more than 100 m each way, the longest link that the build makes to a road
-FORMAT = 8  # raise this whenever what extract() writes changes, so that an old file is not misread
+FORMAT = 9  # raise this whenever what extract() writes changes, so that an old file is not misread
 KEEP = (
     *("highway", "name", "surface", "access", "foot", "bridge", "tunnel", "bicycle", "horse", "dog", "informal", "service"),
     *("motor_vehicle", "motorcycle", "atv", "ohv", "snowmobile", "golf", "indoor", "layer", "operator", "footway"),
@@ -86,7 +86,7 @@ def _parks(pbf: Path, near) -> list[tuple[list, dict]]:
             continue
         middle = shape.representative_point()
         if here := near(middle.x, middle.y):
-            tags = {k: a.tags[k] for k in ("name", "leisure", "boundary", "access", "operator", "dog") if k in a.tags}
+            tags = {k: a.tags[k] for k in ("name", "leisure", "boundary", "access", "operator", "dog", "website") if k in a.tags}
             if walkable(tags):  # the edge of private land has to stay exact, as a public path can follow it
                 shape = shapely.simplify(shape, 0.00005)
             number = f"{'way' if a.from_way() else 'relation'}/{a.orig_id()}"

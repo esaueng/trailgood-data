@@ -41,6 +41,7 @@ from .geometry import (
 )
 from .matching import along_paths
 from .osm import FORMAT, bridge, informal, on_foot, road, street, walkable
+from .places import Places
 from .sources import ALSO
 from .timber import LOGGED, Timber, holds
 
@@ -736,6 +737,7 @@ class Build:
         self.timber = Timber(self.cache, self.region["bbox"], datetime.fromisoformat(self.retrieved["dnr_closures"]).astimezone(parks.MICHIGAN), asks)
         if self.timber.retrieved:
             self.retrieved["dnr_timber"] = self.timber.retrieved
+        self.run_by = Places(self.cache, osm["parks"], self.timber.today)
 
     def _read_alerts(self, osm: dict) -> None:
         """What the National Park Service closes now in the park of this region, and where that park is, if there is one.
@@ -1235,6 +1237,8 @@ class Build:
             begun = any(LOGGED.search(x) for x in (*h["access"]["reasons"], *h["access"]["notes"]))
             said, h["_timber"] = self.timber.on(h["_g"], h["trail_miles"], by_hand.get(h["id"], ()), begun)
             h["remarks"] += [said] if said else []
+            h["_place"] = self.run_by.of(h["_g"])
+            h["remarks"] += self.run_by.says(h["_place"], h["access"]["sections_placed"] is not None)
             mark = digest(h["geometry"], h["access"], h["_sections"], h["_surveyed"])
             sources, shown = len(h["sources"]), h["_shown"]
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
