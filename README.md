@@ -21,6 +21,8 @@ Golf courses, camps, schools and other land that is closed to most people are le
 
 > Not a substitute for posted signs or official notices. Trails change and close.
 
+What is missing, and what comes next, is in the [roadmap](ROADMAP.md).
+
 Found a mistake in a trail? [Open an issue](https://github.com/esaueng/trailgood-data/issues/new). Anyone can read an issue, so
 leave out personal details. Pull requests are only open to collaborators.
 
