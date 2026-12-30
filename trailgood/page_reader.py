@@ -33,7 +33,7 @@ from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 
-from .pages import AGAIN, FORMAT, RARELY, SOON, VERSION, YEAR, age, fits, later, start, unknown, wanted
+from .pages import AGAIN, FORMAT, MICHIGAN, RARELY, SOON, VERSION, YEAR, age, fits, later, start, unknown, wanted
 from .papers import MONTHS
 from .reader import CALL, LONGEST, MODEL, PRICE, Purse, Unclear, _list, _object, release, reply_to, reserve, write
 
@@ -108,8 +108,8 @@ STRICT = {"no", "hours", *SHUT, *RULES["fees"]}  # where that would say too much
 _WAY = re.compile(r"\b(?:trails?|paths?|pathways?|bridges?|boardwalks?|loops?|walkways?|preserve|park is|grounds)\b", re.IGNORECASE)
 _NOT_WALKED = re.compile(r"\b(?:golf|sledding|fishing|ski|skiing|beach|pool|campground|restrooms?|dog area|dog park|playground|pavilion|shelter)\b", re.IGNORECASE)
 _YEARS = re.compile(r"\b(?:19|20)\d\d\b")
-_CLOSED = re.compile(r"\bclos(?:ed|es|ing|ures?)\b", re.IGNORECASE)
-PHONE = re.compile(r"\(?\b\d{3}\)?[ .\-\u2010-\u2015/]{0,3}\d{3}[ .\-\u2010-\u2015]{0,3}\d{4}\b|\b\d{3}[.\-\u2010-\u2015]\d{4}\b")
+_CLOSED = re.compile(r"\bclos(?:ed|es|ing|ures?)\b|\bshut\b|(?:\bnot|\bnever|\bno longer|n['\u2019]t) (?:\w+ )?open\b", re.IGNORECASE)
+PHONE = re.compile(r"(?:\(?\b\d{3}\)?[ .\-\u2010-\u2015/]{0,3}|\b)\d{3}[ .\-\u2010-\u2015]{0,3}\d{4}\b")
 _LINK = re.compile(r"https?:|www\.|\w\.(?:com|org|gov|net|us|edu)\b", re.IGNORECASE)
 
 
@@ -145,7 +145,7 @@ def checked(answer: dict, texts: list[dict]) -> dict:
     pages = [plain(t["text"]) for t in texts]
     for kind in _KINDS:
         for e in answer[kind]:
-            e["quote"] = plain(e["quote"])
+            e["quote"] = plain(e["quote"]).rstrip(" ,;:")
             if not 1 <= e["page"] <= len(pages) or len(e["quote"]) < 8 or e["quote"] not in pages[e["page"] - 1]:
                 raise Unclear(f"a quote about {kind} is not on its page")
     return {kind: [e for e in answer[kind] if e["page"] in answer["official"]] for kind in _KINDS}
@@ -162,8 +162,8 @@ def _whole(answer: dict, kind: str) -> list[dict]:
 
 
 def _shared(one: Iterable[tuple[int, str]], two: Iterable[tuple[int, str]]) -> set[tuple[int, str]]:
-    """The quotes that both readings took from the same page. When one is a part of the other, the longer one, which says more."""
-    return {max(x, y, key=lambda z: len(z[1])) for x in one for y in two if x[0] == y[0] and (x[1] in y[1] or y[1] in x[1])}
+    """The quotes that both readings took from the same page. When one is a part of the other, the shorter one: of the rest only one reading says so."""
+    return {min(x, y, key=lambda z: len(z[1])) for x in one for y in two if x[0] == y[0] and (x[1] in y[1] or y[1] in x[1])}
 
 
 def _told(fact: dict) -> bool:
@@ -185,7 +185,7 @@ def _rule(one: dict, two: dict, kind: str, urls: list[str]) -> dict | None:
         return None
     page, quote = min(said[0] & said[1] or said[0] | said[1], key=lambda x: (len(x[1]), x))
     parts = [[e for e in a[kind] if not e["everywhere"] and e["rule"] != rule] for a in (one, two)]
-    # Where a leash is not enough, when both readings took the same words for it, or one of them more. The same quote can be the one for the whole place.
+    # Where a leash is not enough, when both readings took the same words for it. The same quote can be the one for the whole place.
     barred = [[(e["page"], e["quote"]) for e in some if e["rule"] == "no" and e["quote"] != quote and quotable("no", e["quote"]) and not NOW.search(e["quote"])] for some in parts]
     both = _shared(*barred)
     there, words = min(both, key=lambda x: (x[0] != page, -len(x[1]), x)) if both else (page, "")
@@ -333,7 +333,7 @@ def main(what: str, out: Path, *paths: Path) -> int:
         return 0
     path, *folder = paths
     start(path)
-    now, state = datetime.now(UTC), json.loads(path.read_text())
+    now, today, state = datetime.now(UTC), datetime.now(MICHIGAN).date(), json.loads(path.read_text())
     if state["format"] != FORMAT:
         raise SystemExit(f"{path} has another format")
     keep = partial(write, path, state)
@@ -348,9 +348,9 @@ def main(what: str, out: Path, *paths: Path) -> int:
     key = os.environ["OPENAI_API_KEY"].strip()
     purse = Purse(state["spent"], f"{now:%Y-%m}", keep, LIMIT)
     loaded = [json.loads(f.read_text()) for f in sorted(folder[0].glob("*.json"))]
-    read_, found, failed = run(places, state, loaded, key, purse, now.date())
+    read_, found, failed = run(places, state, loaded, key, purse, today)
     keep()
-    left = len(unknown(places, state["places"], now.date()))
+    left = len(unknown(places, state["places"], today))
     print(f"{read_} places looked at, {found} searched for, {failed} failed, {left} to search for. ${purse.spent.get(purse.month, 0):.2f} of ${LIMIT:.0f} spent in {purse.month}")
     return int(failed > 0 and not read_ + found)  # when none works, somebody has to know
 

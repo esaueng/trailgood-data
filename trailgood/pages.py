@@ -22,11 +22,12 @@ import urllib.request
 import urllib.robotparser
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from threading import Lock
+from zoneinfo import ZoneInfo
 
 from . import sources
 
@@ -124,7 +125,9 @@ class _Text(HTMLParser):
         self.words += [] if self.inside else [data]
 
 
+MICHIGAN = ZoneInfo("America/Detroit")  # whose days the remarks give
 _PDF = Lock()  # pypdfium2 can only do one thing at a time
+_SPLIT = re.compile(r"(?<!\b[Ww]i )(?<!\b[Hh]i )(?<!\b[Ss]ci )\b(ffi|ffl|fi|fl) (?=[a-z]{2})")  # "whichever comes fi rst", where a PDF has one sign for two letters
 
 
 def text_of(body: bytes, kind: str = "", part: str = "") -> str:
@@ -138,6 +141,7 @@ def text_of(body: bytes, kind: str = "", part: str = "") -> str:
                 asked = re.match(r"page=(\d+)", part)
                 first = max(int(asked[1]) - 2, 0) if asked and len(pdf) > 12 else 0
                 text = "\n".join(pdf[i].get_textpage().get_text_range() for i in range(first, min(len(pdf), first + (4 if first else 12))))
+                text = _SPLIT.sub(r"\1", text)
             finally:
                 pdf.close()
     else:
@@ -291,7 +295,7 @@ def start(path: Path) -> None:
 
 def main(out: Path, path: Path, folder: Path) -> int:
     start(path)
-    places, known, today = wanted(out), json.loads(path.read_text())["places"], datetime.now(UTC).date()
+    places, known, today = wanted(out), json.loads(path.read_text())["places"], datetime.now(MICHIGAN).date()
     now, servers, until = due(places, known, today)[:MOST], Servers(), time.monotonic() + PATIENCE
     folder.mkdir(parents=True, exist_ok=True)
 

@@ -413,9 +413,9 @@ def test_a_question_is_asked_once_and_cannot_call_anybody(out, tmp_path):
 
 
 def test_nothing_installed_runs_beside_the_key():
-    code = "import sys, trailgood.pages, trailgood.papers, trailgood.page_reader, trailgood.reader; print(*sorted({m.split('.')[0] for m in sys.modules} - set(sys.stdlib_module_names)))"
+    code = "import sys, trailgood.pages, trailgood.papers, trailgood.page_reader, trailgood.reader; print(*sorted({m.split('.')[0] for m in sys.modules} - set(sys.stdlib_module_names)))"  # _sysconfigdata… is of Python itself, which does not list it
     done = subprocess.run([sys.executable, "-S", "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
-    assert set(done.stdout.split()) <= {"__main__", "trailgood"}
+    assert {m for m in done.stdout.split() if not m.startswith("_sysconfigdata_")} <= {"__main__", "trailgood"}
     daily = (ROOT / ".github/workflows/daily.yml").read_text()
     jobs = dict(re.findall(r"^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", daily.split("\njobs:\n")[1], re.M | re.S))
     runs = {"read": "python3 -m trailgood.reader read out readings.json papers", "read_places": "python3 -m trailgood.page_reader read out pages.json loaded"}
