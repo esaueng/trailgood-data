@@ -65,8 +65,9 @@ release of each region, such as `northeast-michigan`, and those [for an app](#fi
   the check goes on without that park, and the issue about changes says that its closures are missing. The DNR's closures never wait for it.
 - A closure in a national park goes away by itself when its alert is gone or has ended. The issue shows that like any other change.
 - A closure without a usable place still goes out: the hike is `partly_closed` and `sections_placed` is `false`.
-- An issue labelled `notes-ending` names the remarks written by hand, in `claims/`, that end within two weeks. After its `until` a remark goes
-  away, also when what it tells of lasts longer, so a person looks again. Each is asked about once for each day it is given.
+- An issue labelled `notes-ending` names the remarks written by hand, in `claims/`, that end within two weeks, or that ended before anybody was
+  asked. After its `until` a remark goes away, also when what it tells of lasts longer, so a person looks again. Each is asked about once for each
+  day it is given.
 - An official trail that no hike uses is named in the issue: run `propose`. It fails `build` on your computer, but not here.
 - What is only for the app can fail without holding up the regions. Then an issue labelled `app-files-failing` is open, and the app keeps its
   last edition.

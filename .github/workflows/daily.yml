@@ -732,9 +732,7 @@ jobs:
           gh issue list --label notes-ending --state all --limit 1000 --json body > told.json
           python3 -m trailgood.ending claims told.json ending.md
           if [ -f ending.md ]; then
-            # GitHub allows 65,536 characters.
-            head -c 60000 ending.md > body.md
-            gh issue create --title "Remarks that end soon, $(date -u +%F)" --label notes-ending --body-file body.md
+            gh issue create --title "Remarks that end soon, $(date -u +%F)" --label notes-ending --body-file ending.md
           fi
 
   # A check that stops quietly would leave old closures looking new. Not failure(), which may leave out a job that

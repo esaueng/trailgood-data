@@ -34,13 +34,13 @@ def test_a_remark_is_asked_about_two_weeks_before_its_last_day(issue):
     assert issue(note(), today=date(2027, 6, 15)) is None
     text = issue(note())
     assert "## Until June 30, 2027\n\n`pine-loop` in `claims/r.json`\n" in text
-    assert "`Closed for work: https://example.org/pine.`" in text and "\n- https://example.org/pine\n" in text
+    assert "`Closed for work: https://example.org/pine.`" in text and "\n- <https://example.org/pine>\n" in text
 
 
 def test_nothing_is_asked_twice_but_a_new_day_is_a_new_question(issue):
     first = issue(note())
     assert issue(note(), told=["Another", first, None]) is None
-    assert issue(note(until="2027-07-31"), told=[first], today=date(2027, 7, 17)).startswith("<!-- pine-loop until 2027-07-31 -->")
+    assert issue(note(until="2027-07-31"), told=[first], today=date(2027, 7, 17)).count("<!-- pine-loop until 2027-07-31 -->") == 1
     # A longer id that ends or begins the same is another hike.
     both = issue(note(), note("old-pine-loop"), note("pine-loop-north"), told=[first])
     assert re.findall(r"<!-- (\S+) until", both) == ["old-pine-loop", "pine-loop-north"]
@@ -66,8 +66,19 @@ def test_hikes_with_the_same_remark_are_together(issue):
 
 
 def test_a_remark_can_neither_mention_nor_format(issue):
-    text = issue(note(remark="Ask @somebody `now`\n# Title"))
-    assert "`Ask @somebody 'now' # Title`" in text
+    text = issue(note(remark="Ask @somebody `now`\n# Title, see https://maps/**updated**"))
+    assert "`Ask @somebody 'now' # Title, see https://maps/**updated**`" in text and "\n- <https://maps/**updated**>\n" in text
+
+
+def test_what_does_not_fit_is_asked_about_by_the_next_run(issue):
+    """A mark for a remark that was cut off would hide it for good."""
+    notes, told = [note(f"hike-{n:03}", remark=f"Remark {n:03}: " + "é" * 300) for n in range(161)], []
+    while text := issue(*notes, told=told):
+        assert len(text.encode()) <= 60_000
+        asked = re.findall(r"<!-- hike-(\d+) until", text)
+        assert asked == re.findall(r"`Remark (\d+): é{300}`", text) == re.findall(r"^`hike-(\d+)` in", text, re.M)
+        told.append(text)
+    assert len(told) == 2 and len(re.findall("<!--", "".join(told))) == 161
 
 
 def test_a_day_that_cannot_be_read_stops_it(issue):
@@ -85,6 +96,6 @@ def test_every_remark_by_hand_with_an_end_has_a_day():
 def test_the_daily_check_asks_and_nothing_waits_for_it():
     jobs = dict(re.findall(r"^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", (ROOT / ".github/workflows/daily.yml").read_text().split("\njobs:\n")[1], re.M | re.S))
     job = jobs["ending"]
-    assert "python3 -m trailgood.ending claims told.json ending.md" in job and "--state all" in job and "needs:" not in job
+    assert "python3 -m trailgood.ending claims told.json ending.md" in job and "--state all" in job and "needs:" not in job and "--body-file ending.md" in job
     assert "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in job and "contents: write" not in job and "secrets." not in job
     assert not any(re.search(r"needs:.*\bending\b", other) for other in jobs.values())

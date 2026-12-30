@@ -17,6 +17,7 @@ from .changes import quoted
 from .pages import MICHIGAN
 
 SOON = 14  # days
+MOST = 60_000  # bytes in one issue. GitHub allows 65,536 characters
 
 
 def mark(note: dict) -> str:
@@ -35,8 +36,9 @@ def soon(claims: Path, today: date) -> list[dict]:
 
 
 def ask(notes: list[dict], today: date) -> str:
-    """The issue. Hikes with the same remark until the same day are asked about together."""
-    lines = [*(mark(n) for n in notes), "", "These remarks were written by hand. After its day each goes away, also when what it tells of lasts longer.", ""]
+    """The issue. Hikes with the same remark until the same day are asked about together. What does not fit is asked about by the
+    next run, as only a remark that can be read here has its mark here."""
+    lines = ["These remarks were written by hand. After its day each goes away, also when what it tells of lasts longer.", ""]
     lines += ["- **Still true:** give it a later `until` in its file, and the date of today where it says when we looked.", "- **Over:** there is nothing to do.", ""]
 
     def same(note: dict) -> tuple:
@@ -44,13 +46,16 @@ def ask(notes: list[dict], today: date) -> str:
 
     for (until, file, remark), group in groupby(sorted(notes, key=lambda n: (*same(n), n["hike"])), same):
         group, day = list(group), date.fromisoformat(until)
-        lines += [f"## {'Ended on' if day < today else 'Until'} {day:%B} {day.day}, {day.year}", ""]
-        lines += [f"{', '.join(quoted(n['hike']) for n in group)} in `{file}`", "", quoted(remark), ""]
+        part = [f"## {'Ended on' if day < today else 'Until'} {day:%B} {day.day}, {day.year}", ""]
+        part += [f"{', '.join(quoted(n['hike']) for n in group)} in `{file}`", "", quoted(remark), ""]
         # The remark itself is shown as code, where a link does not work.
-        lines += [f"- {url}" for url in dict.fromkeys(u.rstrip(".,;:)") for u in re.findall(r"https?://[^\s\"'<>`]+", remark))]
+        part += [f"- <{url}>" for url in dict.fromkeys(u.rstrip(".,;:)") for u in re.findall(r"https?://[^\s\"'<>`]+", remark))]
         if any(n.get("sales") for n in group):
-            lines.append("- After that day the remark that is made from the DNR's map of timber sales takes its place.")
-        lines.append("")
+            part.append("- After that day the remark that is made from the DNR's map of timber sales takes its place.")
+        part += [*(mark(n) for n in group), ""]
+        if len("\n".join(lines + part).encode()) > MOST:
+            break
+        lines += part
     return "\n".join(lines)
 
 

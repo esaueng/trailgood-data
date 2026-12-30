@@ -51,7 +51,7 @@ The DNR and the national parks list closures, and both are read twice a day. For
       has that for 260 places in Michigan, and 64 hikes pass within 150 m of one. Most of the closed ones are campgrounds
       and boat landings, so this is a remark and never closes a trail.
 - [x] Say before a remark written by hand ends. It goes away on its day, also when the closure behind it lasts longer. So an
-      issue two weeks earlier asks a person to look again.
+      issue two weeks earlier, or later if that failed, asks a person to look again.
 - [ ] Keep looking for a list of closed trails in the national forests. We know of none that may be read by a program.
 
 **Done when** every park has been read once, no remark ends unnoticed, and every hike says either what is closed or that
