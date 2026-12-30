@@ -38,7 +38,7 @@ def soon(claims: Path, today: date) -> list[dict]:
 def ask(notes: list[dict], today: date) -> str:
     """The issue. Hikes with the same remark until the same day are asked about together. What does not fit is asked about by the
     next run, as only a remark that can be read here has its mark here."""
-    lines = ["These remarks were written by hand. After its day each goes away, also when what it tells of lasts longer.", ""]
+    shown, lines = False, ["These remarks were written by hand. After its day each goes away, also when what it tells of lasts longer.", ""]
     lines += ["- **Still true:** give it a later `until` in its file, and the date of today where it says when we looked.", "- **Over:** there is nothing to do.", ""]
 
     def same(note: dict) -> tuple:
@@ -53,9 +53,10 @@ def ask(notes: list[dict], today: date) -> str:
         if any(n.get("sales") for n in group):
             part.append("- After that day the remark that is made from the DNR's map of timber sales takes its place.")
         part += [*(mark(n) for n in group), ""]
-        if len("\n".join(lines + part).encode()) > MOST:
-            break
-        lines += part
+        if len("\n".join(lines + part).encode()) <= MOST:
+            lines, shown = lines + part, True
+    if not shown:  # an issue that asks nothing would come back with every run
+        raise SystemExit(f"Too long for an issue: {', '.join(n['hike'] for n in notes)}")
     return "\n".join(lines)
 
 

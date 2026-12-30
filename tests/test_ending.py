@@ -81,6 +81,14 @@ def test_what_does_not_fit_is_asked_about_by_the_next_run(issue):
     assert len(told) == 2 and len(re.findall("<!--", "".join(told))) == 161
 
 
+def test_one_that_never_fits_holds_up_no_other(issue):
+    long = note("a", remark="Map: https://example.org/" + "x" * 30_000)
+    text = issue(long, note("b"))
+    assert "`b` in" in text and "<!-- b until" in text and "<!-- a" not in text
+    with pytest.raises(SystemExit, match="Too long for an issue: a"):  # and opens no empty issue
+        issue(long, note("b"), told=[text])
+
+
 def test_a_day_that_cannot_be_read_stops_it(issue):
     with pytest.raises(ValueError):
         issue(note(until="June 2027"))
