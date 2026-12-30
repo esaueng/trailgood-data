@@ -199,11 +199,11 @@ def test_the_last_readings_count_when_the_new_ones_fail(tmp_path, monkeypatch, c
     path, now = tmp_path / "timber" / "readings.json", json.dumps({"format": 1, "sales": {"32-017-26": reading(FIXED)}}).encode()
     answers = {timber.PUBLISHED: now}
     monkeypatch.setattr(sources, "get", lambda url, **_: answers[url])
-    sources.fetch_timber(tmp_path)
-    assert path.read_bytes() == now and "readings" not in capsys.readouterr().out
+    sources.fetch_remarks(tmp_path)
+    assert path.read_bytes() == now and "readings of their papers" not in capsys.readouterr().out
     for bad in (b"<html>", b'{"format": 2}', b'{"format": 1, "sales": {"a": {}}}', b"[]"):
         answers[timber.PUBLISHED] = bad
-        sources.fetch_timber(tmp_path)
+        sources.fetch_remarks(tmp_path)
         assert path.read_bytes() == now and "Keeping the last copy of the readings of their papers" in capsys.readouterr().out
 
 
@@ -320,17 +320,17 @@ def layer(monkeypatch):
 def test_the_last_copy_of_the_map_counts_when_the_new_one_fails(layer, tmp_path, monkeypatch, capsys):
     path = tmp_path / "dnr_timber.json"
     layer_was = layer.pop()
-    sources.fetch_timber(tmp_path)  # a map without any sale is a broken one
+    sources.fetch_remarks(tmp_path)  # a map without any sale is a broken one
     assert not path.exists() and "Going on without the timber sales" in capsys.readouterr().out
     layer.append(layer_was)
-    sources.fetch_timber(tmp_path)
+    sources.fetch_remarks(tmp_path)
     kept = json.loads(path.read_text())
     assert kept["changed"] == "2026-11-30" and kept["features"] == layer
     layer.append({**layer_was, "properties": layer_was["properties"] | {"SaleNumber": None}})
-    sources.fetch_timber(tmp_path)
+    sources.fetch_remarks(tmp_path)
     assert json.loads(path.read_text()) == kept and "Keeping the last copy of the timber sales" in capsys.readouterr().out
     monkeypatch.setattr(sources, "get", lambda url: b"<html>")
-    sources.fetch_timber(tmp_path)
+    sources.fetch_remarks(tmp_path)
     assert json.loads(path.read_text()) == kept and "Keeping the last copy of the timber sales" in capsys.readouterr().out
 
 
@@ -338,7 +338,7 @@ def test_an_area_that_is_not_on_the_earth_never_gets_into_a_build(layer, tmp_pat
     broken = sale(3201826, 0, 1000)
     broken["geometry"]["coordinates"][0][1][1] = 95
     layer.append(broken)
-    sources.fetch_timber(tmp_path)
+    sources.fetch_remarks(tmp_path)
     assert not (tmp_path / "dnr_timber.json").exists() and "Going on without the timber sales" in capsys.readouterr().out
 
 
@@ -383,7 +383,7 @@ def test_python_ends_although_the_map_never_does(tmp_path):
             time.sleep(60)
         sources.get = get
         sources.arcgis_features.__defaults__ = tuple(get if callable(d) else d for d in sources.arcgis_features.__defaults__)
-        sources.fetch_timber(Path(sys.argv[1]), seconds=0.5)
+        sources.fetch_remarks(Path(sys.argv[1]), seconds=0.5)
     """
     done = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, text=True, timeout=30, cwd=Path(__file__).parent.parent)
     assert done.returncode == 0 and "no answer in 0.5 s" in done.stdout
@@ -392,7 +392,7 @@ def test_python_ends_although_the_map_never_does(tmp_path):
 def test_nothing_waits_for_a_map_that_never_ends(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sources, "get", lambda url: time.sleep(5))
     began = time.monotonic()
-    sources.fetch_timber(tmp_path, seconds=0.1)
+    sources.fetch_remarks(tmp_path, seconds=0.1)
     assert time.monotonic() - began < 2 and "no answer in 0.1 s" in capsys.readouterr().out
 
 

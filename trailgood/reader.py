@@ -40,7 +40,7 @@ MODEL = "gpt-6.2-sol"
 URL = "https://api.openai.com/v1/responses"
 PRICE = 2e-6, 10e-6  # dollars for a token that goes in, and for one that comes out
 LONGEST = 20_000  # tokens of an answer, with what the model thinks
-LIMIT = 100.0  # dollars in a month
+LIMIT = 20.0  # dollars in a month. With that of page_reader.py it is $100
 RUN = 10.0  # dollars in one run, twice what all papers cost
 PATIENCE = 12 * 60  # seconds after which no other paper is begun. The next run goes on with the rest
 
@@ -209,16 +209,22 @@ def _send(request: urllib.request.Request) -> dict:
 
 def ask(text: str, key: str, purse: Purse, tries: int = 4) -> dict:
     """One reading of a paper by the model."""
-    asked = {"model": MODEL, "store": False, "reasoning": {"effort": "medium"}, "max_output_tokens": LONGEST, "instructions": RULES}
+    asked = {"reasoning": {"effort": "medium"}, "max_output_tokens": LONGEST, "instructions": RULES}
     asked |= {"input": f"<paper>\n{text}\n</paper>", "text": {"format": {"type": "json_schema", "name": "sale", "strict": True, "schema": SCHEMA}}}
-    body, head = json.dumps(asked).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json", **sources.AGENT}
-    most = len(body) / 2 * PRICE[0] + LONGEST * PRICE[1]  # a token is never shorter than two letters on average
+    return reply_to(asked, key, purse, tries=tries)
+
+
+def reply_to(asked: dict, key: str, purse: Purse, tools: float = 0.0, search: float = 0.0, tries: int = 4) -> dict:
+    """What the model answers. `tools` is what its searches can cost at most, with their results, and `search` the price of each."""
+    body, head = json.dumps({"model": MODEL, "store": False} | asked).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json", **sources.AGENT}
+    most = len(body) / 2 * PRICE[0] + LONGEST * PRICE[1] + tools  # a token is never shorter than two letters on average
     for attempt in range(tries):
         purse.hold(most)
         cost = most  # when nobody knows what became of a request, it may have cost all of that
         try:
             reply = _send(urllib.request.Request(URL, body, head))
             cost = reply["usage"]["input_tokens"] * PRICE[0] + reply["usage"]["output_tokens"] * PRICE[1]
+            cost += search * sum(o["type"] == "web_search_call" for o in reply["output"])
             break
         except urllib.error.HTTPError as error:
             cost = 0.0  # a request that is refused costs nothing

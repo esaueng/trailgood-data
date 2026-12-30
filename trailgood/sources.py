@@ -221,15 +221,16 @@ def fetch_alerts(cache: Path, seconds: float = 60) -> None:
     part.replace(path)
 
 
-def fetch_timber(cache: Path, seconds: float = 90) -> None:
-    """The DNR's timber sales, and what an AI has read in their papers, for remarks only.
+def fetch_remarks(cache: Path, seconds: float = 90) -> None:
+    """The DNR's timber sales, and what an AI has read in their papers and on the pages of parks, for remarks only.
 
     When there is a problem with one of them, its last copy is kept, or it is left out. The closures never wait for this either: what
     has not come after so many `seconds` has failed.
     """
-    from . import timber  # which needs this module
+    from . import places, timber  # which need this module
 
     jobs = {"timber sales": (timber.fetch, "dnr_timber.json"), "readings of their papers": (timber.fetch_readings, "timber/readings.json")}
+    jobs["rules of parks"] = places.fetch, "pages.json"
     said = dict.fromkeys(jobs, f"no answer in {seconds} s")
 
     def ask(what: str) -> None:
@@ -305,6 +306,6 @@ def fetch_all(cache: Path, quick: bool = False) -> None:
             download(MICHIGAN_OSM, target)
 
     with ThreadPoolExecutor(5) as pool:
-        others = [pool.submit(fetch_alerts, cache), pool.submit(fetch_timber, cache)]
+        others = [pool.submit(fetch_alerts, cache), pool.submit(fetch_remarks, cache)]
         for done in [*([] if quick else [pool.submit(osm)]), *(pool.submit(run, j) for j in jobs), *others]:
             done.result()
