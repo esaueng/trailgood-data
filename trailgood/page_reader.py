@@ -27,7 +27,7 @@ import re
 import sys
 import time
 import urllib.parse
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime
 from functools import partial
@@ -161,11 +161,6 @@ def _whole(answer: dict, kind: str) -> list[dict]:
     return [e for e in answer[kind] if e["everywhere"]]
 
 
-def _shared(one: Iterable[tuple[int, str]], two: Iterable[tuple[int, str]]) -> set[tuple[int, str]]:
-    """The quotes that both readings took from the same page. When one is a part of the other, the shorter one: of the rest only one reading says so."""
-    return {min(x, y, key=lambda z: len(z[1])) for x in one for y in two if x[0] == y[0] and (x[1] in y[1] or y[1] in x[1])}
-
-
 def _told(fact: dict) -> bool:
     """Whether a rule can go to hikers. What may be a closure cannot: a person hears of it."""
     words = " ".join(fact["quotes"])
@@ -186,8 +181,8 @@ def _rule(one: dict, two: dict, kind: str, urls: list[str]) -> dict | None:
     page, quote = min(said[0] & said[1] or said[0] | said[1], key=lambda x: (len(x[1]), x))
     parts = [[e for e in a[kind] if not e["everywhere"] and e["rule"] != rule] for a in (one, two)]
     # Where a leash is not enough, when both readings took the same words for it. The same quote can be the one for the whole place.
-    barred = [[(e["page"], e["quote"]) for e in some if e["rule"] == "no" and e["quote"] != quote and quotable("no", e["quote"]) and not NOW.search(e["quote"])] for some in parts]
-    both = _shared(*barred)
+    barred = [{(e["page"], e["quote"]) for e in some if e["rule"] == "no" and e["quote"] != quote and quotable("no", e["quote"]) and not NOW.search(e["quote"])} for some in parts]
+    both = barred[0] & barred[1]  # a part of a quote could say more than all of it
     there, words = min(both, key=lambda x: (x[0] != page, -len(x[1]), x)) if both else (page, "")
     but = {"quote": words, "url": urls[there - 1]} if both else None
     return {"kind": kind, "rule": rule, "quotes": [quote], "url": urls[page - 1], "parts": sorted({e["rule"] for some in parts for e in some}), "but": but}

@@ -110,7 +110,7 @@ class Places:
         text, order = [], list(SAYS)
         hours = [q for f in known["facts"] if f["kind"] == "hours" for q in f["quotes"]]
         for f in sorted(known["facts"], key=lambda f: order.index((f["kind"], f["rule"]))):
-            if f["rule"] == "open" and (limited or f["quotes"][0] in hours):  # which say so already
+            if f["rule"] == "open" and (limited or (f["quotes"][0] in hours and not f["parts"])):  # the hours say so already
                 continue
             # That one of the readings found more is no fact, so the remark only says that there may be more.
             parts = f" Other {'hours may hold in a part of it' if f['kind'] == 'hours' else 'rules may hold in a part of it or for some visitors'}." if f["parts"] else ""

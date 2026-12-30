@@ -228,8 +228,8 @@ def test_another_rule_in_a_part_is_told_of():
     assert "dogs" not in [f["kind"] for f in settle(both, both, TEXTS, TODAY)[0]]
 
 
-def test_two_readings_can_take_other_words_for_where_dogs_are_not_allowed():
-    """One can take more of them than the other. Then the words of both count. A quote on the page of the rule comes first, else its own address goes with it."""
+def test_both_readings_have_to_take_the_same_words_for_where_dogs_are_not_allowed():
+    """Only the same words count: "no dogs on the beach" is more than "no dogs on the beach boardwalk". A quote on the page of the rule comes first, else its own address goes with it."""
     trails, beach, more = ([*FULL["dogs"], entry(quote, page, "no", False)] for page, quote in ((1, "No dogs on nature trails."), (2, "No dogs on the beach."), (2, "No dogs on the beach. Dogs are prohibited on the boardwalk.")))
 
     def but(one, two):
@@ -237,7 +237,7 @@ def test_two_readings_can_take_other_words_for_where_dogs_are_not_allowed():
         assert found["parts"] == ["no"]
         return found["but"]
 
-    assert but(beach, more) == but(more, beach) == {"quote": "No dogs on the beach.", "url": RULES_URL}  # what only one of them took is left out
+    assert but(beach, beach) == {"quote": "No dogs on the beach.", "url": RULES_URL} and but(beach, more) is but(more, beach) is None
     assert but(trails, trails) == {"quote": "No dogs on nature trails.", "url": URL} and but([*trails, beach[-1]], [*beach, trails[-1]])["url"] == RULES_URL
     assert but(trails, beach) is None  # each of them only one has found
 
@@ -550,8 +550,9 @@ def test_the_remarks_have_a_quote_an_address_and_a_day(tmp_path):
         f'Pine Park is open to walkers: "{OPEN}" An AI read this on December 30, 2026: {URL}',
     ]
     assert len(found.says(found.of(trail(100, 900)), limited=True)) == 2  # a part of the trail is closed
-    once = made(tmp_path, [fact(kind=k, rule=r, quotes=["Trails are open from dawn to dusk."]) for k, r in (("walkers", "open"), ("hours", None))])
-    assert [x.split(":")[0] for x in once.says(once.of(trail(100, 900)))] == ["Hours of Pine Park"]
+    for parts, more in (([], []), (["with permission"], ["Pine Park is open to walkers"])):
+        once = made(tmp_path, [fact(kind=k, rule=r, quotes=["Trails are open from dawn to dusk."], parts=p) for k, r, p in (("walkers", "open", parts), ("hours", None, []))])
+        assert [x.split(":")[0] for x in once.says(once.of(trail(100, 900)))] == ["Hours of Pine Park", *more]
     assert found.says(None) == []
 
 
