@@ -12,6 +12,7 @@ import json
 import re
 import sys
 import urllib.error
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from functools import cache
@@ -40,6 +41,7 @@ _PDF = Lock()  # pypdfium2 can only do one thing at a time. With two threads in 
 @cache
 def _wait_at_the_end() -> None:
     """The library ends with the program, which does not wait for its threads. What is registered last comes first, so this has to follow the import."""
+    weakref.finalize(_PDF, int)  # does nothing, but the first one of a program registers the end of them all, and papers have some
     atexit.register(_PDF.acquire, timeout=10)
 
 

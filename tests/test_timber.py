@@ -261,7 +261,7 @@ def test_the_library_does_not_end_while_a_paper_is_open():
     """The build does not wait for a thread that is late, and so it can end in the middle of a paper."""
     pytest.importorskip("pypdfium2")
     code = """
-import atexit, threading, time, pypdfium2
+import atexit, threading, time, weakref, pypdfium2
 from trailgood import papers
 
 begun = threading.Event()
@@ -269,6 +269,7 @@ atexit.register(print, "the library ends")
 
 class Paper:
     def __init__(self, _):
+        self.handle = weakref.finalize(self, print, "its handle is closed")
         begun.set()
 
     def __iter__(self):
@@ -283,7 +284,7 @@ threading.Thread(target=papers.text_of, args=(b"",), daemon=True).start()
 begun.wait()
 """
     done = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parent.parent, capture_output=True, text=True, check=True, timeout=60)
-    assert done.stdout.splitlines() == ["the paper is closed", "the library ends"]
+    assert done.stdout.splitlines() == ["the paper is closed", "its handle is closed", "the library ends"]
 
 
 def test_the_terms_are_in_the_words_of_the_paper():
