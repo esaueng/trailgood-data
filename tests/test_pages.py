@@ -541,26 +541,122 @@ def made(folder, facts=(), checked="2027-01-02", parks=None):
     return Places(folder, parks or [park(7, 0, 1000)], TODAY)
 
 
-def test_the_remarks_have_a_quote_an_address_and_a_day(tmp_path):
-    some = [fact(kind="walkers", rule="open", quotes=[OPEN], url=URL), fact(parts=["without a leash"]), fact(kind="hours", rule=None, quotes=['Summer "late" 9 p.m.', "Winter 5 p.m."], url=URL)]
-    found = made(tmp_path, some)
+def test_the_remarks_have_our_words_an_address_and_a_day(tmp_path):
+    some = [fact(kind="walkers", rule="open", quotes=[OPEN], url=URL), fact(parts=["without a leash"]), fact(kind="hours", rule=None, quotes=["Summer: 8 a.m. - 9 p.m.", "Winter: 8 a.m. - 5 p.m."], parts=["other"], url=URL)]
+    some += [fact(kind="fees", rule="each car pays", quotes=[FEE])]
+    found, day = made(tmp_path, some), "An AI read this on December 30, 2026"
     assert found.says(found.of(trail(100, 900))) == [
-        f'Dogs must be on a leash in Pine Park: "{LEASH}" Other rules may hold in a part of it or for some visitors. An AI read this on December 30, 2026: {RULES_URL}',
-        f"Hours of Pine Park: \"Summer 'late' 9 p.m.\", \"Winter 5 p.m.\" An AI read this on December 30, 2026: {URL}",
-        f'Pine Park is open to walkers: "{OPEN}" An AI read this on December 30, 2026: {URL}',
+        f"Dogs must be on a leash in Pine Park. Other rules may hold in a part of it or for some visitors. {day}: {RULES_URL}",
+        f"Cars pay $6 a day to get into Pine Park. {day}: {RULES_URL}",
+        f"Hours of Pine Park: summer 8 am to 9 pm; winter 8 am to 5 pm. Other hours may hold in a part of it. {day}: {URL}",
+        f"Pine Park is open to walkers. {day}: {URL}",
     ]
-    assert len(found.says(found.of(trail(100, 900)), limited=True)) == 2  # a part of the trail is closed
+    assert len(found.says(found.of(trail(100, 900)), limited=True)) == 3  # a part of the trail is closed
     for parts, more in (([], []), (["with permission"], ["Pine Park is open to walkers"])):
         once = made(tmp_path, [fact(kind=k, rule=r, quotes=["Trails are open from dawn to dusk."], parts=p) for k, r, p in (("walkers", "open", parts), ("hours", None, []))])
-        assert [x.split(":")[0] for x in once.says(once.of(trail(100, 900)))] == ["Hours of Pine Park", *more]
+        assert [x.split(". An AI")[0].split(". Other")[0] for x in once.says(once.of(trail(100, 900)))] == ["Hours of Pine Park: dawn to dusk", *more]
     assert found.says(None) == []
 
 
+def test_a_remark_never_has_the_words_of_a_page(tmp_path):
+    """Also when code cannot tell all that they say. Then it says less."""
+    for kind, rules in (page_reader.RULES | {"hours": (None,)}).items():
+        for rule in (r for r in rules if r != "not open"):
+            for quote in ("Our merry meadow gives 9 joys, says $5 Joe", "Except on Mondays: dawn to dusk $6 daily"):
+                found = made(tmp_path, [fact(kind=kind, rule=rule, quotes=[quote], but={"quote": f"{quote} no dogs on beaches", "url": URL})])
+                [told] = found.says(found.of(trail(100, 900)))
+                assert not re.search(r"merry|joy|Joe|Except|Monday|dawn|\$|beach|\"", told) and told.startswith(places.SAYS[kind, rule].format("Pine Park") + ". But dogs")
+
+
 def test_where_a_leash_is_not_enough_the_remark_says_so(tmp_path):
-    beach, told = {"quote": "No dogs on the beach.", "url": RULES_URL}, 'But not everywhere: "No dogs on the beach."'
-    for but, words in (beach, told), (beach | {"url": URL}, f"{told} ({URL})"), (None, "Other rules may hold in a part of it or for some visitors."):
+    beach = {"quote": "No dogs on the beach.", "url": RULES_URL}
+    for but, words in (
+        (beach, "But dogs are not allowed on beaches there."),
+        (beach | {"url": URL}, f"But dogs are not allowed on beaches there ({URL})."),
+        (beach | {"quote": "No dogs on the beach in summer."}, "But dogs are not allowed everywhere there, and the page says where."),
+        (None, "Other rules may hold in a part of it or for some visitors."),
+    ):
         found = made(tmp_path, [fact(parts=["no", "without a leash"], but=but)])
-        assert found.says(found.of(trail(100, 900)))[0].startswith(f'Dogs must be on a leash in Pine Park: "{LEASH}" {words} An AI')
+        assert found.says(found.of(trail(100, 900)))[0].startswith(f"Dogs must be on a leash in Pine Park. {words} An AI")
+
+
+@pytest.mark.parametrize(
+    ("quotes", "told"),
+    [
+        (["Park Hours: 6 a.m. – 10 p.m."], "6 am to 10 pm"),
+        (["PARK HOURS ARE FROM 6:00 AM TO 10:30 PM"], "6 am to 10:30 pm"),
+        (["Open year-round, dawn-to-dark daily"], "dawn to dark"),
+        (["Pine Marsh is open 7 days a week from sunrise until sunset."], "sunrise to sunset"),
+        (["All Oak Township parks are open from dawn to dusk."], "dawn to dusk"),
+        (["The grounds, trails, and viewing areas are open 24 hours a day, every day of the year."], "open 24 hours a day"),
+        (["Parks are free to enter and are open from 8 a.m. to 8 p.m. or dusk, whichever comes first, every day."], "8 am to 8 pm, or to dusk if that is earlier"),
+        (["Nov. 1st - March 31: 7am-8pm", "April 1 - October 31: Weekdays: 6 a.m. - 10 p.m. Weekends: 6 a.m. - 11 p.m."], "November 1 to March 31: 7 am to 8 pm; April 1 to October 31: weekdays 6 am to 10 pm, weekends 6 am to 11 pm"),
+        (["Memorial Day through Labor Day 8 am - 9 pm"], "Memorial Day to Labor Day: 8 am to 9 pm"),
+        (["Monday - Friday: 8 am - noon"], "Monday to Friday 8 am to noon"),
+        # What is not all told would be wrong, so none of it is.
+        (["Open dawn to dusk except on holidays"], None),
+        (["Closed from dusk to dawn"], None),
+        (["The park is not open from dusk to dawn"], None),
+        (["Trails 6 a.m. - 10 p.m., boat ramp 24 hours"], None),
+        (["Open from 6 to 10 pm"], None),
+        (["Open until dusk"], None),
+        (["Hours: 6 a.m. - 10 p.m.*"], None),
+        # A time that nobody can place, or two for the same days.
+        (["7 am - 8 pm April 1 - October 31"], None),
+        (["7 am - 8 pm April 1 - October 31, 9 am - 5 pm November 1 - March 31"], None),
+        (["April 1 - October 31, November 1 - March 31: 7 am - 8 pm"], None),
+        (["Saturday, Sunday: 7 am - 8 pm"], None),
+        (["Summer: weekends"], None),
+        (["7 am - 8 pm", "8 am - 8 pm"], None),
+        (["7 am - 8 pm", "Winter: 8 am - 8 pm"], None),
+        (["Summer: 7 am - 8 pm, weekends 8 am - 8 pm"], None),
+        (["Summer: 7 am - 8 pm", "Summer: 8 am - 8 pm"], None),
+        (["Summer: 7 am - 8 pm, 9 pm - 10 pm"], None),
+    ],
+)
+def test_hours_in_our_own_words(quotes, told):
+    assert places.hours(quotes, "Pine Marsh") == told
+
+
+@pytest.mark.parametrize(
+    ("quote", "told"),
+    [
+        ("Park Fees: $10 Daily or Annual Vehicle Pass", "$10"),
+        ("Daily Permits are $6.00 per vehicle", "$6"),
+        ("$7.50 per car per day", "$7.50"),
+        ("Vehicle permit: $30", None),
+        ("Private Vehicle $25.00 This pass is for seven days", None),
+        ("$5 daily, $30 annual", None),
+        ("Residents: $5 daily", None),
+        ("$5 daily per vehicle on weekends", None),
+        ("$1,000 daily per vehicle", None),
+    ],
+)
+def test_what_a_car_pays_for_a_day(quote, told):
+    assert places.price(quote) == told
+
+
+@pytest.mark.parametrize(
+    ("quote", "told"),
+    [
+        ("Pets are not permitted in the nature and farm areas, on beaches or in buildings at any time.", "in nature and farm areas, on beaches or in buildings"),
+        ("Pets, bicycles and running are not permitted on the nature trails.", "on nature trails"),
+        ("No pets in or on play areas, play equipment or sports fields", "on playgrounds or on sports fields"),
+        ("Dogs are prohibited in the swimming area", "in swimming areas"),
+        # Code does not know all of what these say.
+        ("Pets are not allowed on trails, beaches, or lakes within the wilderness zone.", None),
+        ("No dogs on beaches except in winter", None),
+        ("No pets within 20’ of athletic fields during events.", None),
+        ("Dogs are allowed on beaches, not in buildings", None),
+        ("Dogs are allowed on beaches. No dogs in buildings", None),
+        ("No dogs on beaches, allowed in buildings", None),
+        ("No dogs on beaches. Dogs are not allowed in buildings", None),
+        ("No dogs running on beaches", None),
+        ("No dogs", None),
+    ],
+)
+def test_where_dogs_are_barred(quote, told):
+    assert places.barred(quote) == told
 
 
 def test_every_rule_has_words():

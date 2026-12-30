@@ -101,6 +101,13 @@ def test_every_remark_by_hand_with_an_end_has_a_day():
             assert "until" not in n or date.fromisoformat(n["until"]).isoformat() == n["until"], n["hike"]
 
 
+def test_no_remark_by_hand_has_the_words_of_a_page():
+    """Hikers get facts in our own words. The quotes that prove them stay in `why`."""
+    for path in (ROOT / "claims").glob("*.json"):
+        for n in json.loads(path.read_text()).get("left_out", []):
+            assert not re.search('["\u201c\u201d]', n.get("remark", "")), n["hike"]
+
+
 def test_the_daily_check_asks_and_nothing_waits_for_it():
     jobs = dict(re.findall(r"^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", (ROOT / ".github/workflows/daily.yml").read_text().split("\njobs:\n")[1], re.M | re.S))
     job = jobs["ending"]

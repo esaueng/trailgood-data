@@ -17,7 +17,8 @@ Nothing that an AI says counts by itself:
 - Pages keep old news of closures for years. So a closure is only a question for a person, never a remark.
 - When a quote is no longer on its page, its rule is gone, and the pages are read again.
 
-An answer has only words from a list, page numbers and quotes. The remarks are written by code (places.py). The money has a limit for each
+An answer has only words from a list, page numbers and quotes. The quotes are only kept as proof: the remarks are written by code, in our own
+words (places.py). The money has a limit for each
 month, apart from that for the papers of timber sales. Only the standard library, so that nothing installed runs beside the key.
 """
 
@@ -44,7 +45,7 @@ PATIENCE = 14 * 60  # seconds after which nothing new is begun
 SEARCHES = 5  # in one request
 SEARCH = 0.01  # dollars for one
 FOUND = 100_000  # tokens that the results of these searches can have, several times what they had so far
-LENGTH = 240  # letters of a quote that phones get
+LENGTH = 240  # letters of a quote that is kept
 
 FIND = """You find the official web pages about one outdoor place in Michigan, for hikers. Official means: published by the body that owns or runs the place, such as a city, county, township, park authority, university, land trust, nature center or federal agency.
 Search, and then give the addresses of the pages that tell visitors about: this very place; its rules (dogs, hours, fees); trail closures or notices, when the body has such a page.
