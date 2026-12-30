@@ -1,1 +1,9 @@
-{"reviews": []}
+{"reviews": [
+    {"hike": "bond-falls-scenic-site-foot-trail", "digest": "de8549d7d3bbb322", "by": "petertoday", "date": "2026-12-30"},
+    {"hike": "escarpment-trail-lake-of-the-clouds", "digest": "9b7d0f949fb9dc76", "by": "petertoday", "date": "2026-12-30"},
+    {"hike": "forest-trail", "digest": "c9ec7c117ac2c41d", "by": "petertoday", "date": "2026-12-30"},
+    {"hike": "mirror-lake-and-summit-peak-loop", "digest": "707110cde479638a", "by": "petertoday", "date": "2026-12-30"},
+    {"hike": "pinkerton-trail", "digest": "939737e408678723", "by": "petertoday", "date": "2026-12-30"},
+    {"hike": "summit-peak-trail", "digest": "e37238cd45bb1f24", "by": "petertoday", "date": "2026-12-30"},
+    {"hike": "union-mine-trail", "digest": "7520df4dbab2bfdc", "by": "petertoday", "date": "2026-12-30"}
+]}

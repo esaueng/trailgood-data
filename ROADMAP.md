@@ -13,8 +13,8 @@ themselves.
 
 | Of 3,420 hikes | Hikes |
 |---|---|
-| Checked by a person | 40 |
-| Two sources agree | 660 |
+| Checked by a person | 60 |
+| Two sources agree | 640 |
 | Nothing disagrees, but nothing confirms it | 2,677 |
 | Something disagrees, needs review | 43 |
 
@@ -59,15 +59,9 @@ nobody tells us.
 
 ## 2. Check the hikes people walk most
 
-- [ ] 100 hikes checked by a person, with some in every region. Now it is 40, and five regions have none.
-
-  | Region without a checked hike | Hikes where two sources agree |
-  |---|---|
-  | Southeast Michigan | 173 |
-  | Western Upper Peninsula | 77 |
-  | Saginaw Bay and the Thumb | 29 |
-  | South Central Michigan | 11 |
-  | Isle Royale | 4 |
+- [ ] 100 hikes checked by a person, with some in every region. Now it is 60. Only Isle Royale has none. Two sources
+      agree on four of its hikes, but the park is closed until April 15, and a review ends when the access changes. So they
+      wait until it is open.
 
 - [ ] Settle the 43 that need review, or say in `issues` why that is not possible yet:
   - 19 have another length than their agency states.
