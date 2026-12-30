@@ -50,6 +50,8 @@
   ],
   "left_out": [
     {"hike": "crooked-lake-trail", "why": "The page gives the length of all trails in the park, not of this one."},
+    {"hike": "habitat-trail", "why": "Not a length. The page of the Metroparks on closures says of Stony Creek: \"Due to construction, some Nature Center trails are currently closed.\" Read on December 29, 2026: https://www.metroparks.com/park-closures/. It gives neither their names nor an end, so the note ends with June 2027. The park's map has East Lake, Reflection Trail, Landscape Trail and Habitat Trail under \"NATURE TRAILS\": https://www.metroparks.com/wp-content/uploads/2021/08/StonyCreekMap.pdf", "remark": "On December 29, 2026, the Metroparks' page on closures said: \"Due to construction, some Nature Center trails are currently closed.\" It does not say which, and the park's map lists this one as a nature trail. The Nature Center can tell: https://www.metroparks.com/park-closures/", "until": "2027-06-30"},
+    {"hike": "landscape-trail", "why": "Not a length. The same notice as at habitat-trail.", "remark": "On December 29, 2026, the Metroparks' page on closures said: \"Due to construction, some Nature Center trails are currently closed.\" It does not say which, and the park's map lists this one as a nature trail. The Nature Center can tell: https://www.metroparks.com/park-closures/", "until": "2027-06-30"},
     {"hike": "proud-lake-biking-trails", "why": "The page gives the length of both biking loops, and the DNR lists only a part of them for walkers."},
     {"hike": "proud-lake-equestrian-biking-trails", "why": "The page gives riding and biking loops separately."},
     {"hike": "south-unit-trails", "why": "The page gives single loops only."}
