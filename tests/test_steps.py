@@ -179,6 +179,32 @@ def test_the_daily_check_reads_the_map_again_when_a_hike_asks_for_another_way(tm
     assert "continue-on-error: ${{ steps.slow.outputs.cache-matched-key != '' }}\n" in refresh
 
 
+@pytest.mark.parametrize(("errors", "ends", "waits"), [(0, 0, []), (1, 0, ["10"]), (2, 0, ["10", "60"]), (3, 1, ["10", "60"])])
+def test_one_error_of_github_does_not_end_the_publishing(tmp_path, errors, ends, waits):
+    """It deletes the old files first, so a region without its new ones has none, and the app gets no newer closures."""
+    daily = (Path(__file__).parent.parent / ".github/workflows/daily.yml").read_text()
+    step = textwrap.dedent(re.search(r"- name: Publish\n +run: \|\n(.*?)\n      (?:- |#)", daily, re.S)[1])
+    commands = {
+        "python3": 'touch "$5/$3.zip"',
+        "sleep": f'echo "$1" >> {tmp_path}/waits',
+        "gh": f"""[ "$2" = upload ] || exit 0
+            echo "$3" >> {tmp_path}/tries
+            ls closures.geojson "$3.zip" > /dev/null || exit 9
+            [ "$3" != b ] || [ $(grep -c b {tmp_path}/tries) -gt {errors} ]""",
+    }
+    for name, does in commands.items():
+        (tmp_path / name).write_text(f"#!/bin/bash\n{does}\n")
+        (tmp_path / name).chmod(0o755)
+    for region in "abc":
+        (tmp_path / "out" / region).mkdir(parents=True)
+        (tmp_path / "out" / region / "closures.geojson").touch()
+    env = os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "GITHUB_SHA": "1"}
+    assert subprocess.run(["bash", "-e", "-c", step], cwd=tmp_path, env=env, timeout=30).returncode == ends
+    assert (tmp_path / "waits").read_text().split() == waits if waits else not (tmp_path / "waits").exists()
+    # After the last error nothing goes on, and nobody is told that all is out.
+    assert (tmp_path / "tries").read_text().split() == ["a", *["b"] * min(errors + 1, 3), *([] if ends else ["c"])]
+
+
 def test_the_time_limit_of_the_map_ends_all_that_it_started(tmp_path):
     """Or it would write the same files as the reading of the closures that comes next."""
     daily = (Path(__file__).parent.parent / ".github/workflows/daily.yml").read_text()
