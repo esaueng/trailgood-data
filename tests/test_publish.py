@@ -6,11 +6,12 @@ import hashlib
 import json
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
 
-from trailgood import ed25519, edition, publish
+from trailgood import ed25519, edition, publish, staying
 from trailgood.files import squeezed as files_squeezed
 
 SEED = bytes(range(32))
@@ -43,7 +44,7 @@ class GitHub:
             raise RuntimeError("HTTP 404")
         return next(a["data"] for a in self.files.values() if a["id"] == asset["id"])
 
-    def upload(self, files):
+    def upload(self, files, patience=None):
         for name, path in files.items():
             assert name not in self.files, "GitHub refuses a name that is there"
             self._do("upload", name)
@@ -73,9 +74,12 @@ def made(tmp_path):
     (maps / "east").mkdir(parents=True)
     app.mkdir()
 
-    def make(lines=False, **content):
+    def make(lines=False, watch=None, **content):
+        """`watch` is the day on which new maps for the watch were made, and `small` what is in them. Without it there are none, as in
+        most runs."""
+
         def one(kind, ending, region=None):
-            data = content.get(kind, kind).encode()
+            data = content.get("small" if kind == "watch" else kind, kind).encode()
             stem = f"{kind}-{region}" if region else kind
             path = edition.stored(maps, kind, region) if ending == "pmtiles" else app / "new"
             path.write_bytes(data)
@@ -88,16 +92,21 @@ def made(tmp_path):
         manifest = tmp_path / "east" / "manifest.json"
         manifest.parent.mkdir(exist_ok=True)
         manifest.write_text("{}")
-        kinds = edition.REGIONAL | (edition.OPTIONAL if lines else {})
+        kinds = edition.REGIONAL | ({"contours": "pmtiles"} if lines else {}) | ({"watch": "pmtiles"} if watch else {})
         draft["regions"] = [{"id": "east", "hikes": 1, "manifest": edition.digest(manifest)} | {k: one(k, e, "east") for k, e in kinds.items()}]
-        return draft, edition.gather(draft, AREAS, app, maps)
+        if watch:
+            draft["watch"] = one("watch", "pmtiles")
+            for place in ("east", staying.STATE):
+                staying.write_note(staying.stored(maps, place), staying.purposes(place, AREAS, watch)[0])
+        files = edition.gather(draft, AREAS, app, maps)
+        return draft, files | staying.notes(edition.without_lost(draft, files), maps)
 
     return make
 
 
-def published(github, draft, files, areas, key, now, built=None):
+def published(github, draft, files, areas, key, now, built=None, **more):
     """Published at `now`. Built then too, unless `built` says when."""
-    publish.publish(github, draft | {"edition": now if built is None else built}, files, areas, key, now)
+    publish.publish(github, draft | {"edition": now if built is None else built}, files, areas, key, now, **more)
 
 
 def current(github):
@@ -496,6 +505,192 @@ def test_closures_go_out_when_the_height_lines_cannot_be_uploaded(made, capsys):
     with pytest.raises(RuntimeError):
         published(github, *made(lines=True, closures="shut"), AREAS, KEY, START + 180)
     assert current(github)["edition"] == START + 120 and complete(github)
+
+
+WINTER, SPRING = date(2027, 1, 15), date(2027, 4, 2)
+
+
+@pytest.fixture
+def known(tmp_path):
+    """The folder of public keys that the publishing job trusts."""
+    (tmp_path / "trusted").mkdir()
+    (tmp_path / "trusted" / "test-1.pub").write_text(base64.b64encode(PUBLIC).decode())
+    return {"keys": tmp_path / "trusted"}
+
+
+def on_the_watch(github):
+    return staying.of(current(github))
+
+
+def test_a_map_for_the_watch_that_is_out_stays_out(made, known):
+    github = GitHub()
+    published(github, *made(), AREAS, KEY, START, **known)
+    before = current(github)
+    assert on_the_watch(github) == {}
+    github.done.clear()
+    draft, files = made(watch=WINTER)
+    published(github, draft, files, AREAS, KEY, START + 60, **known)
+    # Two maps, each with its note, and the index. All that was there is as it was.
+    names = {draft["watch"]["name"], draft["regions"][0]["watch"]["name"]}
+    assert all(publish.OURS.fullmatch(n) for n in names) and names == {f["name"] for f in on_the_watch(github).values()} and complete(github)
+    notes = {n for n in github.files if staying.NOTE.fullmatch(n)}
+    assert {n for step, n in github.done if step == "upload"} == names | notes | {publish.NEXT} and len(notes) == 2
+    after = current(github)
+    assert list(after) == [*list(before)[:-1], "watch", "regions"] and list(after["regions"][0]) == [*before["regions"][0], "watch"]
+    assert {k: after[k] for k in edition.WHOLE} == {k: before[k] for k in edition.WHOLE}
+    # Nothing is made in the next runs, and the caches are empty. The base map is a new one every week.
+    for n in range(1, 40):
+        github.done.clear()
+        published(github, *made(closures=f"closures {n}", basemap=f"base map {n}"), AREAS, KEY, START + n * 3 * DAY, **known)
+        assert staying.of(current(github)) == staying.of(after) and complete(github)
+        assert not (names | notes) & {name for _, name in github.done}
+
+
+def test_a_new_quarter_replaces_the_maps_and_the_old_ones_go_after_two_weeks(made, known):
+    github = GitHub()
+    published(github, *made(watch=WINTER, small="winter"), AREAS, KEY, START, **known)
+    old = {n for n in github.files if n.startswith("watch-")}
+    published(github, *made(watch=SPRING, small="spring", closures="b"), AREAS, KEY, START + 80 * DAY, **known)
+    new = {n for n in github.files if n.startswith("watch-")} - old
+    assert len(old) == len(new) == 4 and {f["name"] for f in on_the_watch(github).values()} < new
+    published(github, *made(closures="c"), AREAS, KEY, START + 90 * DAY, **known)
+    assert old | new < github.files.keys()  # a phone may still go by the first index
+    published(github, *made(closures="d"), AREAS, KEY, START + 105 * DAY, **known)
+    assert not old & github.files.keys() and new < github.files.keys() and complete(github)
+
+
+def test_a_map_that_did_not_change_in_a_quarter_stays_and_counts_for_the_new_one(made, known):
+    github = GitHub()
+    published(github, *made(watch=WINTER), AREAS, KEY, START, **known)
+    before = on_the_watch(github)
+    assert staying.due(github.assets(), AREAS, WINTER) == [] and staying.due(github.assets(), AREAS, SPRING) == ["east", "state"]
+    published(github, *made(watch=SPRING, closures="b"), AREAS, KEY, START + 80 * DAY, **known)
+    assert on_the_watch(github) == before and staying.due(github.assets(), AREAS, SPRING) == []
+
+
+def test_a_second_map_for_the_same_quarter_never_replaces_one_that_is_out(made, known):
+    """When a map was made again all the same, such as from a newer base map after GitHub gave a wrong answer."""
+    github = GitHub()
+    published(github, *made(watch=WINTER, small="first"), AREAS, KEY, START, **known)
+    before = on_the_watch(github)
+    github.done.clear()
+    published(github, *made(watch=WINTER, small="second", closures="b"), AREAS, KEY, START + DAY, **known)
+    assert on_the_watch(github) == before and complete(github)
+    assert not any("watch" in name for _, name in github.done)
+
+
+def test_some_new_maps_and_some_old_ones_go_out_together(made, known, tmp_path):
+    """The run that made them was cut off: each place has its old map or its new one."""
+    github = GitHub()
+    published(github, *made(watch=WINTER, small="winter"), AREAS, KEY, START, **known)
+    before = on_the_watch(github)
+    draft, files = made(watch=SPRING, small="spring", closures="b")
+    new = staying.of(draft)
+    published(github, {k: v for k, v in draft.items() if k != "watch"}, files, AREAS, KEY, START + 80 * DAY, **known)
+    assert on_the_watch(github) == {"east": new["east"], "state": before["state"]} and complete(github)
+    assert staying.due(github.assets(), AREAS, SPRING) == ["state"]
+
+
+@pytest.mark.parametrize("broken", ["upload watch-", "upload watch-east", "lost", "lost note"])
+def test_closures_go_out_whatever_is_wrong_with_the_maps_for_the_watch(made, known, tmp_path, capsys, broken):
+    github, maps = GitHub(), tmp_path / "maps"
+    published(github, *made(watch=WINTER, small="winter"), AREAS, KEY, START, **known)
+    before = on_the_watch(github)
+    draft, files = made(watch=SPRING, small="spring", closures="a bridge is out")
+    if broken == "lost":  # the cache between the jobs
+        for place in ("east", "state"):
+            staying.stored(maps, place).unlink()
+        files = edition.gather(draft, AREAS, tmp_path / "app", maps)
+        assert staying.notes(edition.without_lost(draft, files), maps) == {}
+    elif broken == "lost note":
+        files = {n: p for n, p in files.items() if not staying.NOTE.fullmatch(n)}
+    else:
+        github.broken = broken
+    published(github, draft, files, AREAS, KEY, START + 80 * DAY, **known)
+    assert current(github)["closures"] == draft["closures"] and complete(github)
+    new = staying.of(draft)
+    assert all(file in (before[place], new[place]) for place, file in on_the_watch(github).items()) and len(on_the_watch(github)) == 2
+    if broken.startswith("upload"):
+        assert "Published without some files::watch-" in capsys.readouterr().out
+        # The same job once more changes nothing. The next run puts it right.
+        github.broken = None
+        github.done.clear()
+        published(github, draft, files, AREAS, KEY, START + 80 * DAY + 60, built=START + 80 * DAY, **known)
+        assert github.done == [] and "is out already" in capsys.readouterr().out
+    published(github, *made(watch=SPRING, small="spring", closures="open again"), AREAS, KEY, START + 81 * DAY, **known)
+    assert on_the_watch(github) == new and staying.due(github.assets(), AREAS, SPRING) == [] and complete(github)
+
+
+def test_a_map_comes_back_from_an_older_index_and_never_without_its_file(made, known):
+    github = GitHub()
+    published(github, *made(watch=WINTER), AREAS, KEY, START, **known)
+    before = on_the_watch(github)
+    # GitHub does not answer while the last index is read again: the closures go out without the maps.
+    read = github.read
+
+    def once(asset):
+        if asset["name"] == edition.INDEX and github.asked:
+            raise RuntimeError("GitHub is down")
+        github.asked = True
+        return read(asset)
+
+    github.read, github.asked = once, False
+    draft, files = made(closures="b")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(publish, "replace_index", lambda release, signed, real=publish.replace_index: (setattr(github, "asked", False), real(release, signed))[1])
+        published(github, draft, files, AREAS, KEY, START + DAY, **known)
+    assert on_the_watch(github) == {} and current(github)["closures"] == draft["closures"]
+    github.read = read
+    published(github, *made(closures="c"), AREAS, KEY, START + 2 * DAY, **known)
+    assert on_the_watch(github) == before and complete(github)
+    # One that somebody deleted, or that is not what it was, is not named, and has to be made again.
+    del github.files[before["state"]["name"]]
+    github.files[before["east"]["name"]] |= {"digest": "sha256:" + "0" * 64}
+    published(github, *made(closures="d"), AREAS, KEY, START + 3 * DAY, **known)
+    assert on_the_watch(github) == {} and complete(github)
+    assert staying.due(github.assets(), AREAS, WINTER) == ["east", "state"]
+
+
+def test_only_maps_from_an_index_that_we_signed_are_named_again(made, known, capsys):
+    """Whoever can write to the release cannot get the next index to vouch for a file of theirs."""
+    github = GitHub()
+    published(github, *made(watch=WINTER), AREAS, KEY, START, **known)
+    body = current(github)
+    stranger = (KEY[0], bytes(32), ed25519.public_key(bytes(32)))
+    data = b"another map"
+    file = {"name": f"watch-{hashlib.sha256(data).hexdigest()[:16]}.pmtiles", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    github.files[file["name"]] = {"id": 99, "name": file["name"], "size": len(data), "state": "uploaded", "digest": None, "data": data}
+    signed = edition.index(json.dumps(body | {"watch": file}).encode(), *stranger)
+    github.files[edition.INDEX] |= {"data": signed, "size": len(signed)}
+    draft, files = made(closures="b")
+    published(github, draft, files, AREAS, KEY, START + DAY, **known)
+    assert "watch" not in current(github) and current(github)["closures"] == draft["closures"]
+    assert "No key in" in capsys.readouterr().out
+
+
+def test_an_upload_that_hangs_is_given_up(monkeypatch):
+    def run(command, timeout=None, **_):
+        if timeout:
+            raise subprocess.TimeoutExpired(command, timeout)
+        return subprocess.CompletedProcess(command, 0, b'{"id": 1}', b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    release = publish.Release("someone/something")
+    with pytest.raises(RuntimeError, match="not done after 5 s"):
+        release.upload({}, patience=5)
+
+
+def test_a_release_is_only_made_for_a_commit(monkeypatch):
+    done = []
+
+    def run(command, **_):
+        done.append(command[1])
+        return subprocess.CompletedProcess(command, 1, b"", b"HTTP 404")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(RuntimeError, match="404"):
+        publish.Release("someone/something")
+    assert done == ["api"]
 
 
 def test_a_file_that_tells_where_it_was_made_is_not_published(made, tmp_path):

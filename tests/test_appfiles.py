@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import shapely
 
-from trailgood import appfiles, contours, edition, output, pack
+from trailgood import appfiles, contours, edition, output, pack, staying, watch
 
 AREAS = [{"id": i, "name": i.upper(), "counties": ["C"], "bbox": [-84, 44, -83, 46]} for i in ("east", "west")]
 READ = {"dnr_closures": "2026-12-27T09:00:00+00:00", "also_ottawa": "2026-12-20T09:00:00+00:00"}
@@ -49,7 +49,7 @@ def build(tmp_path, monkeypatch):
             (maps / area["id"] / f"{kind}.pmtiles").write_text(f"{kind} of {area['id']}")
     (maps / "overview.pmtiles").write_text("all of it")
 
-    def make(day="2026-12-27", read=READ, listed=5, east=None, west=None, built=1_800_000_000, lined=()):
+    def make(day="2026-12-27", read=READ, listed=5, east=None, west=None, built=1_800_000_000, lined=(), watched=()):
         class Clock(date):
             @classmethod
             def today(cls):
@@ -59,7 +59,7 @@ def build(tmp_path, monkeypatch):
         for area, hikes in zip(AREAS, (east or [hike("pine")], west or [hike("oak")]), strict=True):
             write(hikes, area, read, {"dnr_closures": listed}, out, maps)
         (out / edition.BUILT).write_text(json.dumps({"built": built}))
-        return appfiles.make(AREAS, out, maps, lined), out / "app"
+        return appfiles.make(AREAS, out, maps, lined, watched), out / "app"
 
     return make
 
@@ -305,19 +305,57 @@ def test_height_lines_are_in_the_index_but_not_in_the_app(build, root):
     assert not any("contours" in r for r in body["regions"]) and {f["name"] for f in edition.files(body)} <= {p.name for p in (root / "third").iterdir()}
 
 
-def test_an_edition_goes_out_when_the_lines_cannot_be_drawn(build, root, monkeypatch, capsys):
+def test_maps_for_the_watch_are_in_the_index_and_only_the_one_of_the_state_in_the_app(build, root):
+    without, _ = build()
+    for place in ("east", "west", "state"):
+        staying.stored(root / "maps", place).write_text(f"small map of {place}")
+    draft, _ = build(built=1_800_000_060, watched={"west", "state"})  # that of the east is there, but not good
+    assert draft["watch"]["name"].startswith("watch-") and "watch" not in draft["regions"][0]
+    assert draft["regions"][1]["watch"]["name"].startswith("watch-west-")
+    assert edition.without_lost(draft, ()) == without | {"edition": 1_800_000_060}  # everything else is as it was
+    appfiles.lay_out(root / "edition", root / "out", root / "maps", root)
+    body = edition.read((root / "edition" / edition.INDEX).read_bytes(), root / "edition")
+    assert list(body) == ["format", "edition", "published", *edition.WHOLE, "watch", "regions"] and body["format"] == 1
+    assert [list(r)[5:] for r in body["regions"]] == [["trails", "basemap", "terrain"], ["trails", "basemap", "terrain", "watch"]]
+    assert all(set(file) == {"name", "bytes", "sha256"} for file in staying.of(body).values())
+    assert (root / "edition" / body["regions"][1]["watch"]["name"]).read_text() == "small map of west"
+    appfiles.bundle(root / "bundle", root / "edition", root)
+    assert [p.read_text() for p in (root / "bundle").glob("watch*")] == ["small map of state"]
+    # An index never names a file that is not next to it.
+    build(built=1_800_000_120, watched={"west", "state"})
+    staying.stored(root / "maps", "state").write_text("another map")
+    staying.stored(root / "maps", "west").unlink()
+    appfiles.lay_out(root / "third", root / "out", root / "maps", root)
+    body = edition.read((root / "third" / edition.INDEX).read_bytes(), root / "third")
+    assert staying.of(body) == {} and {f["name"] for f in edition.files(body)} <= {p.name for p in (root / "third").iterdir()}
+    appfiles.bundle(root / "bundled", root / "third", root)
+    assert not list((root / "bundled").glob("watch*"))
+
+
+def test_an_edition_goes_out_when_lines_and_maps_for_the_watch_cannot_be_made(build, root, monkeypatch, capsys):
     build()  # the terrain here is not one
     for name, value in (("OUT", root / "out"), ("CACHE", root / "maps"), ("ROOT", root)):
         monkeypatch.setattr(appfiles, name, value)
-    for name in ("make", "fitting"):
-        monkeypatch.setattr(contours, name, lambda step=getattr(contours, name): step(root / "maps", root))
+    for module, name in ((contours, "make"), (contours, "fitting"), (watch, "make"), (staying, "fitting")):
+        monkeypatch.setattr(module, name, lambda step=getattr(module, name): step(root / "maps", root))
     # What an earlier run left, with a note that nobody can read.
     (root / "maps" / "west" / "contours.pmtiles").write_text("lines of west")
     (root / "maps" / "west" / "contours.json").write_text("{")
+    (root / "maps" / "west" / "watch.pmtiles").write_text("small map of west")
+    (root / "maps" / "west" / "watch.json").write_text("{")
     assert "2 hikes" in appfiles.after_build()
     said = capsys.readouterr().out
     assert "Going on without new height lines" in said and "Going on without height lines" in said
-    assert not any("contours" in r for r in json.loads((root / "out" / "app" / edition.DRAFT).read_text())["regions"])
+    assert "west: no new map for the watch" in said and "state: no new map for the watch" in said
+    draft = json.loads((root / "out" / "app" / edition.DRAFT).read_text())
+    assert not edition.optional(draft)
+
+    def broken():
+        raise MemoryError
+
+    monkeypatch.setattr(watch, "make", broken)
+    monkeypatch.setattr(staying, "fitting", broken)
+    assert "2 hikes" in appfiles.after_build() and json.loads((root / "out" / "app" / edition.DRAFT).read_text()) == draft
 
 
 def test_an_index_that_no_known_key_signed_is_refused(build, root):

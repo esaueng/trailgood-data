@@ -177,6 +177,24 @@ test("a name can't lead anywhere else", () => {
   }
 });
 
+test("maps for the watch, of a region and of the state, are copied like any other file, and stay as long", async () => {
+  const [small, state] = [file("watch-east-side", "pmtiles", "small map"), file("watch", "pmtiles", "the state")];
+  const names = [small, state].map(({ about }) => `app-files/${about.name}`);
+  [small, state].forEach(({ data }, i) => github.set(names[i], data));
+  await publish(1, { watch: state.about, regions: [{ id: "east-side", watch: small.about }] });
+  assert.match(await run(), /edition 1 is out/);
+  names.forEach((name, i) => assert.deepEqual(storage.get(name).data, [small, state][i].data));
+  assert.equal(storage.get(names[1]).httpMetadata.contentType, "application/vnd.pmtiles");
+  now += DAY;
+  await publish(2); // an index without them
+  assert.match(await run(), /edition 2 is out/);
+  assert.ok(names.every((name) => storage.has(name)));
+  now += 15 * DAY;
+  await publish(3);
+  await run();
+  assert.ok(!names.some((name) => storage.has(name)));
+});
+
 test("a file stays for 14 days after the last index that named it was replaced", async () => {
   const first = await publish(1);
   await run();
