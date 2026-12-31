@@ -341,11 +341,19 @@ def test_what_is_due_is_what_the_release_does_not_have(root):
     for place in staying.places(AREAS):
         path = staying.stored(root / "maps", place)
         names[place] = edition.about(path, "watch" if place == "state" else f"watch-{place}", "pmtiles")
-    draft = {"regions": [{"id": p, "watch": names[p]} for p in ("east", "west")], "watch": names["state"]}
-    assert staying.of(draft) == names
-    notes = staying.notes(draft, root / "maps")
-    assert len(notes) == 3 and all(staying.NOTE.fullmatch(name) and path.exists() for name, path in notes.items())
-    there = {f["name"]: {"state": "uploaded", "digest": f"sha256:{f['sha256']}"} for f in names.values()} | {n: {"state": "uploaded"} for n in notes}
+    class Release:
+        there = {}
+
+        def assets(self):
+            return dict(self.there)
+
+        def upload(self, files):
+            self.there |= {n: {"state": "uploaded", "size": p.stat().st_size, "digest": f"sha256:{edition.digest(p)}"} for n, p in files.items()}
+
+    staying.upload(Release(), AREAS, root / "maps", DAY)
+    there = Release.there
+    notes = [name for name in there if staying.NOTE.fullmatch(name)]
+    assert there.keys() == {f["name"] for f in names.values()} | set(notes) and len(there) == 6
 
     def due(assets=there, areas=AREAS, today=DAY):
         return staying.due(assets, areas, today)
@@ -357,8 +365,10 @@ def test_what_is_due_is_what_the_release_does_not_have(root):
     assert due(areas=[AREAS[0], {"id": "west", "bbox": BOTH}]) == ["west", "state"]
     for name in (names["east"]["name"], next(n for n in notes if n.startswith("watch-east"))):
         assert due({n: a for n, a in there.items() if n != name}) == ["east"]
-        assert due(there | {name: {"state": "starter"}}) == ["east"]
-    assert due(there | {names["east"]["name"]: {"state": "uploaded", "digest": None}}) == []  # GitHub doesn't know that of every file
+    for wrong in ({"state": "starter"}, {"digest": None}, {"digest": "sha256:" + "0" * 64}):
+        assert due(there | {names["east"]["name"]: there[names["east"]["name"]] | wrong}) == ["east"]
+    # The name of a note says all of it, so half of one is enough.
+    assert due(there | {name: there[name] | {"state": "starter"} for name in notes}) == []
 
 
 def test_what_is_due_is_not_known_when_github_does_not_answer(monkeypatch):
@@ -366,4 +376,4 @@ def test_what_is_due_is_not_known_when_github_does_not_answer(monkeypatch):
     monkeypatch.setenv("GH_REPO", "someone/something")
     monkeypatch.setattr(subprocess, "run", lambda command, **_: subprocess.CompletedProcess(command, 1, b"", b"HTTP 502"))
     with pytest.raises(RuntimeError, match="502"):
-        staying.main()
+        staying.main([])

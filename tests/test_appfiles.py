@@ -348,7 +348,7 @@ def test_an_edition_goes_out_when_lines_and_maps_for_the_watch_cannot_be_made(bu
     assert "Going on without new height lines" in said and "Going on without height lines" in said
     assert "west: no new map for the watch" in said and "state: no new map for the watch" in said
     draft = json.loads((root / "out" / "app" / edition.DRAFT).read_text())
-    assert not edition.optional(draft)
+    assert edition.without_lost(draft, ()) == draft  # nothing that an edition can be without
 
     def broken():
         raise MemoryError

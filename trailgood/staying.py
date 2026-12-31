@@ -1,4 +1,4 @@
-"""Which maps for the watch stay out, and which have to be made: python3 -m trailgood.staying
+"""Which maps for the watch stay out, and which have to be made: python3 -m trailgood.staying [upload]
 
 A phone hands about 100 MB to a watch when all of them are new, over Bluetooth or a slow Wi-Fi. So one that is out stays out, byte for
 byte, while the base maps change every week. A new one is made when there is none, when the rules or the format change, when the
@@ -6,15 +6,18 @@ region has another box, and once a quarter. What is in the release counts, and n
 
 So next to each map in the release is a note that says what it was made for, and has a digest of that in its name. No index names it.
 
-Prints the places whose map is due, for $GITHUB_OUTPUT. When GitHub does not say what is out, it fails, and nothing is made. Only the
-standard library, as the job that publishes installs nothing.
+Prints the places whose map is due, for $GITHUB_OUTPUT. When GitHub does not say what is out, it fails, and nothing is made. With
+`upload` it puts those that were made into the release. The next edition names them: an index never names a map that is not there yet,
+and none ever waits for one. Only the standard library, as the jobs that write to the release install nothing.
 """
 
 import hashlib
 import json
 import os
 import re
-from collections.abc import Container, Iterable
+import sys
+import tempfile
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -52,8 +55,12 @@ def note(path: Path) -> Path:
     return path.with_suffix(".json")
 
 
+def _told(purpose: dict, digest: str) -> str:
+    return json.dumps({"for": purpose, "sha256": digest})
+
+
 def write_note(path: Path, purpose: dict) -> None:
-    note(path).write_text(json.dumps({"for": purpose, "sha256": edition.digest(path)}))
+    note(path).write_text(_told(purpose, edition.digest(path)))
 
 
 def _digest(purpose: dict) -> str:
@@ -79,27 +86,60 @@ def fitting(maps: Path = CACHE, root: Path = ROOT, today: date | None = None) ->
     return {place for place in places(areas) if made_for(stored(maps, place)) in purposes(place, areas, today)}
 
 
+def noted(names: Iterable[str]) -> dict[str, set[str]]:
+    """What the maps in the release were made for, by their names without the ending. The name of a note says all of it. So one whose
+    upload broke off counts as well, and its map is not made again. `upload` puts it right."""
+    found: dict[str, set[str]] = {}
+    for one in filter(None, map(NOTE.fullmatch, names)):
+        found.setdefault(one[1], set()).add(one[2])
+    return found
+
+
+def stem(place: str) -> str:
+    return KIND if place == STATE else f"{KIND}-{place}"
+
+
+def is_whole(asset: dict | None, name: str) -> bool:
+    """Whether a map is in the release with the digest that its name has. One that GitHub gives no digest for could be anything."""
+    return asset is not None and asset["state"] == "uploaded" and (asset.get("digest") or "").startswith(f"sha256:{name[-16:]}")
+
+
 def due(assets: dict[str, dict], areas: list[dict], today: date) -> list[str]:
     """The places that have no map in the release that is good today."""
-
-    def whole(name: str) -> bool:  # GitHub does not know the digest of every old file
-        asset, start = assets.get(f"{name}.pmtiles"), f"sha256:{name[-16:]}"
-        return asset is not None and asset["state"] == "uploaded" and (asset.get("digest") or start).startswith(start)
-
-    noted = [found for name, asset in assets.items() if asset["state"] == "uploaded" and (found := NOTE.fullmatch(name))]
-    good = {(name[1][:-17], name[2]) for name in noted if whole(name[1])}
+    good = {(name[:-17], what) for name, made in noted(assets).items() if is_whole(assets.get(f"{name}.pmtiles"), name) for what in made}
 
     def is_out(place: str) -> bool:
-        stem = KIND if place == STATE else f"{KIND}-{place}"
-        return any((stem, _digest(purpose)) in good for purpose in purposes(place, areas, today))
+        return any((stem(place), _digest(purpose)) in good for purpose in purposes(place, areas, today))
 
     return [place for place in places(areas) if not is_out(place)]
 
 
-def notes(draft: dict, maps: Path) -> dict[str, Path]:
-    """The notes that go into the release with the maps of an edition, which are all here, by the name that they get there."""
-    paths = {file["name"]: stored(maps, place) for place, file in of(draft).items()}
-    return {note_name(name, _digest(purpose)): note(path) for name, path in paths.items() if (purpose := made_for(path))}
+def upload(release, areas: list[dict], maps: Path, today: date) -> None:
+    """Uploads the maps that are due and here, each with its note, so that the next edition can name them. And the notes whose upload
+    broke off, for which no map is needed. Only after an edition is out: nothing of this may keep closures waiting."""
+    from . import publish
+
+    there = release.assets()
+    files = {}
+    for place in due(there, areas, today):
+        path, purpose = stored(maps, place), made_for(stored(maps, place))
+        if purpose not in purposes(place, areas, today):
+            print(f"::warning title=A map for the watch is missing::{place}: there is no good one here")
+        elif edition.tells_place(path):
+            print(f"::warning title=A map for the watch is missing::{place}: it names a folder of the computer that it was made on")
+        else:
+            name = edition.about(path, stem(place), "pmtiles")["name"]
+            files |= {name: path, note_name(name, _digest(purpose)): note(path)}
+    known = {_digest(purpose): purpose for place in places(areas) for purpose in purposes(place, areas, today)}
+    with tempfile.TemporaryDirectory() as folder:
+        for name, made in noted(n for n, a in there.items() if a["state"] != "uploaded").items():
+            asset = there.get(f"{name}.pmtiles")
+            for what in made & known.keys() if is_whole(asset, name) else ():
+                path = Path(folder) / note_name(name, what)
+                path.write_text(_told(known[what], asset["digest"].removeprefix("sha256:")))
+                files[path.name] = path
+        if files:
+            publish.add(release, files, {name: (path.stat().st_size, edition.digest(path)) for name, path in files.items()})
 
 
 def of(body: dict) -> dict[str, dict]:
@@ -109,25 +149,34 @@ def of(body: dict) -> dict[str, dict]:
 
 
 def with_maps(body: dict, maps: dict[str, dict]) -> dict:
-    """The same edition with these maps for the watch, in place of those that it has of the same places."""
-    regions = [r | {KIND: maps[r["id"]]} if r["id"] in maps else r for r in body["regions"]]
-    return body | {"regions": regions} | ({KIND: maps[STATE]} if STATE in maps else {})
+    """The same edition with these maps for the watch, and no others."""
+
+    def one(its: dict, place: str) -> dict:
+        return {k: v for k, v in its.items() if k != KIND} | ({KIND: maps[place]} if place in maps else {})
+
+    return one(body, STATE) | {"regions": [one(r, r["id"]) for r in body["regions"]]}
 
 
-def without_second(draft: dict, out: dict[str, dict], new: Iterable[str], there: Container[str]) -> dict:
-    """The draft with the map that is out in place of a new one that was made for the same. `new` has the notes of the new ones, and
-    `there` what is in the release."""
-    purpose = {found[1]: found[2] for name in new if (found := NOTE.fullmatch(name))}
-    made = {place: purpose.get(file["name"].removesuffix(".pmtiles")) for place, file in of(draft).items()}
-    return with_maps(draft, {p: out[p] for p, what in made.items() if what and p in out and note_name(out[p]["name"], what) in there})
+def not_second(new: dict[str, dict], out: dict[str, dict], names: Iterable[str]) -> dict[str, dict]:
+    """The new maps without those that were made for the same as the one that is out, as the notes among `names` say. In doubt the one
+    that is out stays."""
+    made = noted(names)
+
+    def what(file: dict) -> set[str]:
+        return made.get(file["name"].removesuffix(".pmtiles"), set())
+
+    return {place: file for place, file in new.items() if place not in out or what(file) - what(out[place])}
 
 
-def main() -> None:
+def main(arguments: list[str]) -> None:
     from . import publish
 
-    release = publish.Release(os.environ["GH_REPO"])
-    print(f"due={' '.join(due(release.assets(), edition.regions(ROOT), datetime.now(UTC).date()))}")
+    release, areas, today = publish.Release(os.environ["GH_REPO"]), edition.regions(ROOT), datetime.now(UTC).date()
+    if arguments == ["upload"]:
+        upload(release, areas, CACHE, today)
+    else:
+        print(f"due={' '.join(due(release.assets(), areas, today))}")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

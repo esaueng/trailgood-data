@@ -65,11 +65,6 @@ def whole_kinds(body: dict) -> dict[str, str]:
     return WHOLE | {kind: ending for kind, ending in WHOLE_OPTIONAL.items() if kind in body}
 
 
-def optional(body: dict) -> list[dict]:
-    """The files that an edition can be without."""
-    return [body[kind] for kind in WHOLE_OPTIONAL if kind in body] + [r[kind] for r in body["regions"] for kind in OPTIONAL if kind in r]
-
-
 def manifest(out: Path, region: str) -> dict:
     """The files of a region, as its build wrote them down."""
     return json.loads((out / region / "manifest.json").read_text())

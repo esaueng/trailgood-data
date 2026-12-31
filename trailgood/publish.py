@@ -28,7 +28,6 @@ SERVER = "https://data.trailgood.app/"  # where phones get it, a few minutes lat
 # s: how long a phone can go on with an index after it was replaced. `published` is the time at which the upload began, so
 # one hour more than the 14 days: longer than the job may take.
 KEPT = 14 * 86400 + 3600
-PATIENCE = 600  # s: for the upload of what an edition can be without. The closures wait for it
 # The name says whether phones ever saw an index. A number cannot: a run can fail before its index is the live one.
 COPY = re.compile(rf"index-{edition.FORMAT}-[0-9a-f]{{16}}\.json")  # was live, and was replaced
 NEXT = f"index-{edition.FORMAT}-next.json"  # never live yet
@@ -54,11 +53,8 @@ class Release:
             found = self._gh("api", f"repos/{repo}/releases/tags/{tag}")
         self.id = json.loads(found.stdout)["id"]
 
-    def _gh(self, *command: str, check: bool = True, patience: float | None = None):
-        try:
-            done = subprocess.run(["gh", *command], capture_output=True, check=False, timeout=patience)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"gh {' '.join(command[:3])}: not done after {patience:.0f} s") from None
+    def _gh(self, *command: str, check: bool = True):
+        done = subprocess.run(["gh", *command], capture_output=True, check=False)
         if check and done.returncode:
             raise RuntimeError(f"gh {' '.join(command[:3])}: {done.stderr.decode()}")
         return done
@@ -70,11 +66,11 @@ class Release:
     def read(self, asset: dict) -> bytes:
         return self._gh("api", "-H", "Accept: application/octet-stream", f"repos/{self.repo}/releases/assets/{asset['id']}").stdout
 
-    def upload(self, files: dict[str, Path], patience: float | None = None) -> None:
+    def upload(self, files: dict[str, Path]) -> None:
         with tempfile.TemporaryDirectory() as folder:  # the name on GitHub is the name of the file
             for name, path in files.items():
                 (Path(folder) / name).symlink_to(path.resolve())
-            self._gh("release", "upload", self.tag, "--repo", self.repo, *(str(Path(folder) / name) for name in files), patience=patience)
+            self._gh("release", "upload", self.tag, "--repo", self.repo, *(str(Path(folder) / name) for name in files))
 
     def rename(self, asset: dict, name: str) -> None:
         self._gh("api", "-X", "PATCH", f"repos/{self.repo}/releases/assets/{asset['id']}", "-f", f"name={name}")
@@ -110,25 +106,26 @@ def whole(asset: dict | None, size: int, digest: str) -> bool:
     return asset.get("digest") in (None, f"sha256:{digest}")
 
 
-def add(release, files: dict[str, Path], sums: dict[str, tuple[int, str]], **limits) -> None:
+def add(release, files: dict[str, Path], sums: dict[str, tuple[int, str]]) -> None:
     """Uploads what is not there yet, and makes sure that all of it has arrived."""
     there = release.assets()
     missing = {name: path for name, path in files.items() if not whole(there.get(name), *sums[name])}
     for name in missing.keys() & there.keys():  # an upload that broke off: nobody can use it, and it is in the way
         release.delete(there[name])
     if missing:
-        release.upload(missing, **limits)
+        release.upload(missing)
         there = release.assets()
     if lost := [name for name in files if not whole(there.get(name), *sums[name])]:
         raise RuntimeError(f"Not uploaded as they should be: {', '.join(lost)}")
     print(f"Uploaded {len(missing)} files, {sum(sums[n][0] for n in missing) / 1e6:.1f} MB. {len(files) - len(missing)} were there.")
 
 
-def past(release) -> dict[str, dict]:
-    """The payload of every index that is or was live, by its name, the last one first. Changes nothing."""
-    names = {n: a for n, a in release.assets().items() if (n == edition.INDEX or COPY.fullmatch(n)) and a["state"] == "uploaded"}
-    found = {name: edition.read(release.read(asset)) for name, asset in names.items()}
-    return dict(sorted(found.items(), key=lambda item: item[1]["edition"], reverse=True))
+def past(release, there: dict[str, dict]) -> tuple[dict[str, dict], dict[str, bytes]]:
+    """The payload of every index that is or was live, by its name, the last one first. And each as it was signed. Changes nothing."""
+    names = {n: a for n, a in there.items() if (n == edition.INDEX or COPY.fullmatch(n)) and a["state"] == "uploaded"}
+    signed = {name: release.read(asset) for name, asset in names.items()}
+    found = {name: edition.read(data) for name, data in signed.items()}
+    return dict(sorted(found.items(), key=lambda item: item[1]["edition"], reverse=True)), signed
 
 
 def repair(release, indexes: dict[str, dict]) -> None:
@@ -183,17 +180,14 @@ def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> lis
 
 
 def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
-    """Uploads the files that an edition can be without, before all others and apart from them: neither a cache that lost them nor an
+    """Uploads the files that a region can be without, before all others and apart from them: neither a cache that lost them nor an
     upload that fails may keep the closures from going out. Gives the names of those that are there now, also from before."""
-    sums = {f["name"]: (f["bytes"], f["sha256"]) for f in edition.optional(draft)}
+    sums = {r[kind]["name"]: (r[kind]["bytes"], r[kind]["sha256"]) for r in draft["regions"] for kind in edition.OPTIONAL if kind in r}
     if not sums:
         return set()
-    # The notes of new maps for the watch go with them. Without its note a map is made once more.
-    notes = {n: path for n, path in files.items() if (found := staying.NOTE.fullmatch(n)) and f"{found[1]}.pmtiles" in sums}
     try:
-        more = {name: (path.stat().st_size, edition.digest(path)) for name, path in notes.items()}
-        add(release, {name: path for name, path in files.items() if name in sums} | notes, sums | more, patience=PATIENCE)
-    except (OSError, RuntimeError) as error:
+        add(release, {name: path for name, path in files.items() if name in sums}, sums)
+    except RuntimeError as error:
         print(f"::warning title=Not everything was uploaded::{' '.join(str(error).split())}")
     there = release.assets()
     arrived = {name for name in sums if whole(there.get(name), *sums[name])}
@@ -202,25 +196,35 @@ def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
     return arrived
 
 
-def standing(release, indexes: dict[str, dict], keys: Path) -> tuple[dict[str, dict], set[str]]:
-    """The maps for the watch that are out, by their place: from the last index that names one, if the file is still there. And the
-    names of all that is there. The next index vouches for these maps again, so only from one that a key in `keys` signed. Whatever
-    is wrong here costs only them."""
-    found: dict[str, dict] = {}
-    there: dict[str, dict] = {}
+def standing(draft: dict, indexes: dict[str, dict], signed: dict[str, bytes], there: dict[str, dict], keys: Path) -> dict[str, dict]:
+    """The maps for the watch that an edition can name, by their place: that of the last index that names one, or a new one of the
+    build. Only those that the release has already, with the right digest. The next index vouches for them, so of the old ones only
+    those count that a key in `keys` signed.
+
+    Asks GitHub for nothing, as the closures would wait for the answer. Whatever is wrong here costs only these maps."""
+
+    def is_there(file: dict) -> bool:
+        asset = there.get(file["name"])
+        return whole(asset, file["bytes"], file["sha256"]) and asset.get("digest") is not None
+
+    out: dict[str, dict] = {}
     for name, body in indexes.items():
         try:
-            there = there or release.assets()
-            more = {p: f for p, f in staying.of(body).items() if p not in found and whole(there.get(f["name"]), f["bytes"], f["sha256"])}
-            if more and edition.read(release.read(there[name]), keys) == body:
-                found |= more
+            more = {place: file for place, file in staying.of(body).items() if place not in out and is_there(file)}
+            if more and edition.read(signed[name], keys) == body:
+                out |= more
         except Exception as error:  # an older one may do
             print(f"::warning title=An index was not asked for maps for the watch::{name}: {' '.join(str(error).split())}")
-    return found, set(there)
+    try:
+        out |= staying.not_second({place: file for place, file in staying.of(draft).items() if is_there(file)}, out, there)
+    except Exception as error:
+        print(f"::warning title=The build was not asked for maps for the watch::{' '.join(repr(error).split())}")
+    return out
 
 
 def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float, keys: Path = ROOT / "keys") -> None:
-    indexes = past(release)
+    there = release.assets()
+    indexes, signed = past(release, there)
     last = next(iter(indexes.values()), None)
     if last and last["edition"] == draft["edition"]:  # the same job once more, of an edition that went out without some of these
         draft = edition.without_lost(draft, {f["name"] for f in edition.files(last)})
@@ -230,15 +234,15 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
     except ValueError as error:
         print(f"::error title=Nothing was published for the app::{error}")
         raise SystemExit(1) from None
-    out, there = standing(release, indexes, keys) if new else ({}, set())
+    small = standing(draft, indexes, signed, there, keys)  # before `repair` changes names
     if new or edition.INDEX not in indexes:
         repair(release, indexes)
     if not new:
         print(f"Edition {draft['edition']} is out already.")
         return
-    draft = staying.without_second(draft, out, files, there)
+    draft = staying.with_maps(draft, {})  # nothing waits for them, or is uploaded for them
     draft = edition.without_lost(draft, add_optional(release, draft, files))
-    draft = staying.with_maps(draft, out | staying.of(draft))  # an old map until there is a new one
+    draft = staying.with_maps(draft, small)
     body = edition.payload(draft, areas, now)
     sums = {f["name"]: (f["bytes"], f["sha256"]) for f in edition.files(draft)}
     add(release, {name: path for name, path in files.items() if name in sums}, sums)
@@ -266,8 +270,8 @@ def main(app: Path, maps: Path) -> None:
     key = signer(ROOT / "keys")  # first, so that a wrong key stops everything and no other command sees it
     areas = edition.regions(ROOT)
     draft = json.loads((app / edition.DRAFT).read_text())
-    files = edition.gather(draft, areas, app, maps)
-    files |= staying.notes(edition.without_lost(draft, files), maps)
+    # The maps for the watch are not here: an edition names those that are in the release, and `staying` uploads new ones later.
+    files = edition.gather(staying.with_maps(draft, {}), areas, app, maps)
     release = Release(os.environ["GH_REPO"], os.environ.get("GITHUB_SHA", "main"))
     publish(release, draft, files, areas, key, time.time())
 
