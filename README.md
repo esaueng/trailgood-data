@@ -44,7 +44,7 @@ for every region. `--region northeast-michigan` limits a step to one region and 
 | Step | What it does |
 |---|---|
 | `fetch` | Downloads the sources. Stops if a source sends less than it says it has. |
-| `propose` | Adds trails that no hike uses yet to `hikes/`, and changes nothing else there. Read the difference before you commit it. Downloads the outlines of public land when they are missing or a month old. |
+| `propose` | Adds trails that no hike uses yet to `hikes/`, and changes nothing else there. Says where the records of land do not bear out the `public_land` of a hike. Read the difference before you commit it. Downloads the outlines of public land when they are missing or a month old. |
 | `claims` | Checks that every published length we test against is still quoted on its page. |
 | `build` | Writes `out/<region>/`: the data, `report.md` and the offline pack, and `out/app/`: the [files for an app](#files-for-an-app). Fails if two hikes have one id, if an official trail is not accounted for, if a hike has lost its source, or if a result contradicts itself. |
 
@@ -380,7 +380,7 @@ at all, what is out stays out, and only its `made` tells. So an app always shows
 | `checked` | A person reviewed this exact route and access status. Any change to either cancels the review. |
 | `sources_agree` | OpenStreetMap and an agency or county show the same route, and nothing disagrees, except perhaps the length in the DNR's description, or a stretch where [the agency's map](#maps-that-are-only-a-picture) or a county's own map shows which of them is right. One of them alone must show at least 90% of what the other draws. |
 | `unverified` | Nothing disagrees, but no second source confirms it. |
-| `needs_review` | Something disagrees, or [a map that is only a picture](#maps-that-are-only-a-picture) filled a hole. `issues` says what. |
+| `needs_review` | Something disagrees, or [a map that is only a picture](#maps-that-are-only-a-picture) filled a hole, or a part is a [line that hikers helped to draw](#lines-that-hikers-sent). `issues` says what. |
 
 A printed map counts like any other source, within the same 25 m. One too coarse for that can only add a remark that it
 shows a trail there.
@@ -440,8 +440,8 @@ Such a line is held to the same checks as any other, and its closures count.
 - `access.barred`: `true` when the route is an agency's and OpenStreetMap says that more than a tenth of it is not
   open to everyone. A route drawn from OpenStreetMap leaves such paths out.
 - `may_be_private`: why the land may be private, as a sentence, or `null`. An app should draw such a trail in another way than the
-  rest and show the sentence. `null` does not promise that the land is public. Only paths without a name were compared with
-  the records of public land.
+  rest and show the sentence. `null` does not promise that the land is public. Only paths without a name, and
+  [lines that hikers helped to draw](#lines-that-hikers-sent), were compared with the records of public land.
 - `about`: the DNR's own description of the trail, or `null`.
 - `published`: lengths other people state, or what the stretches on their map add up to, and whether ours agrees. A length in
   the DNR's own description may count stretches that the DNR lists for bikes or horses only. When it fits only with them,
@@ -458,7 +458,8 @@ Such a line is held to the same checks as any other, and its closures count.
   of the ground, such as a laser scan. They are part of the route, of `trail_miles` and of `walk_miles`. `line` is such a stretch,
   as `[lon, lat]`, `map` and `url` say which map or survey it is from, and `accuracy_m` how good that is. **The real path can be that
   far from the line, or a little more**, so an app should draw it differently, and not tell people there that they have left the trail.
-  It stays here after a person approved the hike.
+  It stays here after a person approved the hike. More kinds can come, and `kind` says which one it is where it is there: `field_report` is a
+  [line that hikers helped to draw](#lines-that-hikers-sent), which is no agency's and not OpenStreetMap's. Without `kind` it is a map or a survey, as before.
 - `way_back`: for a `one_way` or `near_loop` trail, another way back to where it starts, which makes a loop of it, or `null`.
   **It is no part of the trail**: `trail_miles` and `walk_miles` leave it out. An app should offer it as a choice and draw it in another way.
   - It follows public roads and other trails of this data, as OpenStreetMap has them, and avoids freeways and other trunk highways, what
@@ -576,16 +577,16 @@ Where a park is comes from its outline in OpenStreetMap.
 | Path | What's there |
 |---|---|
 | `regions/` | Counties and map area |
-| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines with the right name that are a part `of` another trail only. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `paths` for the paths without a name in this outline that hang together, `through` for the shortest way along open paths from each of these points to the next, as for a day hike in a large park, which goes along roads only with `on_roads`, or where `also_on` has the number of the road or path in OpenStreetMap, may take the paths of the file `drawn` in `surveys/`, and needs review when it is not as long as its `miles` any more. A closure or reroute of a trail that it follows counts for it within 25 m. `may_be_private` says why the land may be private, `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail. It can stand without `trail`, when nobody has followed the rest of the trail on the map. The map settles nothing else then |
+| `hikes/` | Which source trails make up each hike, and trails skipped on purpose, with the reason. `draw` says to follow `OpenStreetMap` where the agency draws only a part, or `both` where each has a part that the other lacks, and `leave_out` names stray lines, or lines with the right name that are a part `of` another trail only. Any trail may still have a link along those. A closure of one is on that other trail, and on this one only where it follows the line. A reroute is on both. `near` picks one of several trails with the same name, `park` stands for all paths of a park, `paths` for the paths without a name in this outline that hang together, `through` for the shortest way along open paths from each of these points to the next, as for a day hike in a large park, which goes along roads only with `on_roads`, or where `also_on` has the number of the road or path in OpenStreetMap, may take the paths of the file `drawn` in `surveys/`, and needs review when it is not as long as its `miles` any more. A closure or reroute of a trail that it follows counts for it within 25 m. `may_be_private` says why the land may be private, `public_land` which record shows that it is open to all, for a [line that hikers helped to draw](#lines-that-hikers-sent), `several` says that the owner gives one name to several trails of a place, which need not meet, `sheet` for the paths around `near` that an official map in `maps/` shows, `within_region` keeps only this region's part of a long trail, with no link outside it, `whole_route` names the agency's own map of a trail that is not finished, and `picture` and `trail` say which trail on a map in `pictures/` tells the lines of this one from others with the same name, or, with `draw`, whether `OpenStreetMap` or the `agency` has it in the right place. `fill` names the lines on that map that lead over a hole in the trail. It can stand without `trail`, when nobody has followed the rest of the trail on the map. The map settles nothing else then |
 | `maps/` | Trails taken from official map sheets by `python -m trailgood.maps`, each file with its source and terms |
 | `pictures/` | Maps that are only a picture. The `.json` says what a person or an AI saw on it, and `python -m trailgood.trace` makes the `.geojson` of it. See [below](#maps-that-are-only-a-picture) |
-| `surveys/` | Paths that OpenStreetMap lacks, followed in a survey of the ground such as a laser scan from the air, each file with its source, terms, method and accuracy. A hike that takes one needs a person's review |
+| `surveys/` | Paths that OpenStreetMap lacks, followed in a survey of the ground such as a laser scan from the air, each file with its source, terms, method and accuracy. Also [lines that hikers helped to draw](#lines-that-hikers-sent), with the `kind` `field_report`. A hike that takes one of either needs a person's review |
 | `claims/` | Published lengths used only as a test, each with a link, the number of a DNR record or a map in `pictures/`, and the exact quote. Where a map prints a length at each stretch of a trail, the quote has all of them and `miles` is their `sum`. `left_out` says which were not used, and why, and may have a `remark` for the hike, which counts `until` a day if it has one. `sales` are the timber sales that it is about |
 | `lakes/` | Where the [height lines](#height-lines) stop at the Great Lakes |
 | `keys/` | The public keys that the indexes for the app can be signed with |
 | `cloudflare/` | The job that copies every edition to [the app's own server](#the-apps-own-server) |
 | `weather/` | The outlines of the zones and counties that weather alerts name, made by `python -m trailgood.areas` |
-| `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md`. It changes with the route, its closures, and what of it only a survey shows |
+| `reviews/` | Approvals: `{"hike", "digest", "by", "date"}`, using the digest from `out/report.md`. It changes with the route, its closures, and what of it only a file in `surveys/` shows |
 | `trailgood/` | The code |
 | `tools/commit_privacy.py` | Looks through every commit for private email addresses, key files and tokens |
 | `.github/workflows/` | Tests, the daily check, and the commit privacy check |
@@ -628,6 +629,43 @@ are drawn too freely to place, and are good for that only.
 
 `python -m trailgood.trace` needs the download of `fetch`, and stops when the map behind the link has changed. The maps on
 michigan.gov refuse automated requests. A person saved them by hand.
+
+### Lines that hikers sent
+
+People can send a finished hike from the TrailGood app to help the map. A person at TrailGood compares it with what is here, and draws a stretch
+that is missing or wrong by hand, over a map. That drawing is a **field report**. It is a source of its own: no agency has seen it, and it is not from
+OpenStreetMap.
+
+- **No line is published as it was sent.** Only the drawing gets here. Nothing says who sent a line, how many did, or when they walked. `dated` in the
+  file is only a year, and the built data leaves that out too.
+- **It is as good as its `accuracy`**, such as 15 m, and never better than 10 m. The real path can be that far
+  from it, or a little more.
+- **It confirms nothing.** A trail never gets `sources_agree` through it. A hike that takes one is `needs_review`, until a person approves exactly this line.
+- **It always says so**, also after that. `sources` has "TrailGood, with the help of hikers' GPS", next to "OpenStreetMap" when only a part of the hike is
+  drawn that way. `issues` says how many miles that is, and each stretch is in [`from_map`](#fields-worth-knowing) with the `kind` `field_report`. An app
+  should draw it differently, and never call it official.
+- **That people walked there does not mean that others may.** What OpenStreetMap has as a private park is cut out of it. Where it runs along a
+  path that OpenStreetMap calls private, `issues` says so and `access.barred` is `true`. The build does not know whose land a line is on, so
+  the hike has to say it, as below.
+
+A draft gets in like this:
+
+1. Put the file that the page for drawing saves into `surveys/`, named after the place, such as `pine-lake.geojson`: no date, no key, no number of hikers.
+   The build refuses it when it has any field besides those that the page writes, more than a year in `dated`, a point with a height or a time, the file of a track
+   or a person in `also_shown`, or a name that looks like a date, a time, a file, a key or a number of hikers. It cannot know every way to say such a thing. This repository is public, and what was in it once stays in its history. So
+   look at the file before you commit it. [`trailgood/surveys.py`](trailgood/surveys.py) has the rules.
+2. Add a hike to `hikes/` that goes `through` points on it, or change the one that it corrects, with the name of the file as `drawn`. It needs one of these two:
+   - `may_be_private`, a sentence that says why the land may be private. This is the right one whenever nobody knows.
+   - `public_land`, with the `url` of a record that shows the land as open to all, and a `quote` from it. `python -m trailgood propose` compares the whole file
+     with the same records of public and closed land as the paths without a name, and says where they do not show that. Then it has to be `may_be_private`.
+3. Run `python -m trailgood build` and look at the hike in `out/<region>/report.md` and on a map.
+4. Open a pull request. The tests read every file in `surveys/` too.
+5. A person looks at the line and approves the hike in `reviews/`, with the digest from the report. That ends when the line, its `accuracy` or the name of the file changes.
+
+`corrects` has the id of a hike of ours that the line is meant for, or `null`. The build fails when there is no such hike. Until the route of that hike really follows a line of the file, one of
+its `remarks` says that there is another one. `also_shown` is a public page that shows the same path, for whoever reviews it. The build does not use it.
+
+There is none yet.
 
 ## Sources
 

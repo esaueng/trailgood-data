@@ -18,7 +18,7 @@ import shapely
 from shapely.geometry import shape
 from shapely.ops import substring
 
-from . import parks, through, ways_back
+from . import parks, surveys, through, ways_back
 from .claims import description, record_url
 from .elevation import FEET, Terrain, climb
 from .geometry import (
@@ -106,6 +106,11 @@ def label(issues: list[str], sources: int, other_shows: float | None, reviewed: 
     return "unverified"
 
 
+def independent(sources: list[str]) -> int:
+    """How many sources can confirm each other. What TrailGood drew with the help of hikers confirms nothing."""
+    return sum(name != surveys.NAME for name in sources)
+
+
 def stands_for(names: set[str], trails: set[str] | None = None) -> dict[str, set[str]]:
     """The trails each DNR name covers. "A And B" is a stretch both use, if either is also a trail by itself."""
     trails, found = names if trails is None else trails, {}
@@ -180,8 +185,11 @@ def outvoted(claim: dict, total: float, labels: list[str]) -> bool:
     return "record" in claim and claim["measures"] == "total" and whole and all(x == "sources_agree" for x in labels)
 
 
-def digest(geometry, access: dict, sections: list[dict] = (), surveyed=()) -> str:
-    """Changes whenever the route or its access does, or what of it only a survey shows, so an old review stops counting."""
+def digest(geometry, access: dict, sections: list[dict] = (), surveyed=(), report: str | None = None) -> str:
+    """Changes whenever the route or its access does, or what of it only a survey shows, so an old review stops counting.
+
+    `report` is the field report that shows it, if it is one, and how good that is: the same line from another file is another one.
+    """
 
     def drawn(lines):
         return sorted(shapely.to_wkt(shapely.normalize(p), rounding_precision=5) for p in shapely.get_parts(lines))
@@ -192,7 +200,7 @@ def digest(geometry, access: dict, sections: list[dict] = (), surveyed=()) -> st
         shut.append("not all placed")
     if access.get("barred"):
         shut.append("not open to everyone")
-    shut += [f"only surveyed {line}" for line in drawn(surveyed)]
+    shut += [f"only {f'drawn with hikers, {report}' if report else 'surveyed'} {line}" for line in drawn(surveyed)]
     return hashlib.sha256("\n".join([*drawn(geometry), state, *shut]).encode()).hexdigest()[:16]
 
 
@@ -613,8 +621,9 @@ class Build:
         # Pictures of maps. They tell which paths a trail takes, but are too coarse to confirm a route. What a hike says to
         # `fill` from one needs a person's review.
         self.pictures = {p.stem: (json.loads(p.read_text()), _load(p)) for p in sorted((root / "pictures").glob("*.geojson"))}
-        # Lines of paths that no open map has, but that a survey of the ground shows. They need a person's review as well.
-        self.surveys = {p.stem: (json.loads(p.read_text()), _load(p)) for p in sorted((root / "surveys").glob("*.geojson"))}
+        # Lines of paths that no open map has, but that a survey of the ground shows, or that a person drew with the help of hikers.
+        # They need a person's review as well.
+        self.surveys = {name: (about, _load(root / "surveys" / f"{name}.geojson")) for name, about in surveys.read(root).items()}
         claims = read("claims")
         self.claims = [self._cited(c) for c in claims["claims"]]
         self.told = [x for x in claims.get("left_out", []) if "remark" in x]
@@ -1205,7 +1214,7 @@ class Build:
                 self.gone.append(h["id"])
         shapes, called = {h["id"]: h["_g"] for h in built}, {h["id"]: set(h.get("dnr", [])) for h in self.hikes}
         for h in built:
-            h["blind_label"] = label(h["_before_claims"], len(h["sources"]), h["_shown"], False)
+            h["blind_label"] = label(h["_before_claims"], independent(h["sources"]), h["_shown"], False)
         for claim in self.claims:
             if not set(claim["hikes"]) <= shapes.keys():
                 continue
@@ -1239,8 +1248,8 @@ class Build:
             h["remarks"] += [said] if said else []
             h["_place"] = self.run_by.of(h["_g"])
             h["remarks"] += self.run_by.says(h["_place"], h["access"]["sections_placed"] is not None)
-            mark = digest(h["geometry"], h["access"], h["_sections"], h["_surveyed"])
-            sources, shown = len(h["sources"]), h["_shown"]
+            mark = digest(h["geometry"], h["access"], h["_sections"], h["_surveyed"], h["_report"])
+            sources, shown = independent(h["sources"]), h["_shown"]
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
             h["issues"], h["digest"] = h["_issues"], mark
         self._ways_back(built)
@@ -1398,6 +1407,7 @@ class Build:
             named = [i for i in named if on_foot(self.osm[i]["tags"])]
             lines = [self.osm_lines[i] for i in named if "near" in h or self.area.intersects(self.osm_lines[i])]
             roads = [self.osm_lines[i] for i in named if road(self.osm[i]["tags"])]
+        by_hikers = bool(surveyed) and surveys.is_report(self.surveys[h["drawn"]][0])
         on_map, to_fill = [], []  # this trail on a map of the agency, and of that the ways over holes, each with how good it is
         chosen = "picture" in h and "draw" not in h  # out of the agency's lines with this name, which stands for more
         if "picture" in h:
@@ -1480,13 +1490,21 @@ class Build:
             if led := sum(miles(way) for way, about in zip(added, links, strict=True) if "map" in about):
                 issues.append(f"This trail has a hole of {led:.1f} mi. It follows another mapped path there, as {their_map} shows")
 
-        if surveyed:
+        beside_shut = 0.0
+        if by_hikers:
+            sketched, drawn = surveyed, sum(miles(g) for g, _ in surveyed)
+            issues.append(f"{drawn:.1f} mi of this trail is drawn by TrailGood with the help of hikers' GPS, to within {ceil(surveyed[0][1])} m. OpenStreetMap does not show it there")
+            # A path in OpenStreetMap that is private is left out. A line of our own on top of it must not bring it back in silence.
+            along = [(g, good) for g, good in surveyed if self._follows(g, self.barred, good, careful=True)]
+            if beside_shut := sum(covered(g, self.barred, good) * miles(g) for g, good in along):
+                issues.append(f"{max(beside_shut, 0.1):.1f} mi of what hikers helped to draw is along a way that OpenStreetMap says is not open to everyone")
+        elif surveyed:
             printed_on, sketched = self.surveys[h["drawn"]][0], surveyed
             shown_by = f"the {printed_on['owner']}'s {printed_on['title']} of {printed_on['dated']}, to within {printed_on['accuracy']} m"
             issues.append(f"OpenStreetMap does not show {sum(miles(g) for g, _ in surveyed):.1f} mi of this trail as a path. It is drawn from {shown_by}")
 
         agencies = ["Michigan DNR"] * bool(dnr) + ["USDA Forest Service"] * bool(usfs)
-        shown, conflict = None, bool(not_open)
+        shown, conflict = None, bool(not_open or beside_shut)
         if drawn_by_osm:
             shares = dict.fromkeys(agencies, covered(mapped, [f["g"] for f in official], NEAR)) if official else {}
             around = mapped.buffer(NEAR)
@@ -1496,7 +1514,9 @@ class Build:
                     shares[name] = share
             # One source must show the trail by itself. Several that each show a part of it do not confirm it.
             only = surveyed and sum(miles(g) for g, _ in surveyed) > 0.99 * total
-            sources = [printed_on["owner"] if only else "OpenStreetMap", *sorted(shares, key=shares.get, reverse=True)]
+            drawer = surveys.NAME if by_hikers else printed_on["owner"] if surveyed else None
+            sources = [drawer if only else "OpenStreetMap", *sorted(shares, key=shares.get, reverse=True)]
+            sources += [surveys.NAME] if by_hikers and not only else []
             shown = max(shares.values(), default=None)
             for owner, tree, millimetre in self.sheets.values():
                 # Too coarse to confirm the route, but it does say that a trail goes there.
@@ -1547,7 +1567,9 @@ class Build:
                 around = shapely.union_all([g.buffer(good) for g, good in on_map])
                 # No map says that a trail follows the agency where a hole in the agency's line was filled, or where nobody has
                 # looked at the rest of the trail on it.
-                if drawing and "trail" in h and not chosen and not differ[1] and self._settled(around, mapped, close):
+                if by_hikers:  # nor does any map settle it for a line that we drew ourselves
+                    issues.append(f"{has[0].upper()}{has[1:]} shows {max(differ):.1f} mi of this trail where this line does not go")
+                elif drawing and "trail" in h and not chosen and not differ[1] and self._settled(around, mapped, close):
                     remarks.append(f"{shows}. This follows {lacks}, as {their_map} does")
                 elif drawn_by_osm and (county := self._as_county(mapped, close)):
                     remarks.append(f"{shows}. This follows {lacks}, as {county}'s own map does")
@@ -1561,6 +1583,10 @@ class Build:
         for users, more in listed.items():
             if more > 0.2:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
+
+        # Naming the file is not enough: the way through the points may take none of it.
+        if any(about.get("corrects") == h["id"] and not (by_hikers and h["drawn"] == name) for name, (about, _) in self.surveys.items()):
+            remarks.append(f"TrailGood has drawn a part of this trail anew with the help of hikers' GPS. It is not in this line yet: {surveys.ABOUT}")
 
         theirs = [*extra, *(way for way, about in zip(added, links, strict=True) if about["source"] == "OpenStreetMap")]
         about = self._about(h.get("about"))
@@ -1596,8 +1622,9 @@ class Build:
             "links": links,
             "from_map": [
                 {
-                    "map": f"{printed_on['owner']}, {printed_on['title']}, {printed_on['dated']}",
-                    "url": printed_on["source"],
+                    "map": surveys.NAME if by_hikers else f"{printed_on['owner']}, {printed_on['title']}, {printed_on['dated']}",
+                    "url": surveys.ABOUT if by_hikers else printed_on["source"],
+                    **({"kind": surveys.KIND} if by_hikers else {}),
                     "accuracy_m": ceil(good),
                     "miles": round(miles(way), 2),
                     "line": shapely.get_coordinates(shapely.set_precision(to_degrees(way), 0.000001)).round(6).tolist(),
@@ -1612,6 +1639,7 @@ class Build:
             "_shown": shown,
             "_sections": sections,
             "_surveyed": to_degrees(shapely.MultiLineString([line for line, _ in surveyed])),
+            "_report": f"{h['drawn']} to {float(surveyed[0][1])!r} m" if by_hikers else None,
             "_issues": issues,
             "_before_claims": list(issues),
         }
@@ -1786,10 +1814,11 @@ class Build:
             asked = [way for i in h.get("also_on", []) for way in self.asked[i]]
             ways += asked
             mapped = len(ways)
-            ways += [({"highway": "path"}, f["g"]) for f in self.surveys[h["drawn"]][1]] if "drawn" in h else []
+            ours, private = self._drawn_paths(h["id"], h["drawn"]) if "drawn" in h else ([], [])
+            ways += ours
             wanted = {g.wkb for _, g in asked}
             near = self.barred.geometries[self.barred.query(shapely.linestrings(shapely.get_coordinates(points)), "dwithin", through.REACH)]
-            shut = [g for g in near if g.wkb not in wanted]
+            shut = [*(g for g in near if g.wkb not in wanted), *private]
             found = through.through(shapely.get_coordinates(points), [g for _, g in ways], [bridge(tags) for tags, _ in ways], shut)
         except through.Lost as e:
             print(f"{h['id']}: {e}")
@@ -1798,6 +1827,21 @@ class Build:
         surveyed = shapely.get_parts(shapely.line_merge(shapely.MultiLineString([g for i, g in found if i >= mapped])))
         drawn = [(g, self.surveys[h["drawn"]][0]["accuracy"]) for g in surveyed]
         return [g for _, g in found], roads, sum(miles(g) for i, g in found if not walkable(ways[i][0])), drawn
+
+    def _drawn_paths(self, hike: str, name: str) -> tuple[list[tuple[dict, shapely.LineString]], list]:
+        """The paths of a file in `surveys/`, and what of them nobody may take.
+
+        What hikers helped to draw is treated like a path of OpenStreetMap: what lies in a private park is private too.
+        """
+        survey, lines = self.surveys[name]
+        if not surveys.is_report(survey):
+            return [({"highway": "path"}, f["g"]) for f in lines], []
+        paths = [{"tags": {"highway": "path"}, "line": f["geometry"]["coordinates"]} for f in survey["features"]]
+        found = [(t["tags"], g) for t, g in zip(*mapped_paths(paths, [*self.parks.values()]), strict=True)]
+        if private := [g for tags, g in found if not on_foot(tags)]:
+            where = "in a park that OpenStreetMap says is not open to everyone, and is left out"
+            print(f"{hike}: {sum(map(miles, private)):.2f} mi of surveys/{name}.geojson is {where}")
+        return [(tags, g) for tags, g in found if on_foot(tags)], private
 
     def _about(self, record: str | None) -> dict | None:
         """The DNR's own description of a trail."""

@@ -16,6 +16,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
+from . import surveys
 from .build import (
     BESIDE,
     NEAR,
@@ -315,6 +316,7 @@ class Proposals:
         self.marks, self.mark_tree = kept, shapely.STRtree([g for *_, g in kept])
         self.ids = {h["id"] for r in self.regions for h in r.body["hikes"]}
         self.said: list[str] = []
+        self.reports = {name: _load(root / "surveys" / f"{name}.geojson") for name, about in surveys.read(root).items() if surveys.is_report(about)}
 
     def run(self) -> list[str]:
         self.official("dnr")
@@ -323,6 +325,7 @@ class Proposals:
         for region, lines in zip(self.regions, taken, strict=True):
             self.unnamed(region, lines)
             region.body["hikes"].sort(key=lambda h: h["id"])
+        self.said += [said for region in self.regions for h in region.body["hikes"] if (said := self._on_other_land(h))]
         return self.said
 
     def add(self, region: Region, name: str, place: str, **more) -> dict:
@@ -335,6 +338,19 @@ class Proposals:
         return hike
 
     # Trails of an agency
+
+    def _on_other_land(self, h: dict) -> str | None:
+        """What is wrong when a hike says that a line of ours is on public land, and the records do not show that for all of it.
+
+        They are the same that decide about paths of OpenStreetMap without a name, and land that is closed to most does not count.
+        """
+        if "public_land" not in h or h.get("drawn") not in self.reports:
+            return None
+        whole = shapely.union_all([f["g"] for f in self.reports[h["drawn"]]])
+        off = shapely.difference(whole, shapely.difference(_land_of(whole, self.land).buffer(EDGE), _land_of(whole, self.closed))).length
+        if off <= TOUCH:
+            return None
+        return f"{h['id']}: no record that we use shows {max(off / MILE, 0.01):.2f} mi of surveys/{h['drawn']}.geojson as public. Say `may_be_private` instead of `public_land`"
 
     def official(self, key: str) -> None:
         """One hike for every official name that no hike uses and nobody chose to skip."""
@@ -774,7 +790,7 @@ def update_all(root: Path) -> list[str]:
             if not path.exists():
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(json.dumps({kind: []}) + "\n")
-    return [f"{r.id}: {len(r.body['hikes'])} hikes, {len(r.body['hikes']) - before[r.id]} of them new" for r in found.regions]
+    return [f"{r.id}: {len(r.body['hikes'])} hikes, {len(r.body['hikes']) - before[r.id]} of them new" for r in found.regions] + found.said
 
 
 def write(path: Path, body: dict) -> None:

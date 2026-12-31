@@ -8,7 +8,7 @@ import pytest
 import shapely
 from made_up import dnr, line, way
 
-from trailgood import propose
+from trailgood import propose, surveys
 from trailgood.build import nameless, network
 from trailgood.geometry import miles, to_metres
 from trailgood.propose import _across
@@ -592,3 +592,27 @@ def test_names_for_paths_without_one(proposed):
 def test_which_way(x, y, wind):
     start, end = (to_metres(shapely.Point(line((a, b), (a, b))[0])) for a, b in ((0, 0), (900 * x, 900 * y)))
     assert propose.direction(start, end) == wind
+
+
+def test_a_line_that_hikers_helped_to_draw_is_compared_with_the_records_of_land(proposed, tmp_path):
+    """As strictly as paths of OpenStreetMap without a name. Only a person can write what a hike says about it."""
+    coordinates = [[round(v, 5) for v in p] for p in line((100, 100), (900, 100))]
+    feature = {"type": "Feature", "properties": {"name": "Lake side"}, "geometry": {"type": "LineString", "coordinates": coordinates}}
+    body = {**surveys.SAME, "dated": "2026", "accuracy": 15, "also_shown": None, "corrects": None, "features": [feature]}
+    (tmp_path / "surveys").mkdir()
+    (tmp_path / "surveys/pine-lake.geojson").write_text(json.dumps(body))
+    mine = {"id": "lake", "name": "Lake", "place": "Here", "through": line((100, 100), (900, 100)), "miles": 0.5, "drawn": "pine-lake"}
+    public = {**mine, "public_land": {"url": "https://example.org", "quote": "Forest Resources Division"}}
+
+    def said(hike, *owned, **more):
+        assert proposed(hikes=[hike], land=owned, **more)["west"]["hikes"] == [json.loads(json.dumps(hike))]
+        return [x for x in propose.update_all(tmp_path) if x.startswith("lake: ")]
+
+    assert said(public, land(0, 0, 1000)) == []
+    assert said(public, land(0, 0, 1000, "Pine Forest")) == []
+    fault = "lake: no record that we use shows {} mi of surveys/pine-lake.geojson as public. Say `may_be_private` instead of `public_land`"
+    assert said(public) == [fault.format("0.50")]
+    assert said(public, land(0, 0, 500)) == [fault.format("0.24")]  # the outline can be 20 m off
+    assert said(public, land(0, 0, 1000, "Pine Forest", access="XA")) == [fault.format("0.50")]
+    assert said(public, land(0, 0, 1000, "Pine Forest"), grounds=[square(0, 0, 1000)]) == [fault.format("0.50")]
+    assert said({**mine, "may_be_private": "Nobody knows"}) == []
