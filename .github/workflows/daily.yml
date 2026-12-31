@@ -337,7 +337,16 @@ jobs:
             gh release view "$region" > /dev/null 2>&1 || gh release create "$region" --target "$GITHUB_SHA" --latest=false \
               --title "$(jq -r .name "regions/$region.json")" \
               --notes "The newest data, replaced every day. Trails change and close: posted signs and official notices come first."
-            (cd "$folder" && gh release upload "$region" --clobber closures.geojson hikes.json hikes.geojson report.md "$region.zip")
+            # The old files go first, so one error of GitHub would leave the region without any, and the app without this edition.
+            # What a try has done, the next one finds.
+            for wait in 10 60 0; do
+              if (cd "$folder" && gh release upload "$region" --clobber closures.geojson hikes.json hikes.geojson report.md "$region.zip"); then
+                break
+              elif [ "$wait" = 0 ]; then
+                exit 1
+              fi
+              sleep "$wait"
+            done
             rm "$folder/$region.zip"
           done
       # If this fails, the data is out all the same. The next run tries again.
