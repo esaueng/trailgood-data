@@ -3,7 +3,7 @@
 `python -m trailgood build` makes the files in out/app. With them:
 
 python -m trailgood.appfiles overview                  downloads the map of all Michigan, which is only for the app
-python -m trailgood.appfiles make                      once more what the last build made for the app, with the height lines there are
+python -m trailgood.appfiles make                      once more what the last build made for the app, with the lines and watch maps there are
 python -m trailgood.appfiles lay-out OUT               a complete edition of the last build, signed with a throwaway key
 python -m trailgood.appfiles bundle OUT                what goes into the app, from the published edition
 python -m trailgood.appfiles bundle OUT --from FOLDER  the same, from an edition that was laid out
@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 
-from . import contours, ed25519, edition, heights, pack, sources
+from . import contours, ed25519, edition, heights, pack, sources, staying, watch
 from .files import CACHE, OUT, ROOT, TEST_KEY, encoded, place, squeezed, throwaway
 from .output import CREDIT
 
@@ -90,8 +90,8 @@ def overview(cache: Path = CACHE) -> None:
 
 
 def after_build(draw: bool = True) -> str:
-    """Only after a build of every region, as the app gets all of them in one edition. With `draw` also the height lines that are
-    missing or old."""
+    """Only after a build of every region, as the app gets all of them in one edition. With `draw` also the height lines and the maps
+    for the watch that are missing or old."""
     if not (OUT / edition.BUILT).exists():
         raise RuntimeError("Run `python -m trailgood build` for all regions first.")
     lined = set()
@@ -104,14 +104,25 @@ def after_build(draw: bool = True) -> str:
         lined = contours.fitting()
     except Exception as error:
         print(f"Going on without height lines: {error!r}")
-    draft = make(edition.regions(ROOT), OUT, CACHE, lined)
+    watched = set()
+    try:  # the same for the maps for the watch
+        if draw:
+            print("\n".join(watch.make()))
+    except Exception as error:
+        print(f"Going on without new maps for the watch: {error!r}")
+    try:
+        watched = staying.fitting()
+    except Exception as error:
+        print(f"Going on without maps for the watch: {error!r}")
+    draft = make(edition.regions(ROOT), OUT, CACHE, lined, watched)
     small = sum(f["bytes"] for f in edition.files(draft, maps=False))
     return f"app: {sum(r['hikes'] for r in draft['regions'])} hikes, {small / 1e6:.1f} MB without the maps of the regions"
 
 
-def make(areas: list[dict], out: Path, maps: Path, lined: Container[str] = ()) -> dict:
+def make(areas: list[dict], out: Path, maps: Path, lined: Container[str] = (), watched: Container[str] = ()) -> dict:
     """Writes the files of all regions to out/app, and what they are. The maps stay where they are. `lined` are the regions whose
-    height lines are good. Others can be half a file, or belong to another elevation than the one that goes out."""
+    height lines are good. Others can be half a file, or belong to another elevation than the one that goes out. `watched` are the
+    places whose map for the watch is good."""
     app = out / "app"
     if app.exists():
         shutil.rmtree(app)
@@ -162,7 +173,8 @@ def make(areas: list[dict], out: Path, maps: Path, lined: Container[str] = ()) -
         if any(files[Path(name).stem]["sha256"] != manifest["files"][name]["sha256"] for name in pack.MAPS):
             raise RuntimeError(f"{region}: these are not the maps that the build used")
         # Not a map of the pack, and no reason to keep the closures back.
-        files |= {kind: map_file(kind, region) for kind in edition.OPTIONAL if region in lined}
+        good = {"contours": lined, "watch": watched}
+        files |= {kind: map_file(kind, region) for kind in edition.OPTIONAL if region in good[kind]}
         built.append({"id": region, "hikes": len(lasting), "manifest": edition.digest(out / region / "manifest.json")} | files)
     if len(closures) != len(catalog):  # `build` looks for this first
         raise RuntimeError("More than one hike has the same id")
@@ -175,6 +187,8 @@ def make(areas: list[dict], out: Path, maps: Path, lined: Container[str] = ()) -
         "overview": map_file("overview"),
         "regions": built,
     }
+    if staying.STATE in watched:
+        draft["watch"] = map_file("watch")
     edition.gather(draft, areas, app, maps)  # what would stop the job that publishes stops this one
     (app / edition.DRAFT).write_text(json.dumps(draft, indent=1))
     return draft

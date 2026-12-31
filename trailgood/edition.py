@@ -20,9 +20,10 @@ DRAFT = "files.json"  # what a build made, before anyone signs it
 BUILT = "built.json"  # when all regions were built, as Unix seconds. Written by that build, and by nothing after it
 WHOLE = {"catalog": "json.gz", "closures": "json.gz", "attribution": "txt", "overview": "pmtiles"}
 REGIONAL = {"trails": "json.gz", "basemap": "pmtiles", "terrain": "pmtiles"}
-# A region can be without these: no index had them at first, and nothing wrong with them may keep closures from going out. An app
+# An edition can be without these: no index had them at first, and nothing wrong with them may keep closures from going out. An app
 # that does not know them reads the index all the same.
-OPTIONAL = {"contours": "pmtiles"}
+OPTIONAL = {"contours": "pmtiles", "watch": "pmtiles"}
+WHOLE_OPTIONAL = {"watch": "pmtiles"}  # the same for all of Michigan
 HEX = re.compile(r"[0-9a-f]{64}")
 # A place on the computer that a file was made on, which is nobody's business. In an address a name stands before the first slash.
 PLACE = re.compile(rb"(?<![\w.~%:/-])/(Users|home|private|root|tmp|var/folders|Volumes|mnt)/|file:/|[A-Z]:\\+Users\\", re.IGNORECASE)
@@ -59,6 +60,11 @@ def kinds(region: dict) -> dict[str, str]:
     return REGIONAL | {kind: ending for kind, ending in OPTIONAL.items() if kind in region}
 
 
+def whole_kinds(body: dict) -> dict[str, str]:
+    """The same for the files that are of all Michigan."""
+    return WHOLE | {kind: ending for kind, ending in WHOLE_OPTIONAL.items() if kind in body}
+
+
 def manifest(out: Path, region: str) -> dict:
     """The files of a region, as its build wrote them down."""
     return json.loads((out / region / "manifest.json").read_text())
@@ -73,19 +79,24 @@ def regions(root: Path) -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted((root / "regions").glob("*.json"))]
 
 
+def check(file: dict, stem: str, ending: str) -> None:
+    """Refuses a file that is not described as an index does it, or that has the name of another one."""
+    if set(file) != {"name", "bytes", "sha256"} or not HEX.fullmatch(file["sha256"]):
+        raise ValueError(f"{stem}: the build describes this file in a way that is not known")
+    if file["name"] != f"{stem}-{file['sha256'][:16]}.{ending}":  # so a name can never lead to another folder
+        raise ValueError(f"{stem}: the name does not fit the content")
+
+
 def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, Path]:
     """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down. But a file that
-    a region can be without is only left out: `without_lost` then takes it out of the draft too.
+    an edition can be without is only left out: `without_lost` then takes it out of the draft too.
 
     Next to `app` are the regions, which must be of the same build: a manifest changes with the data and with the time it was read.
     """
 
     def one(file: dict, kind: str, ending: str, region: str | None = None) -> tuple[str, Path]:
         stem = f"{kind}-{region}" if region else kind
-        if set(file) != {"name", "bytes", "sha256"} or not HEX.fullmatch(file["sha256"]):
-            raise ValueError(f"{stem}: the build describes this file in a way that is not known")
-        if file["name"] != f"{stem}-{file['sha256'][:16]}.{ending}":  # so a name can never lead to another folder
-            raise ValueError(f"{stem}: the name does not fit the content")
+        check(file, stem, ending)
         path = stored(maps, kind, region) if ending == "pmtiles" else app / file["name"]
         if about(path, stem, ending) != file:
             raise ValueError(f"{stem}: this is not the file that the build used")
@@ -103,25 +114,29 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
             raise ValueError(f"{r['id']} is of another build than the files for the app. Make these again.")
     found = [one(draft[kind], kind, ending) for kind, ending in WHOLE.items()]
     found += [one(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in REGIONAL.items()]
-    for r in draft["regions"]:
-        for kind in kinds(r).keys() & OPTIONAL.keys():
-            try:
-                found.append(one(r[kind], kind, OPTIONAL[kind], r["id"]))
-            except (OSError, ValueError) as error:
-                print(f"::warning title=A file is left out::{' '.join(str(error).split())}")
+    more = [(draft[kind], kind, ending) for kind, ending in WHOLE_OPTIONAL.items() if kind in draft]
+    more += [(r[kind], kind, ending, r["id"]) for r in draft["regions"] for kind, ending in OPTIONAL.items() if kind in r]
+    for file in more:
+        try:
+            found.append(one(*file))
+        except (OSError, ValueError) as error:
+            print(f"::warning title=A file is left out::{' '.join(str(error).split())}")
     return dict(found)
 
 
 def without_lost(draft: dict, names: Container[str]) -> dict:
-    """The draft without the files that a region can be without and whose name is not among these."""
-    regions = [{k: v for k, v in r.items() if k not in OPTIONAL or v["name"] in names} for r in draft["regions"]]
-    return draft | {"regions": regions}
+    """The draft without the files that an edition can be without and whose name is not among these."""
+
+    def left(of: dict, optional: Container[str]) -> dict:
+        return {k: v for k, v in of.items() if k not in optional or v["name"] in names}
+
+    return left(draft, WHOLE_OPTIONAL) | {"regions": [left(r, OPTIONAL) for r in draft["regions"]]}
 
 
 def payload(draft: dict, areas: list[dict], now: float) -> bytes:
     """`edition` is when the data was built, however much later it is published: the higher one has the newer closures."""
     body = {"format": FORMAT, "edition": draft["edition"], "published": datetime.fromtimestamp(now, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
-    body |= {kind: draft[kind] for kind in WHOLE}
+    body |= {kind: draft[kind] for kind in whole_kinds(draft)}
     body["regions"] = [
         {k: area[k] for k in ("id", "name", "counties", "bbox")} | {k: built[k] for k in ("hikes", *kinds(built))}
         for area, built in zip(areas, draft["regions"], strict=True)
@@ -176,7 +191,7 @@ def public_key(keys: Path, key_id: str) -> bytes:
 def files(body: dict, maps: bool = True) -> list[dict]:
     """The files an index names, or only those that are no map of a region."""
     regional = [r[kind] for r in body["regions"] for kind, ending in kinds(r).items() if maps or ending != "pmtiles"]
-    return [body[kind] for kind in WHOLE] + regional
+    return [body[kind] for kind in whole_kinds(body)] + regional
 
 
 def _text(data: bytes) -> str:

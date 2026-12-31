@@ -20,7 +20,7 @@ import time
 from itertools import pairwise
 from pathlib import Path
 
-from . import ed25519, edition
+from . import ed25519, edition, staying
 
 ROOT = Path(__file__).resolve().parent.parent
 TAG = "app-files"
@@ -41,10 +41,11 @@ NOTES = (
 class Release:
     """The release on GitHub."""
 
-    def __init__(self, repo: str, commit: str, tag: str = TAG, title: str = "Files for the app", notes: str = NOTES):
+    def __init__(self, repo: str, commit: str | None = None, tag: str = TAG, title: str = "Files for the app", notes: str = NOTES):
         self.repo, self.tag = repo, tag
         found = self._gh("api", f"repos/{repo}/releases/tags/{tag}", check=False)
-        if found.returncode and b"HTTP 404" not in found.stderr:  # only one that does not exist yet is made
+        # Only one that does not exist yet is made, and only for a commit.
+        if found.returncode and (b"HTTP 404" not in found.stderr or commit is None):
             raise RuntimeError(found.stderr.decode())
         if found.returncode:
             more = ("--target", commit, "--latest=false", "--title", title, "--notes", notes)
@@ -119,11 +120,12 @@ def add(release, files: dict[str, Path], sums: dict[str, tuple[int, str]]) -> No
     print(f"Uploaded {len(missing)} files, {sum(sums[n][0] for n in missing) / 1e6:.1f} MB. {len(files) - len(missing)} were there.")
 
 
-def past(release) -> dict[str, dict]:
-    """The payload of every index that is or was live, by its name, the last one first. Changes nothing."""
-    names = {n: a for n, a in release.assets().items() if (n == edition.INDEX or COPY.fullmatch(n)) and a["state"] == "uploaded"}
-    found = {name: edition.read(release.read(asset)) for name, asset in names.items()}
-    return dict(sorted(found.items(), key=lambda item: item[1]["edition"], reverse=True))
+def past(release, there: dict[str, dict]) -> tuple[dict[str, dict], dict[str, bytes]]:
+    """The payload of every index that is or was live, by its name, the last one first. And each as it was signed. Changes nothing."""
+    names = {n: a for n, a in there.items() if (n == edition.INDEX or COPY.fullmatch(n)) and a["state"] == "uploaded"}
+    signed = {name: release.read(asset) for name, asset in names.items()}
+    found = {name: edition.read(data) for name, data in signed.items()}
+    return dict(sorted(found.items(), key=lambda item: item[1]["edition"], reverse=True)), signed
 
 
 def repair(release, indexes: dict[str, dict]) -> None:
@@ -168,7 +170,14 @@ def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> lis
     # Each was live until the next one was published. When that was built says nothing about it.
     kept = {edition.INDEX} | {old for new, old in pairwise(order) if edition.published(indexes[new]) >= now - KEPT}
     named = needed | {f["name"] for name in kept & indexes.keys() for f in edition.files(indexes[name])}
-    return sorted(n for n in names if (COPY.fullmatch(n) and n not in kept) or (OURS.fullmatch(n) and n not in named))
+
+    def is_unused(name: str) -> bool:
+        if note := staying.NOTE.fullmatch(name):  # goes with its map
+            return f"{note[1]}.pmtiles" not in named
+        return bool(COPY.fullmatch(name) and name not in kept or OURS.fullmatch(name) and name not in named)
+
+    # The notes last, so that no map is there without its note.
+    return sorted(filter(is_unused, names), key=lambda name: (staying.NOTE.fullmatch(name) is not None, name))
 
 
 def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
@@ -188,11 +197,45 @@ def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
     return arrived
 
 
-def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float) -> None:
-    indexes = past(release)
+def standing(draft: dict, indexes: dict[str, dict], signed: dict[str, bytes], there: dict[str, dict], keys: Path) -> dict[str, dict]:
+    """The maps for the watch that an edition can name, by their place: that of the last index that names one, or a new one of the
+    build. Only those that the release has already, with the right digest, and a new one only with its note. The next index vouches for
+    them, so of the old ones only those count that a key in `keys` signed.
+
+    Asks GitHub for nothing, as the closures would wait for the answer. Whatever is wrong here costs only these maps."""
+
+    def good(name: str, body: dict) -> dict[str, dict]:
+        found = {}
+        for place, file in staying.of(body).items():
+            try:
+                edition.check(file, staying.stem(place), edition.OPTIONAL[staying.KIND])
+                asset = there.get(file["name"])
+                if whole(asset, file["bytes"], file["sha256"]) and asset.get("digest") is not None:
+                    found[place] = file
+            except Exception as error:
+                print(f"::warning title=A map for the watch is left out::{name}, {place}: {' '.join(repr(error).split())}")
+        return found
+
+    out: dict[str, dict] = {}
+    for name, body in indexes.items():
+        try:
+            more = {place: file for place, file in good(name, body).items() if place not in out}
+            if more and edition.read(signed[name], keys) == body:
+                out |= more
+        except Exception as error:  # an older one may do
+            print(f"::warning title=An index was not asked for maps for the watch::{name}: {' '.join(str(error).split())}")
+    return out | staying.not_second(good("the build", draft), out, there)
+
+
+def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float, keys: Path = ROOT / "keys") -> None:
+    there = release.assets()
+    indexes, signed = past(release, there)
+    small = standing(draft, indexes, signed, there, keys)
+    draft = staying.with_maps(draft, {})  # nothing waits for them, or is uploaded for them
     last = next(iter(indexes.values()), None)
     if last and last["edition"] == draft["edition"]:  # the same job once more, of an edition that went out without some of these
         draft = edition.without_lost(draft, {f["name"] for f in edition.files(last)})
+        draft = staying.with_maps(draft, staying.of(last))
     try:
         new = edition.is_new(json.loads(edition.payload(draft, areas, now)), last)
     except ValueError as error:
@@ -204,6 +247,7 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
         print(f"Edition {draft['edition']} is out already.")
         return
     draft = edition.without_lost(draft, add_optional(release, draft, files))
+    draft = staying.with_maps(draft, small)
     body = edition.payload(draft, areas, now)
     sums = {f["name"]: (f["bytes"], f["sha256"]) for f in edition.files(draft)}
     add(release, {name: path for name, path in files.items() if name in sums}, sums)
@@ -231,7 +275,8 @@ def main(app: Path, maps: Path) -> None:
     key = signer(ROOT / "keys")  # first, so that a wrong key stops everything and no other command sees it
     areas = edition.regions(ROOT)
     draft = json.loads((app / edition.DRAFT).read_text())
-    files = edition.gather(draft, areas, app, maps)
+    # The maps for the watch are not here: an edition names those that are in the release, and `staying` uploads new ones later.
+    files = edition.gather(staying.with_maps(draft, {}), areas, app, maps)
     release = Release(os.environ["GH_REPO"], os.environ.get("GITHUB_SHA", "main"))
     publish(release, draft, files, areas, key, time.time())
 

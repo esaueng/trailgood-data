@@ -84,6 +84,18 @@ def test_it_misses_a_file_of_the_trails_and_of_the_weather(state, file):
     assert f"{file.split('/')[1]} cannot be downloaded" in state(size=size)
 
 
+def test_it_misses_a_map_for_the_watch(state):
+    def of(kind: str) -> dict:
+        return {"name": f"{kind}-0123456789abcdef.pmtiles", "bytes": 10, "sha256": "0123456789abcdef" * 4}
+
+    region = {"id": "east", "watch": of("watch-east")} | dict.fromkeys(edition.REGIONAL, FILE)
+    body = {"format": 1, "edition": 2, "published": "2027-01-15T08:00:00Z", "regions": [region], "watch": of("watch")} | dict.fromkeys(edition.WHOLE, FILE)
+    both = dict.fromkeys(("there", "released"), edition.index(json.dumps(body).encode(), *KEY))
+    assert state(**both) == ""
+    for lost in ("watch", "watch-east"):
+        assert state(**both, size=lambda url, lost=lost: 9 if f"/{lost}-0" in url else 10) == f"{lost}-0123456789abcdef.pmtiles has another size than the index says"
+
+
 def test_it_never_calls_that_well_which_it_cannot_know(state):
     assert state(START + 3 * HOUR, there=index(1), released=GONE) == served.UNKNOWN
     assert state(made=GONE) == served.UNKNOWN

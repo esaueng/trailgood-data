@@ -92,13 +92,14 @@ that name never changes. `.gz` files are gzip.
 | `basemap-<region>-*.pmtiles`, `terrain-<region>-*.pmtiles` | The maps of the pack | once a week |
 | `contours-<region>-*.pmtiles` | [Height lines](#height-lines) of the region, for a mountain map | seldom, with the elevation |
 | `overview-*.pmtiles` | One base map of all Michigan, zoom 0 to 9 | once a week |
+| `watch-*.pmtiles`, `watch-<region>-*.pmtiles` | [Small maps for a watch](#maps-for-a-watch): all Michigan from far away, and the region from close up | once a quarter |
 | `attribution-*.txt` | Who to credit. An app has to show it | seldom |
 
 **The payload** has `format` (1), `edition` (when the data was built, as Unix seconds: never
 go back to a lower one), `published` (when it went out, which can be later), the files
 `catalog`, `closures`, `attribution` and `overview`, and `regions`, each with `id`, `name`, `counties`, `bbox`, the number of
-`hikes` and the files `trails`, `basemap` and `terrain`, and `contours` where there are any. More kinds of files can come: pass
-over the ones you don't know. A file is `{"name", "bytes", "sha256"}`, of the file as downloaded.
+`hikes` and the files `trails`, `basemap` and `terrain`, and `contours` where there are any. The payload and each region can
+also have `watch`, a [map for a watch](#maps-for-a-watch). More kinds of files can come: pass over the ones you don't know. A file is `{"name", "bytes", "sha256"}`, of the file as downloaded.
 Check the signature before reading the payload, and the size and SHA-256 of every file before using it. The signature is
 Ed25519, with a key whose public half is in `keys/<key>.pub`: 32 bytes as base64. Ignore signatures with a key you don't know.
 
@@ -158,6 +159,51 @@ elevation, which is a model with a height about every 14 m: say "about" with eve
 Lines are drawn again only when the elevation around them, the lakes or `VERSION` in `trailgood/contours.py` changed. The daily check finds
 that out in a second, and gets the lines from its cache otherwise. All of them take about 3 minutes there, at most 8. When that fails, the
 index goes out without `contours` for the regions that are not done, until the next run. Keep the lines that you have then.
+
+### Maps for a watch
+
+`python -m trailgood.watch` makes them from the base maps of the regions and the overview, and `build` does it too. They have only
+what a hiker looks for on a small screen, with fewer points and short tags. The one of all Michigan has zooms 5 to 10 and 10 MB. That of
+a region has zooms 11 to 13 and 1 to 18 MB, together 104 MB, with every tile that its base map has there, also those that a neighbor has too.
+They are made from [OpenStreetMap](https://www.openstreetmap.org/copyright): show the credit "© OpenStreetMap contributors" with them.
+
+`watch` can be missing in the payload or in a region, when something went wrong with it. Keep the map that you have then.
+
+**A file** is PMTiles 3 with vector tiles (MVT 2), and gzip for both tiles and directories. Its metadata is
+`{"attribution": "© OpenStreetMap contributors", "format": "trailgood-watch-map-1"}`: refuse a format that you don't know.
+
+- Tiles have 2,048 steps along each side. One with nothing in it is left out.
+- A line is at most one step from that of the base map, rounded to whole steps. Areas that come to less than a triangle are left out.
+- An area is not always a valid polygon. Leaving out points and rounding make about 2 in 100 rings touch or cross themselves, by less than
+  two steps, which is half a pixel when a tile is 512 wide. So fill them as they are. A program that needs valid polygons has to repair them.
+- All parts in a layer with the same shape and tags are one feature. The first feature belongs at the bottom.
+- The tags are `k`, the kind, `n`, a name, and `r`, how large a place is.
+
+| Layer | Shapes | `k` | `n` |
+|---|---|---|---|
+| `land` | areas | `wood`, `wetland`, `field`, `sand`, `park`, `town` | never |
+| `water` | areas, lines, points | `water`, `river`, `stream` | at points and along rivers, and along streams from zoom 12 |
+| `roads` | lines | `highway`, `major`, `minor`, `service`, `track`, `path`, `rail` | the number of a highway or major road, or else its name, and that of a minor road at zoom 13 |
+| `places` | points | as in the base map, such as `city`, `town`, `village` | always. `r` is a whole number, higher for larger places, and can be missing |
+| `pois` | points | `lake`, `park`, `camp`, `peak`, `parking`, `ranger`, `toilet`, `water_tap` | where there is one, and always for lakes and parks |
+
+Which kinds of the [base map](https://docs.protomaps.com/basemaps/layers) become which `k` is at the top of
+[`trailgood/watch.py`](trailgood/watch.py). Driveways, sidewalks and crossings are left out. No tile has more than 500 KB, packed or
+not, 150,000 points, 30,000 parts, or 2,500 features or values. A file with a larger one is not made.
+
+**They change seldom**, as it takes long to get them from a phone to a watch. One that is out stays out, whatever the base map does. A new
+one is made when there is none, when the region has another box, when `VERSION` in `trailgood/staying.py` changed, and once in each quarter
+of the year. One made in the last 30 days of a quarter counts for the next one.
+
+What is in the release counts for that, and no cache. Next to each map there is a note, such as
+`watch-au-sable-<16 digits>.<16 digits>.json`, that says for which rules, box and quarter it was made. Its name has a digest of that. No
+index names the notes, and an app doesn't need them.
+
+Three jobs of the daily check begin when everything else is out. `small_maps_due` looks for these notes, `small_maps` makes the maps that
+have no good one, in a minute or two, and `upload_small_maps` puts them into the release. An index names only maps that are there
+already, with the right digest. So the next run names the new ones, 8 to 16 hours later, no closure waits until a map is made or
+uploaded, and when anything fails there, the old maps stay. Before an edition the check only gets the last maps from a cache, which
+takes a second or two and is given up after a minute.
 
 ### Heights along the trails
 
@@ -236,7 +282,8 @@ python3 -m http.server --directory out/edition                 # the same names,
 
 `lay-out` signs with a key that it makes once and keeps in `.cache/`, and puts the public half next to the index as `throwaway.pub`. Run
 it again after another build to try an update. An app that others get must never trust that key. `bundle` takes everything but the
-maps of the regions, and checks the signature and every file. Without `--from` it needs the `gh` command.
+maps of the regions, and checks the signature and every file. The watch map of all Michigan is in it when there is one, and those of the
+regions are not. Without `--from` it needs the `gh` command.
 
 ### The key
 
