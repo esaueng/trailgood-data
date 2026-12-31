@@ -16,6 +16,10 @@ from trailgood.output import report
 
 ROOT = Path(__file__).parent.parent
 PUBLIC = {"public_land": {"url": "https://example.org/parcels", "quote": "Forest Resources Division"}}
+PLACES = [
+    *("Trail 4", "Pathway 7", "Old US 27 Trail", "1000 Steps", "Two Hearted River Trail", "Seven Lakes Loop", "Nine Mile Trail", "M-22 Trail"),
+    *("May Lake Trail 2", "Trail 3: Power line", "Two-Track Loop", "Hunter Walking Trails (GEM 18)", "Sunset Trail"),
+]
 PRIVATE = {"may_be_private": "Nobody knows whose land this is"}
 OSM = [way(1, (0, 0), (1000, 0)), way(2, (1400, 0), (2400, 0))]
 OVER = {"through": line((0, 0), (2400, 0)), "miles": 1.49, "drawn": "pine-lake"}
@@ -79,7 +83,8 @@ def test_what_is_in_this_repository_can_be_read():
 
 
 def test_a_file_as_the_page_writes_it_is_fine(folder):
-    for more in ({}, {"also_shown": "https://www.openstreetmap.org/way/1"}, {"accuracy": 10}, {"accuracy": 22.5}, {"corrects": "h"}):
+    maps = ("https://www.openstreetmap.org/way/1", "https://example.org/2026/07/map-3.pdf", "https://trails.fit/gpx-help/kmlx?id=2026-07-04")
+    for more in ({}, *({"also_shown": x} for x in maps), {"accuracy": 10}, {"accuracy": 22.5}, {"corrects": "h"}):
         assert folder(filed(**more), hikes=[{"id": "h"}])["pine-lake"]["owner"] == "TrailGood"
 
 
@@ -99,6 +104,7 @@ def test_a_file_as_the_page_writes_it_is_fine(folder):
         *(({"also_shown": x}, "`also_shown`") for x in ("", "http://example.org", "https://me@example.org/x", "file:///home/me/x.gpx", 5, "https://a.org/a b")),
         ({"also_shown": "https://www.alltrails.com/trail/x"}, "closed service"),
         ({"also_shown": "https://www.google.com/maps/x"}, "closed service"),
+        *(({"also_shown": f"https://example.org/{x}"}, "is the file of a track") for x in ("2026-07-04/walk.gpx?hikers=3", "get?file=walk.FIT", "a.tcx", "a.kml#x", "a.kmz", "a.geojson", "a.gpx.zip", "a%2Egpx")),
         ({"corrects": "no-such-hike"}, "names no hike"),
         ({"corrects": 5}, "`corrects` has to be"),
         ({"corrects": ["h"]}, "`corrects` has to be"),
@@ -185,6 +191,9 @@ def test_a_line_with_anything_else_is_refused(folder, change, said):
         *("hike.gpx", "walk 3.geojson", "2026-07-04", "4/7/2026", "Walked July 4", "4 July", "Sept. 2026", "at 10:45", "20260704"),
         *("3f2a9c1e", "6fa459ea-ee8a-3ca4-894e-db77e160355e", "k7qz91xmw2vb", "ann@example.org", "https://example.org/x"),
         *("from 3 hikers", "two people", "seen by several walkers", "12 GPS tracks", "walked 4 times"),
+        *("Pine Loop (hikers: 3)", "Pine Loop - eleven hikers", "Pine Loop - walked at 8pm", "hikers who sent this: 3", "3Hikers", "ElevenHikers", "hikers_3"),
+        *("twenty-one people", "twentyone people", "a dozen walks", "the second walker", "sent twice", "\u0663 hikers", "\uff13 hikers", "one track", "HIKERS THREE"),
+        *("8 p.m.", "at 8.30 am", "20:15", "eight o'clock", "Pine Loop, noon", "in the morning", "half past eight", "20h15", "at sunset", "at 8"),
     ],
 )
 def test_the_name_of_a_line_tells_nothing_about_who_sent_it(folder, name):
@@ -192,15 +201,33 @@ def test_the_name_of_a_line_tells_nothing_about_who_sent_it(folder, name):
         folder(filed(drawn(*STRETCH, name=name)))
 
 
-@pytest.mark.parametrize("name", ["Trail 4, from the power line to South Pinegrove Drive", "St. Ignace Loop", "M-28 to County Road 510", "Marsh 2", "Maple Trail", "1836 Trail"])
+@pytest.mark.parametrize("name", ["Trail 4, from the power line to South Pinegrove Drive", "St. Ignace Loop", "M-28 to County Road 510", "Marsh 2", "Maple Trail", "1836 Trail", *PLACES])
 def test_the_name_of_a_trail_can_have_numbers(folder, name):
     assert folder(filed(drawn(*STRETCH, name=name)))
 
 
-@pytest.mark.parametrize("name", ["2026-07-04", "pine-2026-07-04", "Pine Lake", "pine_lake", "from-3-hikers", "pine-3f2a9c1e", "pine-july-4"])
+def test_the_names_of_our_own_hikes_would_do():
+    names = {h["name"] for p in (ROOT / "hikes").glob("*.json") for h in json.loads(p.read_text())["hikes"]}
+    # A few can look like a count, and a line can always be named after something else. More than that, and the filter is too wide.
+    assert len(names) > 1000 and sum(map(surveys.tells, names)) <= len(names) / 500
+
+
+BAD = ["2026-07-04", "pine-2026-07-04", "Pine Lake", "pine_lake", "from-3-hikers", "pine-3f2a9c1e", "pine-july-4", "ann-hikers-eleven", "ann-8pm"]
+
+
+@pytest.mark.parametrize("name", BAD)
 def test_the_name_of_the_file_tells_nothing_either(folder, name):
-    with pytest.raises(ValueError, match="name the file after the place"):
+    with pytest.raises(ValueError, match="name the file after the place") as error:
         folder(filed(), name=name)
+    # The log of a refused build is public too, whatever else is wrong with the file.
+    said = [str(error.value)]
+    for body in (filed(dated="2026-07-04"), {**filed(), "kind": "x"}, {k: v for k, v in filed().items() if k != "kind"}, "{", "[]"):
+        with pytest.raises(ValueError, match="surveys/") as error:
+            folder(body, name=name)
+        said.append(str(error.value))
+    with pytest.raises(ValueError, match="there is no") as error:
+        folder(filed(), hikes=[{"id": "h", **OVER, "drawn": name}])
+    assert not any(name in x for x in [*said, str(error.value)])
 
 
 def test_a_survey_of_the_ground_is_read_as_before(folder):
@@ -346,6 +373,19 @@ def test_a_line_along_a_private_path_says_so(hike, tmp_path):
     assert len(found["issues"]) == 1 and not found["access"]["barred"]
 
 
+def test_an_approval_is_for_one_file_as_good_as_it_was(hike, tmp_path):
+    save(tmp_path, filed())
+    first = hike({**ALONE, **PRIVATE}, osm=OSM)
+    save(tmp_path, filed(accuracy=15.0, also_shown="https://example.org"))  # nothing of the line has changed
+    assert hike({**ALONE, **PRIVATE}, osm=OSM)["digest"] == first["digest"]
+    save(tmp_path, filed(), "other-lake")
+    other = hike({**ALONE, **PRIVATE, "drawn": "other-lake"}, osm=OSM)
+    save(tmp_path, filed(accuracy=45))
+    rougher = hike({**ALONE, **PRIVATE}, osm=OSM)
+    assert first["geometry"].equals(other["geometry"]) and first["geometry"].equals(rougher["geometry"])
+    assert len({h["digest"] for h in (first, other, rougher)}) == 3
+
+
 # What it corrects
 
 
@@ -357,6 +397,9 @@ def test_a_hike_that_it_corrects_says_so_until_it_takes_it(hike, tmp_path):
     assert plain["remarks"] == [f"TrailGood has drawn a part of this trail anew with the help of hikers' GPS. It is not in this line yet: {surveys.ABOUT}"]
     assert plain["confidence"] == "sources_agree" and not plain["issues"]
     assert not hike({**OVER, **PUBLIC}, osm=OSM)["remarks"]
+    # To name the file is not to take it: here the way through the points is all on the map.
+    unused = hike({"through": line((0, 0), (900, 0)), "miles": 0.56, "drawn": "pine-lake", **PUBLIC}, osm=OSM)
+    assert unused["remarks"] == plain["remarks"] and not unused["from_map"] and unused["sources"] == ["OpenStreetMap"]
     save(tmp_path, filed(corrects="another"))
     with pytest.raises(ValueError, match="names no hike"):
         hike({"osm": ["A"]}, osm=osm)

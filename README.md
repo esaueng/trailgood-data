@@ -651,8 +651,8 @@ OpenStreetMap.
 A draft gets in like this:
 
 1. Put the file that the page for drawing saves into `surveys/`, named after the place, such as `pine-lake.geojson`: no date, no key, no number of hikers.
-   The build refuses it when it has any field besides those that the page writes, more than a year in `dated`, a point with a height or a time, or a name that looks
-   like a date, a file, a key or a number of hikers. This repository is public, and what was in it once stays in its history. So
+   The build refuses it when it has any field besides those that the page writes, more than a year in `dated`, a point with a height or a time, the file of a track
+   in `also_shown`, or a name that looks like a date, a time, a file, a key or a number of hikers. It cannot know every way to say such a thing. This repository is public, and what was in it once stays in its history. So
    look at the file before you commit it. [`trailgood/surveys.py`](trailgood/surveys.py) has the rules.
 2. Add a hike to `hikes/` that goes `through` points on it, or change the one that it corrects, with the name of the file as `drawn`. It needs one of these two:
    - `may_be_private`, a sentence that says why the land may be private. This is the right one whenever nobody knows.
@@ -660,9 +660,9 @@ A draft gets in like this:
      with the same records of public and closed land as the paths without a name, and says where they do not show that. Then it has to be `may_be_private`.
 3. Run `python -m trailgood build` and look at the hike in `out/<region>/report.md` and on a map.
 4. Open a pull request. The tests read every file in `surveys/` too.
-5. A person looks at the line and approves the hike in `reviews/`, with the digest from the report. That ends when the line changes.
+5. A person looks at the line and approves the hike in `reviews/`, with the digest from the report. That ends when the line, its `accuracy` or the name of the file changes.
 
-`corrects` has the id of a hike of ours that the line is meant for, or `null`. The build fails when there is no such hike. Until that hike takes the line itself, one of
+`corrects` has the id of a hike of ours that the line is meant for, or `null`. The build fails when there is no such hike. Until the route of that hike really follows a line of the file, one of
 its `remarks` says that there is another one. `also_shown` is a public page that shows the same path, for whoever reviews it. The build does not use it.
 
 There is none yet.

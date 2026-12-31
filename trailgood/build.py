@@ -185,10 +185,10 @@ def outvoted(claim: dict, total: float, labels: list[str]) -> bool:
     return "record" in claim and claim["measures"] == "total" and whole and all(x == "sources_agree" for x in labels)
 
 
-def digest(geometry, access: dict, sections: list[dict] = (), surveyed=(), by_hikers: bool = False) -> str:
+def digest(geometry, access: dict, sections: list[dict] = (), surveyed=(), report: str | None = None) -> str:
     """Changes whenever the route or its access does, or what of it only a survey shows, so an old review stops counting.
 
-    It also tells what hikers helped to draw (`by_hikers`) from the same line in a survey of the ground.
+    `report` is the field report that shows it, if it is one, and how good that is: the same line from another file is another one.
     """
 
     def drawn(lines):
@@ -200,7 +200,7 @@ def digest(geometry, access: dict, sections: list[dict] = (), surveyed=(), by_hi
         shut.append("not all placed")
     if access.get("barred"):
         shut.append("not open to everyone")
-    shut += [f"only {'drawn with hikers' if by_hikers else 'surveyed'} {line}" for line in drawn(surveyed)]
+    shut += [f"only {f'drawn with hikers, {report}' if report else 'surveyed'} {line}" for line in drawn(surveyed)]
     return hashlib.sha256("\n".join([*drawn(geometry), state, *shut]).encode()).hexdigest()[:16]
 
 
@@ -1248,7 +1248,7 @@ class Build:
             h["remarks"] += [said] if said else []
             h["_place"] = self.run_by.of(h["_g"])
             h["remarks"] += self.run_by.says(h["_place"], h["access"]["sections_placed"] is not None)
-            mark = digest(h["geometry"], h["access"], h["_sections"], h["_surveyed"], h["_by_hikers"])
+            mark = digest(h["geometry"], h["access"], h["_sections"], h["_surveyed"], h["_report"])
             sources, shown = independent(h["sources"]), h["_shown"]
             h["confidence"] = label(h["_issues"], sources, shown, (h["id"], mark) in self.reviews)
             h["issues"], h["digest"] = h["_issues"], mark
@@ -1584,7 +1584,8 @@ class Build:
             if more > 0.2:
                 remarks.append(f"The DNR lists {more:.1f} mi more of this trail for {users} only. It is left out")
 
-        if any(about.get("corrects") == h["id"] and h.get("drawn") != name for name, (about, _) in self.surveys.items()):
+        # Naming the file is not enough: the way through the points may take none of it.
+        if any(about.get("corrects") == h["id"] and not (by_hikers and h["drawn"] == name) for name, (about, _) in self.surveys.items()):
             remarks.append(f"TrailGood has drawn a part of this trail anew with the help of hikers' GPS. It is not in this line yet: {surveys.ABOUT}")
 
         theirs = [*extra, *(way for way, about in zip(added, links, strict=True) if about["source"] == "OpenStreetMap")]
@@ -1638,7 +1639,7 @@ class Build:
             "_shown": shown,
             "_sections": sections,
             "_surveyed": to_degrees(shapely.MultiLineString([line for line, _ in surveyed])),
-            "_by_hikers": by_hikers,
+            "_report": f"{h['drawn']} to {surveyed[0][1]:g} m" if by_hikers else None,
             "_issues": issues,
             "_before_claims": list(issues),
         }
