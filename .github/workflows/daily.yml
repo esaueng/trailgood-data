@@ -40,6 +40,12 @@ env:
   LINES: |
     .cache/*/contours.pmtiles
     .cache/*/contours.json
+  # New maps for the watch, on their way from the run that made them into the next edition. What is out is in the release.
+  WATCH: |
+    .cache/watch.pmtiles
+    .cache/watch.json
+    .cache/*/watch.pmtiles
+    .cache/*/watch.json
 
 jobs:
   build:
@@ -140,6 +146,7 @@ jobs:
       - run: >-
           python -m pytest -q --deselect tests/test_real_data.py::test_every_official_trail_is_used_or_skipped_on_purpose
           --ignore tests/test_appfiles.py --ignore tests/test_contours.py --ignore tests/test_ed25519.py --ignore tests/test_publish.py
+          --ignore tests/test_watch.py
       - run: python -m trailgood build --allow-unassigned --regions-only
       - id: changes
         name: Compare with the published data
@@ -183,6 +190,7 @@ jobs:
     outputs:
       overview: ${{ steps.new_overview.outcome == 'success' && steps.overview.outputs.cache-primary-key || steps.overview.outputs.cache-matched-key }}
       lines: ${{ steps.lines.outputs.cache-hit == 'true' && steps.lines.outputs.cache-primary-key || steps.lines_key.outputs.new }}
+      watch: ${{ steps.watch.outputs.cache-matched-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,6 +273,15 @@ jobs:
         with:
           path: ${{ env.LINES }}
           key: ${{ steps.lines_key.outputs.new }}
+      # Those that the job `watch` made at the end of an earlier run. Without them the publishing job keeps the ones that are out.
+      - id: watch
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WATCH }}
+          key: watch-newest
+          restore-keys: watch-
       - run: python -m trailgood.appfiles make
       # Without the maps, which are in the caches.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -375,6 +392,13 @@ jobs:
         with:
           path: ${{ env.LINES }}
           key: ${{ needs.app.outputs.lines }}
+      - if: needs.app.outputs.watch != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WATCH }}
+          key: ${{ needs.app.outputs.watch }}
       # The key is for this step alone.
       - name: Publish the files for the app
         env:
@@ -388,6 +412,78 @@ jobs:
           for number in $open; do
             gh issue close "$number" --comment "Working again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           done
+
+  # The maps for the watch, once everything else is out, so that no closure ever waits for them. Those that this makes go out with the
+  # next run. The release says which are missing, of another quarter or made by other rules, which is none in most runs. When GitHub
+  # does not say, nothing is made.
+  watch_due:
+    needs: [app, publish_app]
+    # Also after `publish_app` was left out, as in a pull request, or failed.
+    if: ${{ !cancelled() && needs.app.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -m trailgood.staying >> "$GITHUB_OUTPUT"
+
+  watch:
+    needs: [build, app, watch_due]
+    if: ${{ !cancelled() && needs.watch_due.outputs.due != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e '.[dev]'
+      - run: python -m pytest -q tests/test_watch.py
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.SLOW }}
+          key: ${{ needs.build.outputs.slow }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/overview.pmtiles
+          key: ${{ needs.app.outputs.overview }}
+          fail-on-cache-miss: true
+      # What an earlier run made and nobody could publish yet.
+      - continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WATCH }}
+          key: watch-newest
+          restore-keys: watch-
+      # One or two minutes for all of them. What is not done in time keeps its old map until the next run.
+      - id: make
+        name: Make the maps for the watch
+        timeout-minutes: 10
+        env:
+          DUE: ${{ needs.watch_due.outputs.due }}
+        run: python -m trailgood.watch $DUE
+      # Also those of a run that was cut off: each is whole, or has no note and is made again.
+      - if: ${{ !cancelled() && steps.make.outcome != 'skipped' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WATCH }}
+          key: watch-${{ github.run_id }}-${{ github.run_attempt }}
 
   # An AI reads the papers of timber sales that are new: in which months nothing is cut, and which signs warn of it. Nothing waits
   # for it, and the next build has what it finds. This job has the key of the AI, and cannot write to the repository.
