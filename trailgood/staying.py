@@ -120,7 +120,7 @@ def upload(release, areas: list[dict], maps: Path, today: date) -> None:
     from . import publish
 
     there = release.assets()
-    files = {}
+    small, notes = {}, {}
     for place in due(there, areas, today):
         path, purpose = stored(maps, place), made_for(stored(maps, place))
         if purpose not in purposes(place, areas, today):
@@ -129,7 +129,7 @@ def upload(release, areas: list[dict], maps: Path, today: date) -> None:
             print(f"::warning title=A map for the watch is missing::{place}: it names a folder of the computer that it was made on")
         else:
             name = edition.about(path, stem(place), "pmtiles")["name"]
-            files |= {name: path, note_name(name, _digest(purpose)): note(path)}
+            small[name], notes[note_name(name, _digest(purpose))] = path, note(path)
     known = {_digest(purpose): purpose for place in places(areas) for purpose in purposes(place, areas, today)}
     with tempfile.TemporaryDirectory() as folder:
         for name, made in noted(n for n, a in there.items() if a["state"] != "uploaded").items():
@@ -137,8 +137,9 @@ def upload(release, areas: list[dict], maps: Path, today: date) -> None:
             for what in made & known.keys() if is_whole(asset, name) else ():
                 path = Path(folder) / note_name(name, what)
                 path.write_text(_told(known[what], asset["digest"].removeprefix("sha256:")))
-                files[path.name] = path
-        if files:
+                notes[path.name] = path
+        # A map is never there without its note, wherever this is cut off. Else it stays due, and another one may take its place.
+        for files in filter(None, (notes, small)):
             publish.add(release, files, {name: (path.stat().st_size, edition.digest(path)) for name, path in files.items()})
 
 
@@ -157,15 +158,15 @@ def with_maps(body: dict, maps: dict[str, dict]) -> dict:
     return one(body, STATE) | {"regions": [one(r, r["id"]) for r in body["regions"]]}
 
 
-def not_second(new: dict[str, dict], out: dict[str, dict], names: Iterable[str]) -> dict[str, dict]:
-    """The new maps without those that were made for the same as the one that is out, as the notes among `names` say. In doubt the one
-    that is out stays."""
-    made = noted(names)
+def not_second(new: dict[str, dict], out: dict[str, dict], assets: dict[str, dict]) -> dict[str, dict]:
+    """The new maps that have their note, without those that were made for the same as the one that is out. In doubt that one stays."""
+    whole = noted(name for name, asset in assets.items() if asset["state"] == "uploaded")
+    made = noted(assets)
 
-    def what(file: dict) -> set[str]:
-        return made.get(file["name"].removesuffix(".pmtiles"), set())
+    def what(file: dict, notes: dict[str, set[str]]) -> set[str]:
+        return notes.get(file["name"].removesuffix(".pmtiles"), set())
 
-    return {place: file for place, file in new.items() if place not in out or what(file) - what(out[place])}
+    return {p: file for p, file in new.items() if what(file, whole) - (what(out[p], made) if p in out else set())}
 
 
 def main(arguments: list[str]) -> None:

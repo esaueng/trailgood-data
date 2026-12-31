@@ -79,6 +79,14 @@ def regions(root: Path) -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted((root / "regions").glob("*.json"))]
 
 
+def check(file: dict, stem: str, ending: str) -> None:
+    """Refuses a file that is not described as an index does it, or that has the name of another one."""
+    if set(file) != {"name", "bytes", "sha256"} or not HEX.fullmatch(file["sha256"]):
+        raise ValueError(f"{stem}: the build describes this file in a way that is not known")
+    if file["name"] != f"{stem}-{file['sha256'][:16]}.{ending}":  # so a name can never lead to another folder
+        raise ValueError(f"{stem}: the name does not fit the content")
+
+
 def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, Path]:
     """Where each file of an edition is, by the name it gets. Refuses anything that is not what the build wrote down. But a file that
     an edition can be without is only left out: `without_lost` then takes it out of the draft too.
@@ -88,10 +96,7 @@ def gather(draft: dict, areas: list[dict], app: Path, maps: Path) -> dict[str, P
 
     def one(file: dict, kind: str, ending: str, region: str | None = None) -> tuple[str, Path]:
         stem = f"{kind}-{region}" if region else kind
-        if set(file) != {"name", "bytes", "sha256"} or not HEX.fullmatch(file["sha256"]):
-            raise ValueError(f"{stem}: the build describes this file in a way that is not known")
-        if file["name"] != f"{stem}-{file['sha256'][:16]}.{ending}":  # so a name can never lead to another folder
-            raise ValueError(f"{stem}: the name does not fit the content")
+        check(file, stem, ending)
         path = stored(maps, kind, region) if ending == "pmtiles" else app / file["name"]
         if about(path, stem, ending) != file:
             raise ValueError(f"{stem}: this is not the file that the build used")

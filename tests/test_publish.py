@@ -1,6 +1,7 @@
 """Publishing the files for the app, with a made-up GitHub."""
 
 import base64
+import copy
 import gzip
 import hashlib
 import json
@@ -8,6 +9,7 @@ import re
 import subprocess
 import sys
 from datetime import date
+from itertools import count, product
 from pathlib import Path
 
 import pytest
@@ -630,7 +632,8 @@ def test_a_map_that_did_not_change_in_a_quarter_stays_and_counts_for_the_new_one
     assert on_the_watch(github) == before and staying.due(github.assets(), AREAS, SPRING) == []
 
 
-def test_a_second_map_for_the_same_quarter_never_replaces_one_that_is_out(made, known, small, watched):
+@pytest.mark.parametrize("state", ["uploaded", "starter"])
+def test_a_second_map_for_the_same_quarter_never_replaces_one_that_is_out(made, known, small, watched, state):
     """When a map was made again all the same, such as from a newer base map after GitHub gave a wrong answer."""
     github = watched()
     before = on_the_watch(github)
@@ -642,6 +645,8 @@ def test_a_second_map_for_the_same_quarter_never_replaces_one_that_is_out(made, 
         patch.setattr(staying, "due", lambda *_: ["east", "state"])
         small(github, WINTER)
     assert len(github.done) == 4 and all(f["name"] in github.files for f in staying.of(second[0]).values())
+    for file in before.values():  # the name of its note says it, whatever became of the note
+        github.files[next(n for n in github.files if n.startswith(file["name"].removesuffix("pmtiles")) and n.endswith("json"))]["state"] = state
     published(github, *second, AREAS, KEY, START + DAY, **known)
     assert on_the_watch(github) == before and complete(github)
 
@@ -695,8 +700,39 @@ def test_closures_go_out_when_nobody_can_read_what_the_build_says_about_the_watc
     github = watched()
     before = on_the_watch(github)
     draft, files = made(closures="a bridge is out")
-    published(github, draft | {"watch": nonsense}, files, AREAS, KEY, START + DAY, **known)
-    assert current(github)["closures"] == draft["closures"] and on_the_watch(github) == before and complete(github)
+    for _ in range(2):  # the same job once more, too
+        published(github, draft | {"watch": nonsense}, files, AREAS, KEY, START + DAY, **known)
+        assert current(github)["closures"] == draft["closures"] and on_the_watch(github) == before and complete(github)
+
+
+def not_of_the_state(github, maps):
+    """What must never be named as the map for the watch of all Michigan, although all of it is in the release."""
+    live, state = github.files[edition.INDEX], maps["state"]
+    index = {"name": edition.INDEX, "bytes": live["size"], "sha256": live["digest"].removeprefix("sha256:")}
+    form = [state | {"more": 1}, {k: state[k] for k in ("name", "sha256")}, state | {"sha256": state["sha256"].upper()}]
+    return [index, current(github)["catalog"], maps["east"], *form]
+
+
+@pytest.mark.parametrize("n", range(6))
+def test_only_a_map_of_its_place_is_named_as_a_map_for_the_watch(made, known, small, watched, capsys, n):
+    """An edition could name the index that it then replaced."""
+    github = GitHub()
+    published(github, *made(), AREAS, KEY, START, **known)
+    maps = staying.of(made(watch=WINTER, small="winter")[0])
+    small(github, WINTER)
+    draft, files = made(closures="a bridge is out")
+    draft = staying.with_maps(draft, maps | {"state": not_of_the_state(github, maps)[n]})
+    published(github, draft, files, AREAS, KEY, START + DAY, **known)
+    assert on_the_watch(github) == {"east": maps["east"]} and current(github)["closures"] == draft["closures"] and complete(github)
+    assert "A map for the watch is left out::the build, state" in capsys.readouterr().out
+    # The same in an old index, also in one that we signed.
+    github = watched()
+    signed = edition.index(json.dumps(current(github) | {"watch": not_of_the_state(github, maps)[n]}).encode(), *KEY)
+    github.files = {name: a for name, a in github.files.items() if not publish.COPY.fullmatch(name)}
+    github.files[edition.INDEX] |= {"data": signed, "size": len(signed)}
+    published(github, *made(closures="b"), AREAS, KEY, START + DAY, **known)
+    assert on_the_watch(github) == {"east": maps["east"]} and complete(github)
+    assert "A map for the watch is left out::index-1.json, state" in capsys.readouterr().out
 
 
 def test_maps_that_no_edition_can_name_are_made_again(made, known, small, watched):
@@ -728,31 +764,142 @@ def test_only_a_map_with_the_right_digest_is_named_again(made, known, small, wat
 
 
 @pytest.mark.parametrize("cached", [True, False])
-def test_a_note_whose_upload_broke_off_is_put_right_without_a_new_map(made, known, small, tmp_path, cached):
-    github = GitHub()
-    published(github, *made(), AREAS, KEY, START, **known)
-    draft, _ = made(watch=WINTER, small="first")
+def test_a_note_whose_upload_broke_off_is_put_right_without_a_new_map(made, known, small, watched, tmp_path, cached):
+    """That of a map which did not change in a new quarter. A new map is never there before its note."""
+    github = watched(content="as ever")
+    before = on_the_watch(github)
+    made(watch=SPRING, small="as ever")
     path = staying.note(staying.stored(tmp_path / "maps", "state"))
-    told, name = path.read_bytes(), staying.note_name(draft["watch"]["name"], staying._digest(json.loads(path.read_text())["for"]))
+    told, name = path.read_bytes(), staying.note_name(before["state"]["name"], staying._digest(json.loads(path.read_text())["for"]))
     github.broken = f"upload {name}"
     with pytest.raises(RuntimeError):
-        small(github, WINTER)
+        small(github, SPRING)
     github.broken = None
     assert github.files[name]["state"] == "starter"
-    # Nothing is due, and another map for the same quarter does not take its place.
-    assert staying.due(github.assets(), AREAS, WINTER) == []
-    published(github, *made(watch=WINTER, small="first", closures="b"), AREAS, KEY, START + DAY, **known)
-    before = on_the_watch(github)
-    assert before == staying.of(draft)
-    if not cached:
-        made(watch=WINTER, small="second")
+    # It is not due, and another map for the same quarter does not take its place.
+    assert staying.due(github.assets(), AREAS, SPRING) == []
+    second = "as ever" if cached else "second"
+    published(github, *made(watch=SPRING, small=second, closures="b"), AREAS, KEY, START + 80 * DAY, **known)
+    assert on_the_watch(github) == before
     github.done.clear()
-    small(github, WINTER)
+    small(github, SPRING)
     assert github.done == [("delete", name), ("upload", name)] and github.files[name]["data"] == told
-    small(github, WINTER)
+    small(github, SPRING)
     assert len(github.done) == 2
-    published(github, *made(watch=WINTER, small="first" if cached else "second", closures="c"), AREAS, KEY, START + 2 * DAY, **known)
+    published(github, *made(watch=SPRING, small=second, closures="c"), AREAS, KEY, START + 81 * DAY, **known)
     assert on_the_watch(github) == before and complete(github)
+
+
+@pytest.mark.parametrize("left", [None, "starter"])
+def test_a_new_map_for_the_watch_is_only_named_with_its_note(made, known, small, left):
+    github = GitHub()
+    published(github, *made(), AREAS, KEY, START, **known)
+    new = staying.of(made(watch=WINTER)[0])
+    small(github, WINTER)
+    name = next(n for n in github.files if staying.NOTE.fullmatch(n) and n.startswith("watch-east"))
+    if left:
+        github.files[name] |= {"state": left, "size": 0, "digest": None}
+    else:
+        del github.files[name]
+    published(github, *made(watch=WINTER, closures="b"), AREAS, KEY, START + DAY, **known)
+    assert on_the_watch(github) == {"state": new["state"]} and complete(github)
+    small(github, WINTER)
+    published(github, *made(watch=WINTER, closures="c"), AREAS, KEY, START + 2 * DAY, **known)
+    assert on_the_watch(github) == new and complete(github)
+
+
+class CutOff(GitHub):
+    """Ends a job in its call number `at` that changes something. `way` says what is left of that call: any of the files of an upload can
+    be missing, half there or whole, as they go up at the same time, and a file is deleted or not."""
+
+    at, way = None, 0
+
+    def _cut(self, ways):
+        if self.at is None:
+            return None
+        self.at -= 1
+        if self.at >= 0:
+            return None
+        self.at = None
+        if self.way >= len(ways):
+            raise StopIteration
+        return ways[self.way]
+
+    def upload(self, files):
+        left = self._cut(list(product(("missing", "starter", "whole"), repeat=len(files))))
+        if left is None:
+            return super().upload(files)
+        for (name, path), state in zip(files.items(), left, strict=True):
+            if state != "missing":
+                super().upload({name: path})
+            if state == "starter":
+                self.files[name] |= {"state": "starter", "size": 0, "digest": None, "data": b""}
+        raise KeyboardInterrupt
+
+    def delete(self, asset):
+        done = self._cut([False, True])
+        if done is not False:
+            super().delete(asset)
+        if done is not None:
+            raise KeyboardInterrupt
+
+
+def test_no_map_for_the_watch_is_without_its_note_wherever_a_job_is_cut_off(made, known, small, watched, monkeypatch):
+    """Else it stays due, and after a lost cache another map of the same quarter takes its place."""
+    monkeypatch.setattr(ed25519, "sign", lambda *_: b"signed")  # only to save time
+    monkeypatch.setattr(ed25519, "verify", lambda *_: True)
+    spring = {staying._digest(staying.purposes(place, AREAS, SPRING)[0]) for place in ("east", "state")}
+
+    def noted(github):
+        """The maps that are there and what each was made for, going only by whole notes."""
+        whole = [n for n, a in github.files.items() if a["state"] == "uploaded"]
+        return {n: staying.noted(whole).get(n.removesuffix(".pmtiles"), set()) for n in whole if n.startswith("watch-") and n.endswith("pmtiles")}
+
+    def cut(github, job):
+        """The release after each way in which the job can be cut off."""
+        for at in count():
+            for way in count():
+                one = copy.deepcopy(github)
+                one.at, one.way = at, way
+                try:
+                    job(one)
+                except KeyboardInterrupt:
+                    assert all(noted(one).values()), "a map without a note"
+                    yield one
+                except StopIteration:
+                    break
+                else:
+                    return
+
+    def edition_of(github, day, content):
+        published(github, *made(watch=content and SPRING, small=content or "", closures=f"closures {day}"), AREAS, KEY, START + day * DAY, **known)
+        assert complete(github) and all(noted(github).values())
+        for file in on_the_watch(github).values():
+            assert noted(github)[file["name"]]
+        return {place: f for place, f in on_the_watch(github).items() if noted(github)[f["name"]] & spring}
+
+    nothing = CutOff()
+    published(nothing, *made(), AREAS, KEY, START, **known)
+    seen = 0
+    for start, content in ((nothing, "new"), (watched(content="winter", github=CutOff()), "new"), (watched(content="as ever", github=CutOff()), "as ever")):
+        made(watch=SPRING, small=content)
+        for left in list(cut(start, lambda github: small(github, SPRING))):
+            made(watch=SPRING, small=content)
+            assert list(cut(left, lambda github: small(github, SPRING))) or not staying.due(left.assets(), AREAS, SPRING)  # and cut off again
+            for cached, then in product((content, None), (content, "second")):  # what the next edition and the job after it find in the cache
+                github, seen = copy.deepcopy(left), seen + 1
+                named = edition_of(github, 80, cached)
+                made(watch=SPRING, small=then)
+                small(github, SPRING)
+                after = edition_of(github, 81, then)
+                assert set(after) == {"east", "state"} and staying.due(github.assets(), AREAS, SPRING) == []
+                assert {place: after[place] for place in named} == named, "a second map of the same quarter"
+    assert seen == 4 * (18 + 18 + 9)  # the notes of two maps and then the maps, where the third start needs only notes
+    # The clean-up, of maps that no edition can name any more.
+    made(watch=SPRING, small="new")
+    small(nothing, SPRING)
+    old, files = made(closures="b")
+    assert len(list(cut(nothing, lambda github: published(github, old, files, AREAS, KEY, START + 80 * DAY, **known)))) > 4
 
 
 def test_an_index_is_read_once_so_that_no_map_is_forgotten(made, known, watched):

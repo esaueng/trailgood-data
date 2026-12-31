@@ -176,7 +176,8 @@ def unused(names, indexes: dict[str, dict], needed: set[str], now: float) -> lis
             return f"{note[1]}.pmtiles" not in named
         return bool(COPY.fullmatch(name) and name not in kept or OURS.fullmatch(name) and name not in named)
 
-    return sorted(filter(is_unused, names))
+    # The notes last, so that no map is there without its note.
+    return sorted(filter(is_unused, names), key=lambda name: (staying.NOTE.fullmatch(name) is not None, name))
 
 
 def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
@@ -198,33 +199,39 @@ def add_optional(release, draft: dict, files: dict[str, Path]) -> set[str]:
 
 def standing(draft: dict, indexes: dict[str, dict], signed: dict[str, bytes], there: dict[str, dict], keys: Path) -> dict[str, dict]:
     """The maps for the watch that an edition can name, by their place: that of the last index that names one, or a new one of the
-    build. Only those that the release has already, with the right digest. The next index vouches for them, so of the old ones only
-    those count that a key in `keys` signed.
+    build. Only those that the release has already, with the right digest, and a new one only with its note. The next index vouches for
+    them, so of the old ones only those count that a key in `keys` signed.
 
     Asks GitHub for nothing, as the closures would wait for the answer. Whatever is wrong here costs only these maps."""
 
-    def is_there(file: dict) -> bool:
-        asset = there.get(file["name"])
-        return whole(asset, file["bytes"], file["sha256"]) and asset.get("digest") is not None
+    def good(name: str, body: dict) -> dict[str, dict]:
+        found = {}
+        for place, file in staying.of(body).items():
+            try:
+                edition.check(file, staying.stem(place), edition.OPTIONAL[staying.KIND])
+                asset = there.get(file["name"])
+                if whole(asset, file["bytes"], file["sha256"]) and asset.get("digest") is not None:
+                    found[place] = file
+            except Exception as error:
+                print(f"::warning title=A map for the watch is left out::{name}, {place}: {' '.join(repr(error).split())}")
+        return found
 
     out: dict[str, dict] = {}
     for name, body in indexes.items():
         try:
-            more = {place: file for place, file in staying.of(body).items() if place not in out and is_there(file)}
+            more = {place: file for place, file in good(name, body).items() if place not in out}
             if more and edition.read(signed[name], keys) == body:
                 out |= more
         except Exception as error:  # an older one may do
             print(f"::warning title=An index was not asked for maps for the watch::{name}: {' '.join(str(error).split())}")
-    try:
-        out |= staying.not_second({place: file for place, file in staying.of(draft).items() if is_there(file)}, out, there)
-    except Exception as error:
-        print(f"::warning title=The build was not asked for maps for the watch::{' '.join(repr(error).split())}")
-    return out
+    return out | staying.not_second(good("the build", draft), out, there)
 
 
 def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key, now: float, keys: Path = ROOT / "keys") -> None:
     there = release.assets()
     indexes, signed = past(release, there)
+    small = standing(draft, indexes, signed, there, keys)
+    draft = staying.with_maps(draft, {})  # nothing waits for them, or is uploaded for them
     last = next(iter(indexes.values()), None)
     if last and last["edition"] == draft["edition"]:  # the same job once more, of an edition that went out without some of these
         draft = edition.without_lost(draft, {f["name"] for f in edition.files(last)})
@@ -234,13 +241,11 @@ def publish(release, draft: dict, files: dict[str, Path], areas: list[dict], key
     except ValueError as error:
         print(f"::error title=Nothing was published for the app::{error}")
         raise SystemExit(1) from None
-    small = standing(draft, indexes, signed, there, keys)  # before `repair` changes names
     if new or edition.INDEX not in indexes:
         repair(release, indexes)
     if not new:
         print(f"Edition {draft['edition']} is out already.")
         return
-    draft = staying.with_maps(draft, {})  # nothing waits for them, or is uploaded for them
     draft = edition.without_lost(draft, add_optional(release, draft, files))
     draft = staying.with_maps(draft, small)
     body = edition.payload(draft, areas, now)
