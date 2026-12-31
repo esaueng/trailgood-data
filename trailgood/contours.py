@@ -30,6 +30,7 @@ from pmtiles.writer import Writer
 from . import edition
 from .elevation import CELLS, FEET
 from .files import CACHE, ROOT, squeezed
+from .vector import field, varint, varints
 
 # Counted up when the lines come out otherwise. Phones then get all of them again, so not for a trifle.
 VERSION = 1
@@ -143,22 +144,6 @@ def lines_of(heights: np.ndarray, unit: str) -> tuple[np.ndarray, np.ndarray]:
     return lines[keep], levels[keep]
 
 
-def _varints(values: np.ndarray) -> bytes:
-    values = values.astype(np.uint64)
-    parts = (values[:, None] >> (np.arange(5, dtype=np.uint64) * np.uint64(7))).astype(np.uint64)
-    more = parts[:, 1:] > 0
-    used = np.c_[np.ones(len(values), dtype=bool), more]
-    return ((parts & np.uint64(0x7F)) | np.c_[more, np.zeros(len(values), dtype=bool)] * np.uint64(0x80)).astype(np.uint8)[used].tobytes()
-
-
-def _varint(value: int) -> bytes:
-    return _varints(np.array([value]))
-
-
-def _field(number: int, data: bytes) -> bytes:
-    return _varint(number << 3 | 2) + _varint(len(data)) + data
-
-
 def geometry(lines: list[np.ndarray]) -> bytes:
     """Lines of whole steps in the form that a vector tile has them."""
     commands, at = [], np.zeros((1, 2), dtype=np.int64)
@@ -167,7 +152,7 @@ def geometry(lines: list[np.ndarray]) -> bytes:
         moves = ((moves << 1) ^ (moves >> 63)).reshape(-1)
         commands += [[1 << 3 | 1], moves[:2], [(len(points) - 1) << 3 | 2], moves[2:]]
         at = points[-1:]
-    return _varints(np.concatenate(commands))
+    return varints(np.concatenate(commands))
 
 
 def tile_of(layers: dict[str, list[tuple[int, str, bytes]]]) -> bytes:
@@ -177,15 +162,15 @@ def tile_of(layers: dict[str, list[tuple[int, str, bytes]]]) -> bytes:
         if not features:
             continue
         heights, others = sorted({e for e, _, _ in features}), sorted({also for _, also, _ in features if also})
-        body = _field(1, name.encode())
+        body = field(1, name.encode())
         for e, also, drawn in features:
             tags = [0, heights.index(e)] + ([1, len(heights) + others.index(also)] if also else [])
-            body += _field(2, _field(2, _varints(np.array(tags))) + _varint(3 << 3) + _varint(2) + _field(4, drawn))
-        body += b"".join(_field(3, key) for key in ((b"e", b"also") if others else (b"e",)))
-        body += b"".join(_field(4, _varint(5 << 3) + _varint(e)) for e in heights)
-        body += b"".join(_field(4, _field(1, also.encode())) for also in others)
-        body += _varint(5 << 3) + _varint(EXTENT) + _varint(15 << 3) + _varint(2)
-        whole += _field(3, body)
+            body += field(2, field(2, varints(np.array(tags))) + varint(3 << 3) + varint(2) + field(4, drawn))
+        body += b"".join(field(3, key) for key in ((b"e", b"also") if others else (b"e",)))
+        body += b"".join(field(4, varint(5 << 3) + varint(e)) for e in heights)
+        body += b"".join(field(4, field(1, also.encode())) for also in others)
+        body += varint(5 << 3) + varint(EXTENT) + varint(15 << 3) + varint(2)
+        whole += field(3, body)
     return whole
 
 
