@@ -197,9 +197,9 @@ What is in the release counts for that, and no cache. Next to each map there is 
 `watch-au-sable-<16 digits>.<16 digits>.json`, that says for which rules, box and quarter it was made. Its name has a digest of that. No
 index names the notes, and an app doesn't need them.
 
-The jobs `watch_due` and `watch` of the daily check begin when everything else is out. They look for these notes, and make the maps that
-have no good one, in a minute or two. The next run publishes them, 8 to 16 hours later. So no closure waits for a map, and when
-anything fails there, the old maps stay.
+The jobs `small_maps_due` and `small_maps` of the daily check begin when everything else is out. They look for these notes, and make the
+maps that have no good one, in a minute or two. The next run publishes them, 8 to 16 hours later. So no closure waits for a map, and
+when anything fails there, the old maps stay.
 
 ### Heights along the trails
 

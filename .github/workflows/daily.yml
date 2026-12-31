@@ -273,7 +273,7 @@ jobs:
         with:
           path: ${{ env.LINES }}
           key: ${{ steps.lines_key.outputs.new }}
-      # Those that the job `watch` made at the end of an earlier run. Without them the publishing job keeps the ones that are out.
+      # Those that the job `small_maps` made at the end of an earlier run. Without them the publishing job keeps the ones that are out.
       - id: watch
         continue-on-error: true
         timeout-minutes: 2
@@ -416,7 +416,7 @@ jobs:
   # The maps for the watch, once everything else is out, so that no closure ever waits for them. Those that this makes go out with the
   # next run. The release says which are missing, of another quarter or made by other rules, which is none in most runs. When GitHub
   # does not say, nothing is made.
-  watch_due:
+  small_maps_due:
     needs: [app, publish_app]
     # Also after `publish_app` was left out, as in a pull request, or failed.
     if: ${{ !cancelled() && needs.app.result == 'success' }}
@@ -436,9 +436,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: python3 -m trailgood.staying >> "$GITHUB_OUTPUT"
 
-  watch:
-    needs: [build, app, watch_due]
-    if: ${{ !cancelled() && needs.watch_due.outputs.due != '' }}
+  small_maps:
+    needs: [build, app, small_maps_due]
+    if: ${{ !cancelled() && needs.small_maps_due.outputs.due != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -476,7 +476,7 @@ jobs:
         name: Make the maps for the watch
         timeout-minutes: 10
         env:
-          DUE: ${{ needs.watch_due.outputs.due }}
+          DUE: ${{ needs.small_maps_due.outputs.due }}
         run: python -m trailgood.watch $DUE
       # Also those of a run that was cut off: each is whole, or has no note and is made again.
       - if: ${{ !cancelled() && steps.make.outcome != 'skipped' && github.event_name != 'pull_request' }}
