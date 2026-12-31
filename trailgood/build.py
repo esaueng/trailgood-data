@@ -1639,7 +1639,7 @@ class Build:
             "_shown": shown,
             "_sections": sections,
             "_surveyed": to_degrees(shapely.MultiLineString([line for line, _ in surveyed])),
-            "_report": f"{h['drawn']} to {surveyed[0][1]:g} m" if by_hikers else None,
+            "_report": f"{h['drawn']} to {float(surveyed[0][1])!r} m" if by_hikers else None,
             "_issues": issues,
             "_before_claims": list(issues),
         }

@@ -104,7 +104,8 @@ def test_a_file_as_the_page_writes_it_is_fine(folder):
         *(({"also_shown": x}, "`also_shown`") for x in ("", "http://example.org", "https://me@example.org/x", "file:///home/me/x.gpx", 5, "https://a.org/a b")),
         ({"also_shown": "https://www.alltrails.com/trail/x"}, "closed service"),
         ({"also_shown": "https://www.google.com/maps/x"}, "closed service"),
-        *(({"also_shown": f"https://example.org/{x}"}, "is the file of a track") for x in ("2026-07-04/walk.gpx?hikers=3", "get?file=walk.FIT", "a.tcx", "a.kml#x", "a.kmz", "a.geojson", "a.gpx.zip", "a%2Egpx")),
+        *(({"also_shown": f"https://example.org/{x}"}, "is the file of a track") for x in ("2026-07-04/walk.gpx?id=3", "get?file=walk.FIT", "a.tcx", "a.kml#x", "a.kmz", "a.geojson", "a.gpx.zip", "a%2Egpx")),
+        *(({"also_shown": f"https://example.org/{x}"}, "seems to name a person") for x in ("map?sent_by=ann%40example.org", "map?hikers=3", "map?id=4&Users=2", "people/ann@example.org", "a?mail=b")),
         ({"corrects": "no-such-hike"}, "names no hike"),
         ({"corrects": 5}, "`corrects` has to be"),
         ({"corrects": ["h"]}, "`corrects` has to be"),
@@ -382,8 +383,10 @@ def test_an_approval_is_for_one_file_as_good_as_it_was(hike, tmp_path):
     other = hike({**ALONE, **PRIVATE, "drawn": "other-lake"}, osm=OSM)
     save(tmp_path, filed(accuracy=45))
     rougher = hike({**ALONE, **PRIVATE}, osm=OSM)
-    assert first["geometry"].equals(other["geometry"]) and first["geometry"].equals(rougher["geometry"])
-    assert len({h["digest"] for h in (first, other, rougher)}) == 3
+    save(tmp_path, filed(accuracy=15.00001))  # which the hike says as 16 m
+    hardly = hike({**ALONE, **PRIVATE}, osm=OSM)
+    assert all(first["geometry"].equals(h["geometry"]) for h in (other, rougher, hardly))
+    assert len({h["digest"] for h in (first, other, rougher, hardly)}) == 4
 
 
 # What it corrects

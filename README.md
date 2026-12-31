@@ -652,7 +652,7 @@ A draft gets in like this:
 
 1. Put the file that the page for drawing saves into `surveys/`, named after the place, such as `pine-lake.geojson`: no date, no key, no number of hikers.
    The build refuses it when it has any field besides those that the page writes, more than a year in `dated`, a point with a height or a time, the file of a track
-   in `also_shown`, or a name that looks like a date, a time, a file, a key or a number of hikers. It cannot know every way to say such a thing. This repository is public, and what was in it once stays in its history. So
+   or a person in `also_shown`, or a name that looks like a date, a time, a file, a key or a number of hikers. It cannot know every way to say such a thing. This repository is public, and what was in it once stays in its history. So
    look at the file before you commit it. [`trailgood/surveys.py`](trailgood/surveys.py) has the rules.
 2. Add a hike to `hikes/` that goes `through` points on it, or change the one that it corrects, with the name of the file as `drawn`. It needs one of these two:
    - `may_be_private`, a sentence that says why the land may be private. This is the right one whenever nobody knows.

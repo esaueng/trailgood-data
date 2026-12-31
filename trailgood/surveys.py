@@ -58,6 +58,8 @@ _COUNTS = re.compile(
     r"|\b(?:noon|midnight|morning|afternoon|evening|night|tonight)\b|\bat (?:dawn|dusk|sunrise|sunset)\b"
 )
 _TRACK = re.compile(r"\.(?:gpx|fit|tcx|kml|kmz|geojson)(?![a-z0-9])", re.IGNORECASE)
+# What an address could say about who sent a line. Other numbers and dates in it are normal: they belong to the page.
+_WHO = re.compile(r"@|[?&;](?:hikers?|walkers?|people|persons?|users?|senders?|sent_?by|contributors?|e?-?mail)=", re.IGNORECASE)
 _CLOSED = re.compile(rf"(?:^|\.)(?:{'|'.join(re.escape(h) for h in OTHERS.split() if h not in ('openstreetmap.org', 'michigan.org'))})$")
 
 
@@ -172,6 +174,8 @@ def _check_address(what: str, url) -> None:
         raise ValueError(f"{what} has to be an address that begins with https://")
     if _CLOSED.search(host[1].lower()):
         raise ValueError(f"{what} is a closed service. Nothing is taken from those, see SOURCES.md")
+    if _WHO.search(urllib.parse.unquote(url)):
+        raise ValueError(f"{what} seems to name a person or a number of hikers. It has to be the address of a page and nothing more")
 
 
 def _check_line(what: str, feature) -> None:
