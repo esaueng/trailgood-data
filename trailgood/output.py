@@ -7,7 +7,7 @@ from pathlib import Path
 
 import shapely
 
-from . import places
+from . import places, surveys
 from .timber import lines_of, open_sales
 
 CREDIT = (
@@ -99,7 +99,7 @@ def report(hikes: list[dict], unassigned: list[str], region: dict, gone=(), unus
             continue
         text += ["", f"## {TITLES[level]}", ""]
         for h in group:
-            best, *more = h["sources"][1:] or ["OpenStreetMap"]
+            best, *more = [s for s in h["sources"][1:] if s != surveys.NAME] or ["OpenStreetMap"]
             shown = "" if h["other_source_shows"] is None else f", {h['other_source_shows']:.0%} also in {best}"
             shown += f", in whole or in part also in {' and '.join(more)}" if more else ""
             text.append(f"- **{h['name']}** ({h['place']}): {h['trail_miles']} mi, {h['shape'].replace('_', ' ')}{shown}")

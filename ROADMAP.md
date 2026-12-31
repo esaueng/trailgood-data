@@ -131,7 +131,8 @@ New fields are added beside the old ones, so that no app breaks. A field that ge
 
 ## 7. Later
 
-- **Corrections from hikers**, as a kind of source of their own, so that they never look official. Until then,
+- **Corrections from hikers.** The build can read them, as [a kind of source of their own](README.md#lines-that-hikers-sent), so that they never
+  look official. None is in the data yet: a person draws, files and reviews each one. Everybody else can
   [open an issue](https://github.com/esaueng/trailgood-data/issues/new).
 - **Neighboring states.** First each reader has to work for a kind of source and not only for Michigan. A state opens when
   it has a source for closures, or says clearly that it has none.
