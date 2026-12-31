@@ -174,6 +174,8 @@ They are made from [OpenStreetMap](https://www.openstreetmap.org/copyright): sho
 
 - Tiles have 2,048 steps along each side. One with nothing in it is left out.
 - A line is at most one step from that of the base map, rounded to whole steps. Areas that come to less than a triangle are left out.
+- An area is not always a valid polygon. Leaving out points and rounding make about 2 in 100 rings touch or cross themselves, by less than
+  two steps, which is half a pixel when a tile is 512 wide. So fill them as they are. A program that needs valid polygons has to repair them.
 - All parts in a layer with the same shape and tags are one feature. The first feature belongs at the bottom.
 - The tags are `k`, the kind, `n`, a name, and `r`, how large a place is.
 
@@ -197,9 +199,11 @@ What is in the release counts for that, and no cache. Next to each map there is 
 `watch-au-sable-<16 digits>.<16 digits>.json`, that says for which rules, box and quarter it was made. Its name has a digest of that. No
 index names the notes, and an app doesn't need them.
 
-The jobs `small_maps_due` and `small_maps` of the daily check begin when everything else is out. They look for these notes, and make the
-maps that have no good one, in a minute or two. The next run publishes them, 8 to 16 hours later. So no closure waits for a map, and
-when anything fails there, the old maps stay.
+Three jobs of the daily check begin when everything else is out. `small_maps_due` looks for these notes, `small_maps` makes the maps that
+have no good one, in a minute or two, and `upload_small_maps` puts them into the release. An index names only maps that are there
+already, with the right digest. So the next run names the new ones, 8 to 16 hours later, no closure waits until a map is made or
+uploaded, and when anything fails there, the old maps stay. Before an edition the check only gets the last maps from a cache, which
+takes a second or two and is given up after a minute.
 
 ### Heights along the trails
 
